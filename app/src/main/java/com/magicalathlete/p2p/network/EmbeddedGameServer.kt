@@ -1,0 +1,361 @@
+package com.magicalathlete.p2p.network
+
+import com.magicalathlete.p2p.engine.PowerEngine
+import com.magicalathlete.p2p.model.*
+import io.ktor.server.application.*
+import io.ktor.server.cio.*
+import io.ktor.server.engine.*
+import io.ktor.server.routing.*
+import io.ktor.server.websocket.*
+import io.ktor.websocket.*
+import kotlinx.coroutines.*
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import java.time.Duration
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+
+class EmbeddedGameServer(private val port: Int = 8080) {
+
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+    }
+
+    private var serverEngine: ApplicationEngine? = null
+    private val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private val sessions = ConcurrentHashMap<String, DefaultWebSocketServerSession>()
+    private val pendingAnimAcks = ConcurrentHashMap.newKeySet<String>()
+    private var animTimeoutJob: Job? = null
+
+    private val state = ServerGameState()
+    private val engine = PowerEngine(
+        state = state,
+        onBroadcastState = { broadcastAll() },
+        onBroadcastAnimation = { anim -> broadcastAnimation(anim) },
+        onLogEvent = { msg -> addLog(msg) }
+    )
+
+    fun start() {
+        if (serverEngine != null) return
+        serverEngine = embeddedServer(CIO, port = port, host = "0.0.0.0") {
+            install(WebSockets) {
+                pingPeriod = Duration.ofSeconds(15)
+                timeout = Duration.ofSeconds(30)
+                maxFrameSize = Long.MAX_VALUE
+                masking = false
+            }
+            routing {
+                webSocket("/") {
+                    val connId = UUID.randomUUID().toString()
+                    sessions[connId] = this
+                    try {
+                        for (frame in incoming) {
+                            if (frame is Frame.Text) {
+                                handleClientText(connId, frame.readText())
+                            }
+                        }
+                    } finally {
+                        sessions.remove(connId)
+                        pendingAnimAcks.remove(connId)
+                        checkAnimationBarrier()
+                    }
+                }
+            }
+        }.start(wait = false)
+    }
+
+    fun stop() {
+        animTimeoutJob?.cancel()
+        serverScope.cancel()
+        serverEngine?.stop(500, 1000)
+        serverEngine = null
+    }
+
+    @Synchronized
+    private fun handleClientText(connId: String, raw: String) {
+        val cmd = runCatching { json.decodeFromString<ClientCommand>(raw) }.getOrNull() ?: return
+
+        when (cmd.type) {
+            "REGISTER_PLAYER" -> {
+                val cleanName = (cmd.name ?: "Jogador").trim().ifBlank { "Jogador" }
+                val existing = state.players.find { it.id == connId }
+                if (existing == null) {
+                    if (state.phase != "LOBBY" || state.players.size >= 5) return
+                    state.players.add(
+                        ServerPlayer(
+                            id = connId,
+                            name = cleanName,
+                            isHost = cmd.isHost
+                        )
+                    )
+                    addLog("🎮 $cleanName entrou na sala.")
+                } else {
+                    existing.name = cleanName
+                }
+                broadcastAll()
+            }
+
+            "START_GAME" -> {
+                val requester = state.players.find { it.id == connId } ?: return
+                if (!requester.isHost || state.players.size < 2) return
+                startDraftPhase()
+                broadcastAll()
+            }
+
+            "DRAFT_PICK" -> {
+                if (state.phase != "DRAFT") return
+                val currentPicker = state.players.getOrNull(state.currentDraftIndex) ?: return
+                if (currentPicker.id != connId) return
+                val picked = state.draftPool.find { it.id == cmd.runnerId } ?: return
+
+                state.draftPool.remove(picked)
+                currentPicker.roster.add(picked)
+                addLog("🃏 ${currentPicker.name} recrutou ${picked.icon} ${picked.name}!")
+                advanceDraftTurn()
+                broadcastAll()
+            }
+
+            "SELECT_LINEUP" -> {
+                if (state.phase != "LINEUP_SELECT") return
+                val player = state.players.find { it.id == connId } ?: return
+                val chosen = player.roster.find { it.id == cmd.runnerId && !player.usedRunnerIds.contains(it.id) } ?: return
+                player.activeRunner = chosen
+                player.effectiveRunnerId = chosen.id
+                addLog("✅ ${player.name} escolheu seu corredor secretamente.")
+
+                if (state.players.all { it.activeRunner != null }) {
+                    startRacePhase()
+                }
+                broadcastAll()
+            }
+
+            "ROLL_DICE" -> {
+                if (state.phase != "RACING" || state.isAnimating) return
+                engine.handleRoll(connId, cmd.isReroll, cmd.doubleRocket, cmd.jogLegs)
+            }
+
+            "PROMPT_RESPONSE" -> {
+                if (state.phase != "RACING" || state.isAnimating) return
+                val choiceId = cmd.choiceId ?: return
+                engine.handleAction(connId, choiceId)
+            }
+
+            "ANIMATION_COMPLETE" -> {
+                pendingAnimAcks.remove(connId)
+                checkAnimationBarrier()
+            }
+
+            "NEXT_RACE" -> {
+                val requester = state.players.find { it.id == connId } ?: return
+                if (!requester.isHost || state.phase != "FINISHED") return
+                if (state.raceNumber >= state.maxRaces) {
+                    state.phase = "GAME_OVER"
+                    addLog("🏆 Campeonato encerrado!")
+                } else {
+                    state.raceNumber++
+                    state.phase = "LINEUP_SELECT"
+                    state.players.forEach { it.activeRunner = null }
+                    addLog("📋 Corrida ${state.raceNumber}/${state.maxRaces}: escolham seus corredores!")
+                }
+                broadcastAll()
+            }
+
+            "ABORT_GAME", "RESET_LOBBY" -> {
+                val requester = state.players.find { it.id == connId } ?: return
+                if (!requester.isHost) return
+                resetToLobby()
+                broadcastAll()
+            }
+        }
+    }
+
+    private fun startDraftPhase() {
+        state.phase = "DRAFT"
+        state.raceNumber = 1
+        state.draftRound = 1
+        state.draftDirection = 1
+        state.currentDraftIndex = 0
+        state.previousWinnerRunners.clear()
+        state.players.forEach {
+            it.points = 0
+            it.roster.clear()
+            it.usedRunnerIds.clear()
+            it.activeRunner = null
+        }
+        val poolSize = state.players.size * 4 + 2
+        state.draftPool = RunnersPool.ALL.shuffled().take(poolSize).toMutableList()
+        addLog("🎴 Draft iniciado! Cada jogador escolherá 4 corredores (Snake Draft).")
+    }
+
+    private fun advanceDraftTurn() {
+        val totalNeeded = 4
+        if (state.players.all { it.roster.size >= totalNeeded }) {
+            state.phase = "LINEUP_SELECT"
+            addLog("📋 Draft concluído! Escolham secretamente o corredor da Corrida 1.")
+            return
+        }
+
+        val nextIdx = state.currentDraftIndex + state.draftDirection
+        if (nextIdx >= state.players.size) {
+            state.draftDirection = -1
+            state.draftRound++
+        } else if (nextIdx < 0) {
+            state.draftDirection = 1
+            state.draftRound++
+        } else {
+            state.currentDraftIndex = nextIdx
+        }
+    }
+
+    private fun startRacePhase() {
+        state.phase = "RACING"
+        engine.resetRaceEffects()
+        val starterIdx = state.nextRaceStarterIndex.coerceIn(0, (state.players.size - 1).coerceAtLeast(0))
+        state.currentTurnIndex = starterIdx
+        addLog("🚦 Largada autorizada para a Corrida ${state.raceNumber}!")
+        engine.startTurn(state.players.getOrNull(starterIdx)?.id)
+    }
+
+    private fun resetToLobby() {
+        state.phase = "LOBBY"
+        state.raceNumber = 1
+        state.isAnimating = false
+        pendingAnimAcks.clear()
+        state.players.forEach {
+            it.points = 0
+            it.position = 0
+            it.roster.clear()
+            it.usedRunnerIds.clear()
+            it.activeRunner = null
+            it.tripped = false
+            it.eliminated = false
+            it.finishedRank = null
+        }
+        addLog("🔄 Sala reiniciada pelo Host.")
+    }
+
+    private fun addLog(msg: String) {
+        state.logs.add(0, msg)
+        if (state.logs.size > 30) state.logs.removeLast()
+    }
+
+    private fun buildPublicState(): PublicGameState {
+        val currentDraftId = if (state.phase == "DRAFT") {
+            state.players.getOrNull(state.currentDraftIndex)?.id
+        } else null
+
+        return PublicGameState(
+            phase = state.phase,
+            raceNumber = state.raceNumber,
+            maxRaces = state.maxRaces,
+            trackLength = state.trackLength,
+            isAnimating = state.isAnimating,
+            currentTurnPlayerId = state.currentTurnPlayerId,
+            currentDraftPlayerId = currentDraftId,
+            draftRound = state.draftRound,
+            draftPool = state.draftPool.toList(),
+            players = state.players.map { p ->
+                val revealRunner = state.phase != "LINEUP_SELECT"
+                PublicPlayerInfo(
+                    id = p.id,
+                    name = p.name,
+                    points = p.points,
+                    position = p.position,
+                    activeRunner = if (revealRunner) p.activeRunner else null,
+                    effectiveRunnerId = if (revealRunner) p.effectiveRunnerId else null,
+                    tripped = p.tripped,
+                    eliminated = p.eliminated,
+                    finishedRank = p.finishedRank,
+                    ready = p.activeRunner != null,
+                    isHost = p.isHost
+                )
+            },
+            raceFinishers = state.raceFinishers.map { f ->
+                PublicPlayerInfo(
+                    id = f.id,
+                    name = f.name,
+                    points = f.points,
+                    position = f.position,
+                    activeRunner = f.activeRunner,
+                    finishedRank = f.finishedRank
+                )
+            },
+            logs = state.logs.toList()
+        )
+    }
+
+    private fun buildPrivateState(p: ServerPlayer, publicState: PublicGameState): PrivatePlayerState {
+        return PrivatePlayerState(
+            playerId = p.id,
+            name = p.name,
+            phase = state.phase,
+            raceNumber = state.raceNumber,
+            maxRaces = state.maxRaces,
+            points = p.points,
+            position = p.position,
+            activeRunner = p.activeRunner,
+            effectiveRunnerId = p.effectiveRunnerId,
+            roster = p.roster.toList(),
+            usedRunnerIds = p.usedRunnerIds.toList(),
+            isMyTurn = state.phase == "RACING" && state.currentTurnPlayerId == p.id && !state.isAnimating,
+            isMyDraftTurn = state.phase == "DRAFT" && publicState.currentDraftPlayerId == p.id,
+            rerollsLeft = p.rerollsLeft,
+            pendingPrompt = p.pendingPrompt,
+            tripped = p.tripped,
+            eliminated = p.eliminated,
+            finishedRank = p.finishedRank
+        )
+    }
+
+    private fun broadcastAll() {
+        val publicState = buildPublicState()
+        val publicPayload = """{"type":"PUBLIC_STATE","data":${json.encodeToString(publicState)}}"""
+
+        serverScope.launch {
+            sessions.forEach { (connId, session) ->
+                runCatching { session.send(Frame.Text(publicPayload)) }
+                val player = state.players.find { it.id == connId }
+                if (player != null) {
+                    val priv = buildPrivateState(player, publicState)
+                    val privPayload = """{"type":"PLAYER_STATE","data":${json.encodeToString(priv)}}"""
+                    runCatching { session.send(Frame.Text(privPayload)) }
+                }
+            }
+        }
+    }
+
+    private fun broadcastAnimation(anim: BoardAnimationEvent) {
+        pendingAnimAcks.clear()
+        pendingAnimAcks.addAll(sessions.keys)
+
+        val payload = """{"type":"BOARD_ANIMATION","data":${json.encodeToString(anim)}}"""
+        serverScope.launch {
+            sessions.values.forEach { session ->
+                runCatching { session.send(Frame.Text(payload)) }
+            }
+        }
+
+        animTimeoutJob?.cancel()
+        animTimeoutJob = serverScope.launch {
+            delay(4800)
+            synchronized(this@EmbeddedGameServer) {
+                if (state.isAnimating) {
+                    pendingAnimAcks.clear()
+                    state.isAnimating = false
+                    broadcastAll()
+                }
+            }
+        }
+    }
+
+    @Synchronized
+    private fun checkAnimationBarrier() {
+        if (state.isAnimating && pendingAnimAcks.isEmpty()) {
+            animTimeoutJob?.cancel()
+            state.isAnimating = false
+            broadcastAll()
+        }
+    }
+}

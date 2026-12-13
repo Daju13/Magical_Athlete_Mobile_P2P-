@@ -1,0 +1,900 @@
+package com.magicalathlete.p2p.engine
+
+import com.magicalathlete.p2p.model.*
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.random.Random
+
+class PowerEngine(
+    val state: ServerGameState,
+    private val onBroadcastState: () -> Unit,
+    private val onBroadcastAnimation: (BoardAnimationEvent) -> Unit,
+    private val onLogEvent: (String) -> Unit
+) {
+    private val racePayouts = mapOf(
+        1 to (3 to 1),
+        2 to (4 to 2),
+        3 to (5 to 3),
+        4 to (6 to 4)
+    )
+    private var scoocherDepth = 0
+    private var animSeqCounter = 1L
+
+    fun resetRaceEffects() {
+        state.isAnimating = false
+        state.raceFinishers.clear()
+        state.eliminationOrder.clear()
+        state.players.forEach { p ->
+            p.position = 0
+            p.tripped = false
+            p.eliminated = false
+            p.finishedRank = null
+            p.rerollsLeft = 0
+            p.pendingPrompt = null
+            p.effectiveRunnerId = p.activeRunner?.id
+            p.copycatTargetId = null
+            p.predictedRoll = null
+            p.mastermindTargetId = null
+            p.raceStartDone = false
+            p.turnStartPos = 0
+        }
+    }
+
+    fun getActivePlayers(): List<ServerPlayer> =
+        state.players.filter { it.activeRunner != null && !it.eliminated && it.finishedRank == null }
+
+    fun getPlayer(id: String?): ServerPlayer? = state.players.find { it.id == id }
+
+    fun getEffectiveId(player: ServerPlayer?): String? {
+        if (player == null || player.activeRunner == null || player.eliminated || player.finishedRank != null) return null
+        return player.effectiveRunnerId ?: player.activeRunner?.id
+    }
+
+    fun hasPower(player: ServerPlayer?, powerId: String): Boolean {
+        val effId = getEffectiveId(player) ?: return false
+        if (effId == powerId) return true
+        if (effId == "copycat" && player != null) {
+            val leaders = getLeaders()
+            if (leaders.isEmpty()) return false
+            val target = leaders.find { it.id == player.copycatTargetId } ?: leaders.first()
+            if (target.id != player.id) {
+                return getEffectiveId(target) == powerId
+            }
+        }
+        return false
+    }
+
+    private fun notifyPowerTriggered(sourcePlayerId: String, powerName: String) {
+        if (scoocherDepth > 8) return
+        scoocherDepth++
+        try {
+            val scoochers = getActivePlayers().filter { it.id != sourcePlayerId && hasPower(it, "scoocher") }
+            for (sc in scoochers) {
+                onLogEvent("🛴 Scoocher (${sc.name}) aproveitou o poder ($powerName) e moveu 1!")
+                movePlayer(sc, 1, isMainMove = false, source = "SCOOCH")
+            }
+        } finally {
+            scoocherDepth--
+        }
+    }
+
+    fun getPlayersInTurnOrder(startFromPlayerId: String? = null): List<ServerPlayer> {
+        if (state.players.isEmpty()) return emptyList()
+        val startId = startFromPlayerId ?: state.currentTurnPlayerId
+        val startIdx = max(0, state.players.indexOfFirst { it.id == startId })
+        val ordered = mutableListOf<ServerPlayer>()
+        for (i in state.players.indices) {
+            ordered.add(state.players[(startIdx + i) % state.players.size])
+        }
+        return ordered.filter { it.activeRunner != null && !it.eliminated && it.finishedRank == null }
+    }
+
+    fun getLeaders(): List<ServerPlayer> {
+        val active = getActivePlayers()
+        if (active.isEmpty()) return emptyList()
+        val maxPos = active.maxOf { it.position }
+        return active.filter { it.position == maxPos }
+    }
+
+    fun getLastPlacePlayers(): List<ServerPlayer> {
+        val active = getActivePlayers()
+        if (active.isEmpty()) return emptyList()
+        val minPos = active.minOf { it.position }
+        return active.filter { it.position == minPos }
+    }
+
+    private fun rollDie(): Int = Random.nextInt(1, 7)
+
+    private fun snapshotPositions(): Map<String, Int> =
+        state.players.associate { it.id to it.position }
+
+    private fun emitBoardAnimation(
+        fromPositions: Map<String, Int>,
+        dieValue: Int?,
+        rollerName: String,
+        headline: String
+    ) {
+        val toPositions = snapshotPositions()
+        val moved = fromPositions.any { (id, pos) -> toPositions[id] != pos }
+        if (dieValue != null || moved) {
+            state.isAnimating = true
+            onBroadcastAnimation(
+                BoardAnimationEvent(
+                    seqId = animSeqCounter++,
+                    dieValue = dieValue,
+                    rollerName = rollerName,
+                    headline = headline,
+                    fromPositions = fromPositions,
+                    toPositions = toPositions
+                )
+            )
+        }
+    }
+
+    fun enforceHugeBabyRule() {
+        val finishLine = state.trackLength
+        val active = getActivePlayers()
+        var changed = true
+        var safety = 0
+        while (changed && safety < 25) {
+            changed = false
+            safety++
+            val babies = active
+                .filter { hasPower(it, "huge_baby") && it.position in 1 until finishLine }
+                .sortedBy { if (getEffectiveId(it) == "huge_baby") -1 else 1 }
+
+            for (baby in babies) {
+                val intruders = active.filter { it.id != baby.id && it.position == baby.position }
+                for (intruder in intruders) {
+                    val oldPos = intruder.position
+                    intruder.position = max(0, intruder.position - 1)
+                    if (intruder.position != oldPos) {
+                        onLogEvent("👶 Huge Baby não divide espaço! ${intruder.name} foi para a casa ${intruder.position}!")
+                        notifyPowerTriggered(baby.id, "Huge Baby")
+                        changed = true
+                    }
+                }
+            }
+        }
+    }
+
+    fun warpPlayer(player: ServerPlayer, targetPos: Int, sourceLabel: String = "WARP") {
+        if (player.eliminated || player.finishedRank != null) return
+        val finishLine = state.trackLength
+        player.position = targetPos.coerceIn(0, finishLine)
+        enforceHugeBabyRule()
+        if (!checkFinishers() && player.position in 1 until finishLine) {
+            resolveLandingEffects(player)
+            enforceHugeBabyRule()
+            checkFinishers()
+        }
+    }
+
+    fun checkFinishers(): Boolean {
+        val finishLine = state.trackLength
+        val newlyFinished = state.players
+            .filter { it.activeRunner != null && !it.eliminated && it.finishedRank == null && it.position >= finishLine }
+            .sortedByDescending { it.position }
+
+        for (p in newlyFinished) {
+            p.position = finishLine
+            if (state.raceFinishers.size < 2) {
+                val rank = state.raceFinishers.size + 1
+                p.finishedRank = rank
+                p.activeRunner?.let { r ->
+                    if (!p.usedRunnerIds.contains(r.id)) p.usedRunnerIds.add(r.id)
+                    if (rank == 1 && state.previousWinnerRunners.none { it.id == r.id }) {
+                        state.previousWinnerRunners.add(r)
+                    }
+                }
+                state.raceFinishers.add(p)
+                onLogEvent(
+                    if (rank == 1) "🥇 ${p.name} (${p.activeRunner?.name}) cruzou em 1º LUGAR!"
+                    else "🥈 ${p.name} (${p.activeRunner?.name}) garantiu o 2º LUGAR!"
+                )
+
+                if (rank == 1) {
+                    val mm = state.players.firstOrNull {
+                        it.activeRunner != null && !it.eliminated && hasPower(it, "mastermind") && it.mastermindTargetId == p.id
+                    }
+                    if (mm != null && state.raceFinishers.size < 2) {
+                        if (mm.finishedRank == null) mm.finishedRank = 2
+                        state.raceFinishers.add(mm)
+                        onLogEvent("♟️ Mastermind (${mm.name}) acertou o vencedor e garantiu o 2º LUGAR!")
+                        notifyPowerTriggered(mm.id, "Mastermind")
+                    }
+                }
+            }
+        }
+
+        val remainingActive = getActivePlayers()
+        if (state.raceFinishers.size >= 2 || (state.raceFinishers.size == 1 && remainingActive.isEmpty())) {
+            finishRace()
+            return true
+        }
+        return false
+    }
+
+    private fun finishRace() {
+        if (state.phase == "FINISHED") return
+        state.phase = "FINISHED"
+        state.players.forEach { p ->
+            p.activeRunner?.let { r ->
+                if (!p.usedRunnerIds.contains(r.id)) p.usedRunnerIds.add(r.id)
+            }
+        }
+        val (firstPts, secondPts) = racePayouts[state.raceNumber] ?: (4 to 2)
+        for (f in state.raceFinishers) {
+            val player = getPlayer(f.id) ?: continue
+            if (f.finishedRank == 1) player.points += firstPts
+            if (f.finishedRank == 2) player.points += secondPts
+        }
+
+        if (state.eliminationOrder.isNotEmpty()) {
+            val firstElimId = state.eliminationOrder.first()
+            val idx = state.players.indexOfFirst { it.id == firstElimId }
+            if (idx != -1) state.nextRaceStarterIndex = idx
+        } else {
+            var lowestIdx = 0
+            var lowestPos = Int.MAX_VALUE
+            state.players.forEachIndexed { idx, p ->
+                if (p.finishedRank == null && p.position < lowestPos) {
+                    lowestPos = p.position
+                    lowestIdx = idx
+                }
+            }
+            state.nextRaceStarterIndex = lowestIdx
+        }
+        onLogEvent("🏁 Fim da Corrida ${state.raceNumber}! Pódio definido.")
+    }
+
+    fun movePlayer(
+        player: ServerPlayer,
+        delta: Int,
+        isMainMove: Boolean = false,
+        ignoreLandingTriggers: Boolean = false,
+        source: String = "NORMAL"
+    ) {
+        if (player.eliminated || player.finishedRank != null || delta == 0) return
+
+        val finishLine = state.trackLength
+        val startPos = player.position
+        val step = if (delta > 0) 1 else -1
+        val stepsCount = abs(delta)
+        val isLeaptoad = hasPower(player, "leaptoad")
+        var trippedByBanana = false
+
+        for (i in 0 until stepsCount) {
+            if (player.eliminated || player.finishedRank != null) break
+            val nextPos = (player.position + step).coerceIn(0, finishLine)
+            if (nextPos == player.position) break
+            player.position = nextPos
+
+            if (isLeaptoad && step > 0 && player.position < finishLine) {
+                var skipped = 0
+                while (player.position < finishLine && getActivePlayers().any { it.id != player.id && it.position == player.position }) {
+                    skipped++
+                    player.position++
+                }
+                if (skipped > 0) {
+                    onLogEvent("🐸 Leaptoad (${player.name}) pulou $skipped casa(s) ocupada(s)!")
+                    repeat(skipped) { notifyPowerTriggered(player.id, "Leaptoad") }
+                }
+            }
+
+            if (step > 0 && player.position < finishLine && !isLeaptoad && i < stepsCount - 1) {
+                val othersOnTile = getPlayersInTurnOrder(player.id).filter { it.id != player.id && it.position == player.position }
+                for (other in othersOnTile) {
+                    if (hasPower(other, "banana")) {
+                        trippedByBanana = true
+                        onLogEvent("🍌 ${player.name} passou pela Banana (${other.name}) e vai cair ao parar!")
+                        notifyPowerTriggered(other.id, "Banana")
+                    }
+                    if (hasPower(player, "centaur")) {
+                        val before = other.position
+                        other.position = max(0, other.position - 2)
+                        if (other.position != before) {
+                            onLogEvent("🐴 Centaur (${player.name}) acertou ${other.name} (move -2)!")
+                            notifyPowerTriggered(player.id, "Centaur")
+                        }
+                    }
+                }
+            }
+            if (player.position >= finishLine) break
+        }
+
+        if (trippedByBanana) player.tripped = true
+
+        if (player.position != startPos && source != "SUCKERFISH") {
+            val suckerfishes = getPlayersInTurnOrder(player.id).filter {
+                it.id != player.id && it.position == startPos && hasPower(it, "suckerfish")
+            }
+            for (sf in suckerfishes) {
+                val diff = player.position - sf.position
+                if (diff != 0) {
+                    onLogEvent("🐟 Suckerfish (${sf.name}) pegou carona com ${player.name} até a casa ${player.position}!")
+                    notifyPowerTriggered(sf.id, "Suckerfish")
+                    movePlayer(sf, diff, ignoreLandingTriggers = false, source = "SUCKERFISH")
+                }
+            }
+        }
+
+        enforceHugeBabyRule()
+        if (checkFinishers()) return
+
+        if (!ignoreLandingTriggers && player.position in 1 until finishLine) {
+            resolveLandingEffects(player)
+            enforceHugeBabyRule()
+            checkFinishers()
+        }
+    }
+
+    private fun resolveLandingEffects(player: ServerPlayer) {
+        val othersOnTile = getPlayersInTurnOrder(player.id).filter { it.id != player.id && it.position == player.position }
+        if (othersOnTile.isEmpty()) return
+
+        if (othersOnTile.size == 1) {
+            val romantics = getPlayersInTurnOrder(player.id).filter { hasPower(it, "romantic") }
+            for (rom in romantics) {
+                onLogEvent("🌹 Romantic (${rom.name}) celebrou o encontro na casa ${player.position} e moveu 2!")
+                notifyPowerTriggered(rom.id, "Romantic")
+                movePlayer(rom, 2, ignoreLandingTriggers = true, source = "ROMANTIC")
+            }
+        }
+
+        if (hasPower(player, "baba_yaga")) {
+            othersOnTile.forEach {
+                it.tripped = true
+                onLogEvent("🏚️ Baba Yaga (${player.name}) derrubou ${it.name} na casa ${player.position}!")
+            }
+            notifyPowerTriggered(player.id, "Baba Yaga")
+        }
+        for (other in othersOnTile) {
+            if (hasPower(other, "baba_yaga")) {
+                player.tripped = true
+                onLogEvent("🏚️ Baba Yaga (${other.name}) derrubou ${player.name} na casa ${player.position}!")
+                notifyPowerTriggered(other.id, "Baba Yaga")
+            }
+        }
+
+        for (other in othersOnTile) {
+            if (hasPower(player, "duelist") || hasPower(other, "duelist")) {
+                val duelistPlayer = if (hasPower(player, "duelist")) player else other
+                val opponent = if (duelistPlayer.id == player.id) other else player
+                val rDuelist = rollDie()
+                val rOpp = rollDie()
+                val winner = if (rDuelist >= rOpp) duelistPlayer else opponent
+                onLogEvent("⚔️ DUELO! ${duelistPlayer.name} ($rDuelist) vs ${opponent.name} ($rOpp) → ${winner.name} move 2!")
+                notifyPowerTriggered(duelistPlayer.id, "Duelist")
+                movePlayer(winner, 2, ignoreLandingTriggers = true, source = "DUEL")
+                return
+            }
+        }
+
+        if (hasPower(player, "mouth") && othersOnTile.size == 1) {
+            val victim = othersOnTile.first()
+            if (!hasPower(victim, "huge_baby")) {
+                victim.eliminated = true
+                state.eliminationOrder.add(victim.id)
+                onLogEvent("👄 M.O.U.T.H. (${player.name}) eliminou ${victim.name} na casa ${player.position}!")
+                notifyPowerTriggered(player.id, "M.O.U.T.H.")
+            }
+        }
+    }
+
+    fun startTurn(playerId: String? = null) {
+        val player = if (playerId != null) getPlayer(playerId) else state.players.getOrNull(state.currentTurnIndex)
+        if (player == null || player.eliminated || player.finishedRank != null) {
+            advanceTurn()
+            return
+        }
+
+        state.currentTurnPlayerId = player.id
+        player.turnStartPos = player.position
+        player.pendingPrompt = null
+        player.predictedRoll = null
+
+        val dicemongerOnBoard = getActivePlayers().any { hasPower(it, "dicemonger") }
+        player.rerollsLeft = when {
+            hasPower(player, "magician") -> 2
+            dicemongerOnBoard -> 1
+            else -> 0
+        }
+
+        if (!player.raceStartDone) {
+            player.raceStartDone = true
+
+            if (hasPower(player, "sisyphus")) {
+                player.points += 4
+                onLogEvent("🪨 Sisyphus (${player.name}) iniciou a corrida com +4 pontos!")
+                notifyPowerTriggered(player.id, "Sisyphus")
+            }
+
+            if (hasPower(player, "egg")) {
+                val usedIds = state.players.flatMap { it.roster.map { r -> r.id } }.toSet()
+                val choices = RunnersPool.ALL.filter { !usedIds.contains(it.id) }.shuffled().take(3)
+                if (choices.isNotEmpty()) {
+                    player.pendingPrompt = PlayerPrompt(
+                        promptId = "EGG_CHOOSE",
+                        title = "🥚 Egg: Escolha 1 entre 3 corredores do baralho:",
+                        choices = choices.map { PromptChoice("EGG_${it.id}", "${it.icon} ${it.name}: ${it.ability}") }
+                    )
+                    onBroadcastState()
+                    return
+                }
+            }
+
+            if (hasPower(player, "twin") && state.previousWinnerRunners.isNotEmpty()) {
+                player.pendingPrompt = PlayerPrompt(
+                    promptId = "TWIN_CHOOSE",
+                    title = "👯 Twin: Copiar um campeão anterior?",
+                    choices = state.previousWinnerRunners.map {
+                        PromptChoice("TWIN_${it.id}", "${it.icon} ${it.name}: ${it.ability}")
+                    } + PromptChoice("SKIP_PROMPT", "Não copiar nenhum")
+                )
+                onBroadcastState()
+                return
+            }
+
+            if (hasPower(player, "mastermind") && player.mastermindTargetId == null) {
+                val racers = getActivePlayers()
+                player.pendingPrompt = PlayerPrompt(
+                    promptId = "MASTERMIND_PREDICT",
+                    title = "♟️ Mastermind: Preveja quem vencerá esta corrida:",
+                    choices = racers.map { PromptChoice("MM_${it.id}", "${it.activeRunner?.icon} ${it.name} (${it.activeRunner?.name})") }
+                )
+                onBroadcastState()
+                return
+            }
+        }
+
+        if (player.tripped) {
+            player.tripped = false
+            onLogEvent("💫 ${player.name} (${player.activeRunner?.name}) levantou-se e pulou o movimento.")
+            endTurnChecks(player)
+            advanceTurn()
+            onBroadcastState()
+            return
+        }
+
+        if (hasPower(player, "hare")) {
+            val leaders = getLeaders()
+            if (leaders.size == 1 && leaders.first().id == player.id) {
+                onLogEvent("🐇 Hare (${player.name}) está sozinho na liderança e tirou um cochilo!")
+                notifyPowerTriggered(player.id, "Hare")
+                endTurnChecks(player)
+                advanceTurn()
+                onBroadcastState()
+                return
+            }
+        }
+
+        if (hasPower(player, "lovable_loser")) {
+            val last = getLastPlacePlayers()
+            if (last.size == 1 && last.first().id == player.id) {
+                player.points += 1
+                onLogEvent("🥺 Lovable Loser (${player.name}) estava sozinho em último e ganhou +1 ponto!")
+                notifyPowerTriggered(player.id, "Lovable Loser")
+            }
+        }
+
+        if (hasPower(player, "party_animal")) {
+            val fromPos = snapshotPositions()
+            val others = getPlayersInTurnOrder(player.id).filter { it.id != player.id }
+            var pulled = false
+            for (o in others) {
+                if (o.position < player.position) {
+                    movePlayer(o, 1, ignoreLandingTriggers = true, source = "PARTY_PULL")
+                    pulled = true
+                } else if (o.position > player.position) {
+                    movePlayer(o, -1, ignoreLandingTriggers = true, source = "PARTY_PULL")
+                    pulled = true
+                }
+            }
+            if (pulled) {
+                val msg = "🥳 Party Animal (${player.name}) puxou todos 1 casa em sua direção!"
+                onLogEvent(msg)
+                notifyPowerTriggered(player.id, "Party Animal")
+                emitBoardAnimation(fromPos, null, player.name, msg)
+            }
+        }
+
+        if (buildPreMovePromptIfAny(player)) {
+            onBroadcastState()
+            return
+        }
+
+        onBroadcastState()
+    }
+
+    private fun buildPreMovePromptIfAny(player: ServerPlayer): Boolean {
+        if (getEffectiveId(player) == "copycat") {
+            val leaders = getLeaders().filter { it.id != player.id }
+            if (leaders.size > 1 && player.copycatTargetId == null) {
+                player.pendingPrompt = PlayerPrompt(
+                    promptId = "COPYCAT_PICK",
+                    title = "🪞 Copycat: Empate na liderança! Escolha quem copiar:",
+                    choices = leaders.map { PromptChoice("COPY_${it.id}", "${it.activeRunner?.icon} ${it.name} (${it.activeRunner?.name})") }
+                )
+                return true
+            }
+        }
+
+        if (hasPower(player, "cheerleader")) {
+            player.pendingPrompt = PlayerPrompt(
+                promptId = "CHEERLEADER_PROMPT",
+                title = "📣 Cheerleader: Dar +2 aos últimos e +1 a você?",
+                choices = listOf(
+                    PromptChoice("CHEER_YES", "📣 Sim! Vai Time! (+2 últimos / +1 você)"),
+                    PromptChoice("SKIP_PROMPT", "Não usar agora")
+                )
+            )
+            return true
+        }
+
+        if (hasPower(player, "hypnotist")) {
+            val others = getActivePlayers().filter { it.id != player.id }
+            if (others.isNotEmpty()) {
+                player.pendingPrompt = PlayerPrompt(
+                    promptId = "HYPNOTIST_PROMPT",
+                    title = "🌀 Hypnotist: Teletransportar um corredor para sua casa?",
+                    choices = others.map {
+                        PromptChoice("HYP_${it.id}", "🌀 Puxar ${it.name} (casa ${it.position}) para casa ${player.position}")
+                    } + PromptChoice("SKIP_PROMPT", "Não puxar ninguém")
+                )
+                return true
+            }
+        }
+
+        if (hasPower(player, "flipflop")) {
+            val others = getActivePlayers().filter { it.id != player.id }
+            if (others.isNotEmpty()) {
+                player.pendingPrompt = PlayerPrompt(
+                    promptId = "FLIPFLOP_PROMPT",
+                    title = "🔄 Flip Flop: Pular rolagem e trocar de casa com alguém?",
+                    choices = others.map {
+                        PromptChoice("FLIP_${it.id}", "🔄 Trocar com ${it.name} (casa ${it.position})")
+                    } + PromptChoice("SKIP_PROMPT", "Rolar dado normalmente")
+                )
+                return true
+            }
+        }
+
+        if (hasPower(player, "third_wheel")) {
+            val counts = getActivePlayers().groupingBy { it.position }.eachCount()
+            val validTiles = counts.filter { (pos, cnt) -> cnt == 2 && pos != player.position }.keys.sorted()
+            if (validTiles.isNotEmpty()) {
+                player.pendingPrompt = PlayerPrompt(
+                    promptId = "THIRD_WHEEL_PROMPT",
+                    title = "🕯️ Third Wheel: Ir para casa com exatamente 2 corredores?",
+                    choices = validTiles.map { PromptChoice("TW_$it", "🕯️ Ir para a casa $it") } +
+                        PromptChoice("SKIP_PROMPT", "Não teletransportar")
+                )
+                return true
+            }
+        }
+
+        if (hasPower(player, "genius")) {
+            player.pendingPrompt = PlayerPrompt(
+                promptId = "GENIUS_PROMPT",
+                title = "🧠 Genius: Preveja o dado (acerto = turno extra!):",
+                choices = (1..6).map { PromptChoice("GENIUS_$it", "🎲 Prever $it") }
+            )
+            return true
+        }
+
+        return false
+    }
+
+    fun handleRoll(playerId: String, isReroll: Boolean = false, doubleRocket: Boolean = false, jogLegs: Boolean = false) {
+        val player = getPlayer(playerId) ?: return
+        if (state.currentTurnPlayerId != playerId || state.phase != "RACING") return
+
+        val fromPos = snapshotPositions()
+
+        if (jogLegs && hasPower(player, "legs")) {
+            var jogMove = 5
+            var note = ""
+            if (getActivePlayers().any { it.position == player.position && hasPower(it, "coach") }) {
+                jogMove += 1
+                note += " 📋(+1 Coach)"
+            }
+            if (getActivePlayers().any { it.id != player.id && hasPower(it, "gunk") } && !hasPower(player, "gunk")) {
+                jogMove = max(0, jogMove - 1)
+                note += " 🟢(-1 Gunk)"
+            }
+            val msg = "🦵 Legs (${player.name}) trotando moveu $jogMove casas!$note"
+            onLogEvent(msg)
+            notifyPowerTriggered(player.id, "Legs")
+            movePlayer(player, jogMove, isMainMove = true, source = "LEGS_JOG")
+            endTurnChecks(player)
+            if (state.phase == "RACING") advanceTurn()
+            emitBoardAnimation(fromPos, null, player.name, msg)
+            onBroadcastState()
+            return
+        }
+
+        if (isReroll) {
+            if (player.rerollsLeft <= 0) return
+            player.rerollsLeft--
+            val dicemongers = getPlayersInTurnOrder(player.id).filter { it.id != player.id && hasPower(it, "dicemonger") }
+            for (dm in dicemongers) {
+                onLogEvent("🎲 Dicemonger (${dm.name}) ganhou +1 casa pela rerrolagem de ${player.name}!")
+                notifyPowerTriggered(dm.id, "Dicemonger")
+                movePlayer(dm, 1, ignoreLandingTriggers = true, source = "DICEMONGER")
+            }
+        }
+
+        val die = rollDie()
+        var finalMove = die
+        var extraNote = ""
+        var grantExtraTurn = false
+
+        if (hasPower(player, "genius") && player.predictedRoll == die) {
+            grantExtraTurn = true
+            extraNote += " 🧠(Previsão certa!)"
+            notifyPowerTriggered(player.id, "Genius")
+        }
+
+        if (hasPower(player, "sisyphus") && die == 6) {
+            player.points = max(0, player.points - 1)
+            val msg = "🪨 Sisyphus (${player.name}) rolou 6 e voltou ao Start (-1 pt)!"
+            onLogEvent(msg)
+            notifyPowerTriggered(player.id, "Sisyphus")
+            warpPlayer(player, 0, "SISYPHUS")
+            endTurnChecks(player)
+            if (state.phase == "RACING") advanceTurn()
+            emitBoardAnimation(fromPos, die, player.name, msg)
+            onBroadcastState()
+            return
+        }
+
+        if (die == 6) {
+            val lackeys = getPlayersInTurnOrder(player.id).filter { it.id != player.id && hasPower(it, "lackey") }
+            for (lk in lackeys) {
+                onLogEvent("🧢 Lackey (${lk.name}) viu o 6 de ${player.name} e moveu 2 antes!")
+                notifyPowerTriggered(lk.id, "Lackey")
+                movePlayer(lk, 2, ignoreLandingTriggers = true, source = "LACKEY")
+            }
+        }
+
+        if (die == 1) {
+            val inchworms = getPlayersInTurnOrder(player.id).filter { it.id != player.id && hasPower(it, "inchworm") }
+            if (inchworms.isNotEmpty()) {
+                val msg = "🐛 ${player.name} rolou 1, mas Inchworm cancelou e avançou!"
+                onLogEvent(msg)
+                for (iw in inchworms) {
+                    notifyPowerTriggered(iw.id, "Inchworm")
+                    movePlayer(iw, 1, ignoreLandingTriggers = true, source = "INCHWORM")
+                }
+                val overridden = checkSkipperOnOne(player)
+                endTurnChecks(player)
+                if (state.phase == "RACING" && !overridden) advanceTurn()
+                emitBoardAnimation(fromPos, die, player.name, msg)
+                onBroadcastState()
+                return
+            }
+        }
+
+        if (hasPower(player, "alchemist") && (die == 1 || die == 2)) {
+            finalMove = 4
+            extraNote += " ⚗️($die→4)"
+            notifyPowerTriggered(player.id, "Alchemist")
+        }
+
+        if (doubleRocket && hasPower(player, "rocket_scientist")) {
+            finalMove *= 2
+            player.tripped = true
+            extraNote += " 🚀(2x + queda)"
+            notifyPowerTriggered(player.id, "Rocket Scientist")
+        }
+
+        if (hasPower(player, "hare")) {
+            finalMove += 2
+            extraNote += " 🐇(+2)"
+            notifyPowerTriggered(player.id, "Hare")
+        }
+
+        if (hasPower(player, "blimp")) {
+            val deltaBlimp = if (player.position < 14) 3 else -1
+            finalMove = max(0, finalMove + deltaBlimp)
+            extraNote += if (deltaBlimp > 0) " 🎈(+3)" else " 🎈(-1)"
+            notifyPowerTriggered(player.id, "Blimp")
+        }
+
+        if (getActivePlayers().any { it.position == player.position && hasPower(it, "coach") }) {
+            finalMove += 1
+            extraNote += " 📋(+1)"
+        }
+
+        if (hasPower(player, "party_animal")) {
+            val companions = getActivePlayers().count { it.id != player.id && it.position == player.position }
+            if (companions > 0) {
+                finalMove += companions
+                extraNote += " 🥳(+$companions)"
+            }
+        }
+
+        val gunkOwner = getActivePlayers().firstOrNull { it.id != player.id && hasPower(it, "gunk") }
+        if (gunkOwner != null && !hasPower(player, "gunk")) {
+            finalMove = max(0, finalMove - 1)
+            extraNote += " 🟢(-1 Gunk)"
+            notifyPowerTriggered(gunkOwner.id, "Gunk")
+        }
+
+        val finishLine = state.trackLength
+        val sticklerActive = getActivePlayers().any { it.id != player.id && hasPower(it, "stickler") }
+        if (sticklerActive && player.position + finalMove > finishLine) {
+            val msg = "📏 Stickler! ${player.name} rolou $die ($finalMove), passou da casa 30 e não moveu!"
+            onLogEvent(msg)
+            val overridden = if (die == 1) checkSkipperOnOne(player) else false
+            endTurnChecks(player)
+            if (state.phase == "RACING" && !overridden) advanceTurn()
+            emitBoardAnimation(fromPos, die, player.name, msg)
+            onBroadcastState()
+            return
+        }
+
+        val headline = "🎲 ${player.name} (${player.activeRunner?.name}) rolou $die!$extraNote"
+        onLogEvent(headline)
+
+        if (finalMove > 0) {
+            movePlayer(player, finalMove, isMainMove = true, source = "DICE")
+        }
+
+        var turnOverridden = false
+        if (die == 1 && state.phase == "RACING") {
+            turnOverridden = checkSkipperOnOne(player)
+        }
+
+        endTurnChecks(player)
+
+        if (state.phase == "RACING") {
+            if (grantExtraTurn && player.finishedRank == null && !player.eliminated) {
+                onLogEvent("🧠 Genius (${player.name}) iniciou seu turno extra!")
+                startTurn(player.id)
+            } else if (!turnOverridden) {
+                advanceTurn()
+            }
+        }
+
+        emitBoardAnimation(fromPos, die, player.name, headline)
+        onBroadcastState()
+    }
+
+    private fun checkSkipperOnOne(rollerPlayer: ServerPlayer): Boolean {
+        val skipper = getPlayersInTurnOrder(rollerPlayer.id).firstOrNull {
+            it.id != rollerPlayer.id && hasPower(it, "skipper")
+        } ?: return false
+        val skipperIdx = state.players.indexOfFirst { it.id == skipper.id }
+        if (skipperIdx != -1) {
+            onLogEvent("⏭️ Skipper (${skipper.name}) aproveitou o 1 de ${rollerPlayer.name} e vai jogar agora!")
+            notifyPowerTriggered(skipper.id, "Skipper")
+            state.currentTurnIndex = skipperIdx
+            state.currentTurnPlayerId = skipper.id
+            startTurn(skipper.id)
+            return true
+        }
+        return false
+    }
+
+    private fun endTurnChecks(player: ServerPlayer) {
+        if (state.phase != "RACING") return
+        val dist = abs(player.position - player.turnStartPos)
+        if (dist <= 1) {
+            val hecklers = getPlayersInTurnOrder(player.id).filter { it.id != player.id && hasPower(it, "heckler") }
+            for (h in hecklers) {
+                onLogEvent("🗣️ Heckler (${h.name}) riu de ${player.name} e moveu 2!")
+                notifyPowerTriggered(h.id, "Heckler")
+                movePlayer(h, 2, ignoreLandingTriggers = true, source = "HECKLER")
+            }
+        }
+    }
+
+    fun handleAction(playerId: String, choiceId: String) {
+        val player = getPlayer(playerId) ?: return
+        player.pendingPrompt = null
+        val fromPos = snapshotPositions()
+
+        when {
+            choiceId.startsWith("EGG_") -> {
+                val runnerObj = RunnersPool.getById(choiceId.removePrefix("EGG_"))
+                if (runnerObj != null) {
+                    player.effectiveRunnerId = runnerObj.id
+                    onLogEvent("🥚 Egg (${player.name}) assumiu os poderes de ${runnerObj.name}!")
+                    notifyPowerTriggered(player.id, "Egg")
+                }
+                startTurn(player.id)
+                return
+            }
+            choiceId.startsWith("TWIN_") -> {
+                val runnerObj = RunnersPool.getById(choiceId.removePrefix("TWIN_"))
+                if (runnerObj != null) {
+                    player.effectiveRunnerId = runnerObj.id
+                    onLogEvent("👯 Twin (${player.name}) assumiu os poderes de ${runnerObj.name}!")
+                    notifyPowerTriggered(player.id, "Twin")
+                }
+                startTurn(player.id)
+                return
+            }
+            choiceId.startsWith("MM_") -> {
+                val target = getPlayer(choiceId.removePrefix("MM_"))
+                if (target != null) {
+                    player.mastermindTargetId = target.id
+                    onLogEvent("♟️ Mastermind (${player.name}) previu que ${target.name} vencerá!")
+                }
+                startTurn(player.id)
+                return
+            }
+            choiceId.startsWith("COPY_") -> {
+                player.copycatTargetId = choiceId.removePrefix("COPY_")
+                startTurn(player.id)
+                return
+            }
+            choiceId == "CHEER_YES" -> {
+                val lastPlayers = getLastPlacePlayers()
+                val msg = "📣 Cheerleader (${player.name}) incentivou os últimos (+2) e avançou +1!"
+                onLogEvent(msg)
+                notifyPowerTriggered(player.id, "Cheerleader")
+                lastPlayers.forEach { movePlayer(it, 2, ignoreLandingTriggers = true, source = "CHEER") }
+                movePlayer(player, 1, ignoreLandingTriggers = true, source = "CHEER_SELF")
+                emitBoardAnimation(fromPos, null, player.name, msg)
+            }
+            choiceId.startsWith("HYP_") -> {
+                val target = getPlayer(choiceId.removePrefix("HYP_"))
+                if (target != null) {
+                    val msg = "🌀 Hypnotist (${player.name}) puxou ${target.name} para a casa ${player.position}!"
+                    onLogEvent(msg)
+                    notifyPowerTriggered(player.id, "Hypnotist")
+                    warpPlayer(target, player.position, "HYPNOTIST")
+                    emitBoardAnimation(fromPos, null, player.name, msg)
+                }
+            }
+            choiceId.startsWith("FLIP_") -> {
+                val target = getPlayer(choiceId.removePrefix("FLIP_"))
+                if (target != null) {
+                    val myPos = player.position
+                    player.position = target.position
+                    target.position = myPos
+                    val msg = "🔄 Flip Flop (${player.name}) trocou de casa com ${target.name}!"
+                    onLogEvent(msg)
+                    notifyPowerTriggered(player.id, "Flip Flop")
+                    enforceHugeBabyRule()
+                    checkFinishers()
+                    endTurnChecks(player)
+                    if (state.phase == "RACING") advanceTurn()
+                    emitBoardAnimation(fromPos, null, player.name, msg)
+                }
+            }
+            choiceId.startsWith("TW_") -> {
+                val tile = choiceId.removePrefix("TW_").toIntOrNull() ?: 0
+                val msg = "🕯️ Third Wheel (${player.name}) foi para a casa $tile!"
+                onLogEvent(msg)
+                notifyPowerTriggered(player.id, "Third Wheel")
+                warpPlayer(player, tile, "THIRD_WHEEL")
+                emitBoardAnimation(fromPos, null, player.name, msg)
+            }
+            choiceId.startsWith("GENIUS_") -> {
+                val num = choiceId.removePrefix("GENIUS_").toIntOrNull() ?: 1
+                player.predictedRoll = num
+                onLogEvent("🧠 Genius (${player.name}) previu o número $num!")
+            }
+        }
+        onBroadcastState()
+    }
+
+    fun advanceTurn() {
+        if (state.phase != "RACING" || state.players.isEmpty()) return
+        val currentIdx = state.currentTurnIndex
+        for (offset in 1..state.players.size) {
+            val nextIdx = (currentIdx + offset) % state.players.size
+            val candidate = state.players[nextIdx]
+            if (candidate.activeRunner != null && !candidate.eliminated && candidate.finishedRank == null) {
+                state.currentTurnIndex = nextIdx
+                startTurn(candidate.id)
+                return
+            }
+        }
+    }
+}

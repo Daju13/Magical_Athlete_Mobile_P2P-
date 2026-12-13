@@ -1,0 +1,235 @@
+package com.magicalathlete.p2p
+
+import android.Manifest
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.magicalathlete.p2p.network.*
+import com.magicalathlete.p2p.ui.*
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent {
+            MagicalAthleteP2PTheme {
+                AppRoot()
+            }
+        }
+    }
+}
+
+@Composable
+fun AppRoot() {
+    val context = LocalContext.current
+    val wifiDirect = remember { WifiDirectManager(context) }
+    val repository = remember { GameClientRepository(context) }
+
+    val requiredPermissions = remember {
+        buildList {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                add(Manifest.permission.NEARBY_WIFI_DEVICES)
+                add(Manifest.permission.POST_NOTIFICATIONS)
+            } else {
+                add(Manifest.permission.ACCESS_FINE_LOCATION)
+                add(Manifest.permission.ACCESS_COARSE_LOCATION)
+            }
+        }.toTypedArray()
+    }
+
+    val permLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { }
+
+    DisposableEffect(Unit) {
+        permLauncher.launch(requiredPermissions)
+        wifiDirect.register()
+        onDispose {
+            wifiDirect.unregister()
+            repository.disconnect()
+        }
+    }
+
+    val p2pState by wifiDirect.p2pState.collectAsState()
+    val connState by repository.connectionState.collectAsState()
+    val playerState by repository.playerState.collectAsState()
+    val publicState by repository.publicState.collectAsState()
+    val activeAnimation by repository.activeBoardAnimation.collectAsState()
+    var showBoardManually by remember { mutableStateOf(false) }
+
+    // Conecta automaticamente o WebSocket assim que o grupo Wi-Fi Direct estiver formado
+    LaunchedEffect(p2pState.isConnected, p2pState.isGroupOwner, p2pState.groupOwnerIp, p2pState.pendingPlayerName) {
+        if (p2pState.isConnected && p2pState.pendingPlayerName.isNotBlank() && !connState.isConnected) {
+            val targetIp = if (p2pState.isGroupOwner) "127.0.0.1" else p2pState.groupOwnerIp
+            if (targetIp.isNotBlank()) {
+                repository.connect(targetIp, 8080, p2pState.pendingPlayerName, p2pState.isGroupOwner)
+            }
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF0F172A))
+    ) {
+        if (!connState.isConnected) {
+            LobbyConnectScreen(
+                p2pState = p2pState,
+                connectionError = connState.error,
+                onCreateHost = { playerName ->
+                    HostForegroundService.start(context)
+                    wifiDirect.createHostGroup(playerName)
+                },
+                onDiscoverHosts = {
+                    wifiDirect.discoverPeers()
+                },
+                onConnectToPeer = { device, playerName ->
+                    wifiDirect.connectToPeer(device, playerName)
+                }
+            )
+        } else {
+            Column(modifier = Modifier.fillMaxSize()) {
+                TopHudBar(
+                    phase = playerState.phase,
+                    raceNumber = playerState.raceNumber,
+                    maxRaces = playerState.maxRaces,
+                    points = playerState.points,
+                    isHost = connState.isHost,
+                    showBoardBtn = playerState.phase == "RACING" || playerState.phase == "FINISHED",
+                    onToggleBoard = { showBoardManually = !showBoardManually },
+                    onAbortGame = { repository.sendMessage("""{"type":"ABORT_GAME"}""") }
+                )
+
+                when (playerState.phase) {
+                    "LOBBY" -> WaitingLobbyScreen(
+                        publicState = publicState,
+                        isHost = connState.isHost,
+                        groupPassphrase = p2pState.passphrase,
+                        networkName = p2pState.networkName,
+                        onStartGame = { repository.sendMessage("""{"type":"START_GAME"}""") }
+                    )
+                    "DRAFT" -> DraftScreen(
+                        playerState = playerState,
+                        publicState = publicState,
+                        onPickRunner = { runnerId ->
+                            repository.sendMessage("""{"type":"DRAFT_PICK","runnerId":"$runnerId"}""")
+                        }
+                    )
+                    "LINEUP_SELECT" -> LineupSelectScreen(
+                        playerState = playerState,
+                        publicState = publicState,
+                        onSelectRunner = { runnerId ->
+                            repository.sendMessage("""{"type":"SELECT_LINEUP","runnerId":"$runnerId"}""")
+                        }
+                    )
+                    "RACING" -> RacingControlScreen(
+                        playerState = playerState,
+                        publicState = publicState,
+                        onRollDice = { isReroll, doubleRocket, jogLegs ->
+                            repository.sendMessage(
+                                """{"type":"ROLL_DICE","isReroll":$isReroll,"doubleRocket":$doubleRocket,"jogLegs":$jogLegs}"""
+                            )
+                        },
+                        onPromptChoice = { choiceId ->
+                            repository.sendMessage("""{"type":"PROMPT_RESPONSE","choiceId":"$choiceId"}""")
+                        },
+                        onOpenBoard = { showBoardManually = true }
+                    )
+                    "FINISHED", "GAME_OVER" -> PodiumScreen(
+                        publicState = publicState,
+                        isHost = connState.isHost,
+                        onNextRace = { repository.sendMessage("""{"type":"NEXT_RACE"}""") },
+                        onResetLobby = { repository.sendMessage("""{"type":"RESET_LOBBY"}""") }
+                    )
+                }
+            }
+        }
+
+        // Overlay automático em TODOS os celulares quando há rolagem de dado / movimento no tabuleiro,
+        // ou quando o jogador abre manualmente o tabuleiro para conferir posições.
+        val currentAnim = activeAnimation
+        if (connState.isConnected && (currentAnim != null || showBoardManually)) {
+            MildMileBoardOverlay(
+                publicState = publicState,
+                animationEvent = currentAnim,
+                isManualView = currentAnim == null,
+                onAnimationFinished = {
+                    repository.clearAnimationAndAck()
+                },
+                onCloseManual = {
+                    showBoardManually = false
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun TopHudBar(
+    phase: String,
+    raceNumber: Int,
+    maxRaces: Int,
+    points: Int,
+    isHost: Boolean,
+    showBoardBtn: Boolean,
+    onToggleBoard: () -> Unit,
+    onAbortGame: () -> Unit
+) {
+    Surface(color = Color(0xFF0B1120)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column {
+                Text(
+                    text = if (isHost) "MAGICAL ATHLETE • HOST" else "MAGICAL ATHLETE",
+                    color = Color(0xFFF59E0B),
+                    fontWeight = FontWeight.Black,
+                    fontSize = 13.sp
+                )
+                Text(
+                    text = "Corrida $raceNumber/$maxRaces • $ptsLabel(points)",
+                    color = Color(0xFF38BDF8),
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (showBoardBtn) {
+                    OutlinedButton(
+                        onClick = onToggleBoard,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Text("Pista", color = Color(0xFF38BDF8), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                if (isHost && phase != "LOBBY") {
+                    OutlinedButton(
+                        onClick = onAbortGame,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Text("Encerrar", color = Color(0xFFFCA5A5), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun ptsLabel(pts: Int): String = if (pts == 1) "1 pt" else "$pts pts"
