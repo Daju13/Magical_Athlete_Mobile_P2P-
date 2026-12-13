@@ -187,7 +187,7 @@ class WifiDirectManager(private val context: Context) {
         val config = WifiP2pConfig().apply {
             deviceAddress = device.deviceAddress
             wps.setup = WpsInfo.PBC
-            groupOwnerIntent = 0 // Garante que o cliente não assuma como Group Owner
+            groupOwnerIntent = 0
         }
         mgr.connect(ch, config, object : WifiP2pManager.ActionListener {
             override fun onSuccess() {

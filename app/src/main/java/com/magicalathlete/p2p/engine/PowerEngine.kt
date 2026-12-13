@@ -3,7 +3,6 @@ package com.magicalathlete.p2p.engine
 import com.magicalathlete.p2p.model.*
 import kotlin.math.abs
 import kotlin.math.max
-import kotlin.math.min
 import kotlin.random.Random
 
 class PowerEngine(

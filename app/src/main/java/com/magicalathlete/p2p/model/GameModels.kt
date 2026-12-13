@@ -90,9 +90,6 @@ data class ClientCommand(
     val jogLegs: Boolean = false
 )
 
-/**
- * Estado mutável interno usado pelo Host no PowerEngine.
- */
 data class ServerPlayer(
     val id: String,
     var name: String,

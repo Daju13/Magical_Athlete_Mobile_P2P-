@@ -70,7 +70,6 @@ fun AppRoot() {
     val activeAnimation by repository.activeBoardAnimation.collectAsState()
     var showBoardManually by remember { mutableStateOf(false) }
 
-    // Conecta automaticamente o WebSocket assim que o grupo Wi-Fi Direct estiver formado
     LaunchedEffect(p2pState.isConnected, p2pState.isGroupOwner, p2pState.groupOwnerIp, p2pState.pendingPlayerName) {
         if (p2pState.isConnected && p2pState.pendingPlayerName.isNotBlank() && !connState.isConnected) {
             val targetIp = if (p2pState.isGroupOwner) "127.0.0.1" else p2pState.groupOwnerIp
@@ -158,8 +157,6 @@ fun AppRoot() {
             }
         }
 
-        // Overlay automático em TODOS os celulares quando há rolagem de dado / movimento no tabuleiro,
-        // ou quando o jogador abre manualmente o tabuleiro para conferir posições.
         val currentAnim = activeAnimation
         if (connState.isConnected && (currentAnim != null || showBoardManually)) {
             MildMileBoardOverlay(
@@ -204,7 +201,7 @@ private fun TopHudBar(
                     fontSize = 13.sp
                 )
                 Text(
-                    text = "Corrida $raceNumber/$maxRaces • $ptsLabel(points)",
+                    text = "Corrida $raceNumber/$maxRaces • ${ptsLabel(points)}",
                     color = Color(0xFF38BDF8),
                     fontWeight = FontWeight.Bold,
                     fontSize = 12.sp

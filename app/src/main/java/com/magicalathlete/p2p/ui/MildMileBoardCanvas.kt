@@ -35,11 +35,6 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.random.Random
 
-/**
- * Overlay exibido automaticamente em TODOS os celulares quando há rolagem de dado
- * ou movimentação no tabuleiro (ou manualmente pelo botão "Pista").
- * Renderiza a pista Mild Mile em C invertido (30 casas) nativamente via Canvas.
- */
 @Composable
 fun MildMileBoardOverlay(
     publicState: PublicGameState,
@@ -50,7 +45,6 @@ fun MildMileBoardOverlay(
 ) {
     val context = LocalContext.current
 
-    // Carrega os PNGs dos corredores de assets/runners/<id>.png (com cache)
     val runnerBitmaps = remember(publicState.players.map { it.activeRunner?.id }) {
         val map = mutableMapOf<String, ImageBitmap>()
         publicState.players.forEach { p ->
@@ -68,12 +62,10 @@ fun MildMileBoardOverlay(
         map
     }
 
-    // Estado animado das posições (float para interpolação suave casa a casa)
     val animatedPositions = remember { mutableStateMapOf<String, Float>() }
     var displayedDie by remember { mutableStateOf<Int?>(null) }
     var isDieRolling by remember { mutableStateOf(false) }
 
-    // Inicializa posições atuais se não houver animação em andamento
     LaunchedEffect(publicState.players, animationEvent?.seqId) {
         if (animationEvent == null) {
             publicState.players.forEach { p ->
@@ -84,12 +76,10 @@ fun MildMileBoardOverlay(
             return@LaunchedEffect
         }
 
-        // 1. Posiciona todos no ponto inicial antes do movimento
         animationEvent.fromPositions.forEach { (id, pos) ->
             animatedPositions[id] = pos.toFloat()
         }
 
-        // 2. Animação do dado girando na tela de todos os celulares
         if (animationEvent.dieValue != null) {
             isDieRolling = true
             repeat(9) {
@@ -104,7 +94,6 @@ fun MildMileBoardOverlay(
             isDieRolling = false
         }
 
-        // 3. Caminhada passo a passo de cada peão que mudou de casa
         val maxDelta = animationEvent.toPositions.maxOfOrNull { (id, target) ->
             val start = animationEvent.fromPositions[id] ?: target
             abs(target - start)
@@ -122,12 +111,10 @@ fun MildMileBoardOverlay(
             }
         }
 
-        // Garante posição final exata
         animationEvent.toPositions.forEach { (id, target) ->
             animatedPositions[id] = target.toFloat()
         }
 
-        // 4. Pausa breve para leitura do resultado/poder e libera o próximo turno
         delay(850)
         onAnimationFinished()
     }
@@ -152,7 +139,6 @@ fun MildMileBoardOverlay(
                 .padding(14.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Cabeçalho do Tabuleiro
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -184,7 +170,6 @@ fun MildMileBoardOverlay(
                 }
             }
 
-            // Canvas Nativo da Pista Mild Mile (C invertido com 30 casas + Dado 3D no centro)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -195,7 +180,6 @@ fun MildMileBoardOverlay(
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val tileCenters = computeInvertedCTrackCenters(size.width, size.height)
 
-                    // 1. Linha guia conectando as casas
                     if (tileCenters.size > 1) {
                         val path = Path().apply {
                             moveTo(tileCenters[0].x, tileCenters[0].y)
@@ -210,12 +194,11 @@ fun MildMileBoardOverlay(
                         )
                     }
 
-                    // 2. Desenha cada uma das 31 casas (0 = START .. 30 = FINISH)
                     val tileRadius = (minOf(size.width / 13f, size.height / 14f) * 0.44f).coerceIn(16f, 34f)
                     tileCenters.forEachIndexed { index, center ->
                         val isStart = index == 0
                         val isFinish = index == 30
-                        val isSecondCorner = index == 14 // Referência do poder do Blimp
+                        val isSecondCorner = index == 14
 
                         val bgColor = when {
                             isStart -> Color(0xFF16A34A)
@@ -237,7 +220,6 @@ fun MildMileBoardOverlay(
                             style = Stroke(width = if (isFinish || isStart) 3.5f else 1.8f)
                         )
 
-                        // Número da casa
                         drawContext.canvas.nativeCanvas.apply {
                             val paint = android.graphics.Paint().apply {
                                 color = android.graphics.Color.LTGRAY
@@ -254,7 +236,6 @@ fun MildMileBoardOverlay(
                         }
                     }
 
-                    // 3. Desenha os peões dos jogadores sobre as casas
                     val groupedByTile = publicState.players
                         .filter { it.activeRunner != null && !it.eliminated }
                         .groupBy { (animatedPositions[it.id] ?: it.position.toFloat()).roundToInt().coerceIn(0, 30) }
@@ -264,7 +245,6 @@ fun MildMileBoardOverlay(
                             val rawPos = (animatedPositions[player.id] ?: player.position.toFloat()).coerceIn(0f, 30f)
                             val baseCenter = interpolateTrackPosition(tileCenters, rawPos)
 
-                            // Pequeno deslocamento quando múltiplos corredores dividem a mesma casa
                             val offsetAngle = stackIdx * 1.4f
                             val spread = if (playersOnTile.size > 1) tileRadius * 0.42f else 0f
                             val pawnCenter = Offset(
@@ -276,7 +256,6 @@ fun MildMileBoardOverlay(
                             val runner = player.activeRunner!!
                             val accent = parseHexColor(runner.color)
 
-                            // Aura do jogador da vez
                             if (player.id == publicState.currentTurnPlayerId) {
                                 drawCircle(
                                     color = Color(0xFFF59E0B).copy(alpha = 0.35f),
@@ -318,7 +297,6 @@ fun MildMileBoardOverlay(
                                 }
                             }
 
-                            // Indicador de queda (tripped)
                             if (player.tripped) {
                                 drawContext.canvas.nativeCanvas.apply {
                                     val paint = android.graphics.Paint().apply {
@@ -331,7 +309,6 @@ fun MildMileBoardOverlay(
                         }
                     }
 
-                    // 4. Dado animado no centro da pista
                     displayedDie?.let { dieFace ->
                         val dieSize = minOf(size.width, size.height) * 0.22f
                         val center = Offset(size.width * 0.44f, size.height * 0.50f)
@@ -342,7 +319,6 @@ fun MildMileBoardOverlay(
                 }
             }
 
-            // Legenda rápida dos corredores na pista
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -371,39 +347,26 @@ fun MildMileBoardOverlay(
     }
 }
 
-/**
- * Calcula as 31 coordenadas (0 = START .. 30 = FINISH) no formato em "C" invertido
- * adaptado à tela retrato dos smartphones.
- */
 private fun computeInvertedCTrackCenters(width: Float, height: Float): List<Offset> {
     val padX = width * 0.11f
     val padY = height * 0.08f
     val usableW = max(1f, width - padX * 2f)
     val usableH = max(1f, height - padY * 2f)
 
-    // Distribuição em C invertido:
-    // Casas 0..8: borda esquerda subindo de baixo para cima
-    // Casas 9..14: topo indo da esquerda para a direita (casa 14 = segunda curva)
-    // Casas 15..22: borda direita descendo de cima para baixo
-    // Casas 23..30: base indo da direita para a esquerda até a chegada (30)
     val points = mutableListOf<Offset>()
 
-    // 0..8 (9 casas na esquerda, subindo)
     for (i in 0..8) {
         val t = i / 8f
         points.add(Offset(padX, padY + usableH * (1f - t)))
     }
-    // 9..14 (6 casas no topo, indo para a direita)
     for (i in 1..6) {
         val t = i / 6f
         points.add(Offset(padX + usableW * t, padY))
     }
-    // 15..22 (8 casas na direita, descendo)
     for (i in 1..8) {
         val t = i / 8f
         points.add(Offset(padX + usableW, padY + usableH * t))
     }
-    // 23..30 (8 casas na base, indo para a esquerda até FINISH = 30)
     for (i in 1..8) {
         val t = i / 8f
         points.add(Offset(padX + usableW * (1f - t * 0.78f), padY + usableH))
@@ -430,7 +393,6 @@ private fun DrawScope.drawDieFace(center: Offset, size: Float, value: Int, isRol
     val half = size / 2f
     val topLeft = Offset(center.x - half, center.y - half)
 
-    // Sombra
     drawRoundRect(
         color = Color.Black.copy(alpha = 0.45f),
         topLeft = Offset(topLeft.x + 6f, topLeft.y + 8f),
@@ -438,7 +400,6 @@ private fun DrawScope.drawDieFace(center: Offset, size: Float, value: Int, isRol
         cornerRadius = CornerRadius(size * 0.2f, size * 0.2f)
     )
 
-    // Corpo do dado
     drawRoundRect(
         color = if (isRolling) Color(0xFFFEF3C7) else Color.White,
         topLeft = topLeft,

@@ -52,7 +52,7 @@ class GameClientRepository(@Suppress("UNUSED_PARAMETER") context: Context) {
         webSocket = okHttpClient.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(ws: WebSocket, response: Response) {
                 _connectionState.value = SocketConnectionState(isConnected = true, isHost = isHost, error = null)
-                val safeName = playerName.replace("\"", "")
+                val safeName = playerName.replace(""", "")
                 ws.send("""{"type":"REGISTER_PLAYER","name":"$safeName","isHost":$isHost}""")
             }
 

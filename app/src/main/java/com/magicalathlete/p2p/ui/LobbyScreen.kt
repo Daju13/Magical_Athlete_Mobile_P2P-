@@ -255,7 +255,7 @@ fun WaitingLobbyScreen(
                     text = if (publicState.players.size >= 2)
                         "INICIAR CAMPEONATO (${publicState.players.size} JOGADORES)"
                     else
-                        "AGUARDANDO PELO MENOS 2 JOGADORES...",
+                        "AGUARDANDO PELOS MENOS 2 JOGADORES...",
                     color = Color(0xFF0F172A),
                     fontWeight = FontWeight.Black
                 )

@@ -34,7 +34,6 @@ fun RacingControlScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Banner de Turno
         Surface(
             color = if (playerState.isMyTurn) Color(0xFF14532D) else Color(0xFF1E293B),
             shape = RoundedCornerShape(12.dp),
@@ -70,7 +69,6 @@ fun RacingControlScreen(
             }
         }
 
-        // Carta do corredor ativo do jogador
         playerState.activeRunner?.let { runner ->
             RunnerCardItem(
                 runner = runner,
@@ -80,7 +78,6 @@ fun RacingControlScreen(
             )
         }
 
-        // Prompt interativo de poder (Egg, Twin, Mastermind, Hypnotist, Flip Flop, Genius, etc.)
         val prompt = playerState.pendingPrompt
         if (prompt != null) {
             Card(
@@ -116,7 +113,6 @@ fun RacingControlScreen(
                 }
             }
         } else if (playerState.isMyTurn) {
-            // Controles de Rolagem / Poderes de Movimento
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (effId == "rocket_scientist") {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -168,7 +164,6 @@ fun RacingControlScreen(
             }
         }
 
-        // Feed de eventos da corrida
         Text("Eventos da Corrida:", color = Color(0xFF94A3B8), fontSize = 12.sp, fontWeight = FontWeight.Bold)
         LazyColumn(
             modifier = Modifier.weight(1f),
