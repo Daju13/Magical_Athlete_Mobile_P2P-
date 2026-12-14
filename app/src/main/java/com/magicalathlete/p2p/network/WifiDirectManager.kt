@@ -537,6 +537,44 @@ class WifiDirectManager(private val context: Context) {
     }
 
     @SuppressLint("MissingPermission")
+    fun leaveGroup() {
+        val mgr = manager
+        val ch = channel
+        connectionAttemptId++
+        connectionTimeout?.let(mainHandler::removeCallbacks)
+        connectionTimeout = null
+        logDiagnostic("leaveGroup(): usuário solicitou retorno à tela inicial; encerrando sessão P2P")
+        _p2pState.update {
+            it.copy(
+                isDiscovering = false,
+                isConnected = false,
+                isGroupOwner = false,
+                groupOwnerIp = "",
+                networkName = "",
+                passphrase = "",
+                pendingPlayerName = "",
+                peers = emptyList(),
+                statusMessage = "Sala encerrada. Você voltou à tela inicial."
+            )
+        }
+        if (mgr != null && ch != null) {
+            runCatching {
+                mgr.stopPeerDiscovery(ch, null)
+                mgr.removeGroup(ch, object : WifiP2pManager.ActionListener {
+                    override fun onSuccess() {
+                        logDiagnostic("leaveGroup(): removeGroup onSuccess")
+                    }
+                    override fun onFailure(reason: Int) {
+                        logDiagnostic("leaveGroup(): removeGroup onFailure reason=$reason")
+                    }
+                })
+            }.onFailure {
+                logDiagnostic("leaveGroup(): exception ${it.javaClass.simpleName}: ${it.message}")
+            }
+        }
+    }
+
+    @SuppressLint("MissingPermission")
     private fun requestGroupDetails() {
         val mgr = manager ?: return
         val ch = channel ?: return
