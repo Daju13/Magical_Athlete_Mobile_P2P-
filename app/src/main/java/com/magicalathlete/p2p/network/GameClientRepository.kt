@@ -184,6 +184,14 @@ class GameClientRepository(@Suppress("UNUSED_PARAMETER") context: Context) {
                     _activeBoardAnimation.value = anim
                 }
             }
+        }.onFailure { error ->
+            _connectionState.update {
+                it.copy(
+                    isConnected = false,
+                    isConnecting = false,
+                    error = "Falha ao interpretar resposta do servidor: " + (error.message ?: error::class.java.simpleName)
+                )
+            }
         }
     }
 
