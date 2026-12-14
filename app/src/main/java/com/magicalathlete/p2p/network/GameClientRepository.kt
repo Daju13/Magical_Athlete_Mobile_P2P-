@@ -88,7 +88,26 @@ class GameClientRepository(@Suppress("UNUSED_PARAMETER") context: Context) {
                     put("name", JsonPrimitive(playerName))
                     put("isHost", JsonPrimitive(isHost))
                 }
-                ws.send(joinMessage.toString())
+                val sent = ws.send(joinMessage.toString())
+                if (!sent) {
+                    _connectionState.update {
+                        it.copy(isConnected = false, isConnecting = false, error = "O WebSocket abriu, mas não conseguiu enviar REGISTER_PLAYER.")
+                    }
+                    return
+                }
+                mainHandler.postDelayed({
+                    if (generation == connectionGeneration && !manualDisconnect &&
+                        _connectionState.value.isConnecting && _connectionState.value.isHost == isHost
+                    ) {
+                        _connectionState.update {
+                            it.copy(
+                                isConnected = false,
+                                isConnecting = false,
+                                error = "O servidor aceitou o WebSocket, mas não confirmou REGISTER_PLAYER em 8 segundos. Verifique se o Host está na mesma sala e se o servidor foi iniciado corretamente."
+                            )
+                        }
+                    }
+                }, 8000)
             }
 
             override fun onMessage(ws: WebSocket, text: String) {
@@ -136,11 +155,19 @@ class GameClientRepository(@Suppress("UNUSED_PARAMETER") context: Context) {
         runCatching {
             val root = json.parseToJsonElement(raw).jsonObject
             val type = root["type"]?.jsonPrimitive?.content ?: return
-            val data = root["data"] ?: return
+            val data = root["data"]
 
             when (type) {
+                "SERVER_ERROR" -> {
+                    val message = data?.jsonObject?.get("message")?.jsonPrimitive?.content
+                        ?: "O servidor recusou o registro do jogador."
+                    _connectionState.update {
+                        it.copy(isConnected = false, isConnecting = false, error = message)
+                    }
+                }
                 "PUBLIC_STATE" -> {
-                    val pub = json.decodeFromJsonElement<PublicGameState>(data)
+                    val stateData = data ?: return
+                    val pub = json.decodeFromJsonElement<PublicGameState>(stateData)
                     _publicState.value = pub
                     _connectionState.update {
                         it.copy(isConnected = true, isConnecting = false, error = null)
