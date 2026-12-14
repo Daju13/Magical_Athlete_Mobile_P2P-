@@ -161,15 +161,20 @@ class WifiDirectManager(private val context: Context) {
     private fun startGroupInternal(mgr: WifiP2pManager, ch: WifiP2pManager.Channel) {
         mgr.createGroup(ch, object : WifiP2pManager.ActionListener {
             override fun onSuccess() {
+                // createGroup() only confirms that Android accepted the request.
+                // The P2P group is usable only after CONNECTION_CHANGED and
+                // requestConnectionInfo() report groupFormed=true.
                 _p2pState.update {
                     it.copy(
-                        isConnected = true,
-                        isGroupOwner = true,
-                        groupOwnerIp = "192.168.49.1",
-                        statusMessage = "Grupo Host criado! Aguardando jogadores..."
+                        isConnected = false,
+                        isGroupOwner = false,
+                        groupOwnerIp = "",
+                        networkName = "",
+                        passphrase = "",
+                        statusMessage = "Solicitação de grupo aceita. Aguardando o Android confirmar a conexão Wi-Fi Direct..."
                     )
                 }
-                mainHandler.postDelayed({ requestGroupDetails() }, 500)
+                mainHandler.postDelayed({ checkConnectionInfo() }, 700)
             }
 
             override fun onFailure(reason: Int) {
