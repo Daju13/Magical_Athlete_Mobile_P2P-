@@ -228,7 +228,8 @@ fun WaitingLobbyScreen(
     isHost: Boolean,
     groupPassphrase: String,
     networkName: String,
-    onStartGame: () -> Unit
+    onStartGame: () -> Unit,
+    onBackToHome: () -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -294,6 +295,22 @@ fun WaitingLobbyScreen(
         }
 
         if (isHost) {
+            OutlinedButton(
+                onClick = onBackToHome,
+                border = BorderStroke(1.dp, Color(0xFFFCA5A5)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(46.dp),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Text(
+                    text = "VOLTAR À HOME • ENCERRAR SALA",
+                    color = Color(0xFFFCA5A5),
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp
+                )
+            }
+
             Button(
                 onClick = onStartGame,
                 enabled = publicState.players.size >= 2,
