@@ -23,7 +23,8 @@ fun LobbyConnectScreen(
     connectionError: String?,
     onCreateHost: (String) -> Unit,
     onDiscoverHosts: () -> Unit,
-    onConnectToPeer: (WifiP2pDevice, String) -> Unit
+    onConnectToPeer: (WifiP2pDevice, String) -> Unit,
+    onDirectConnect: (String) -> Unit
 ) {
     var playerName by remember { mutableStateOf("") }
 
@@ -31,9 +32,9 @@ fun LobbyConnectScreen(
         modifier = Modifier
             .fillMaxSize()
             .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(8.dp))
         Text(
             text = "MAGICAL ATHLETE",
             color = Color(0xFFF59E0B),
@@ -61,7 +62,7 @@ fun LobbyConnectScreen(
         ) {
             Column(
                 modifier = Modifier.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
                     text = "Status Wi-Fi Direct",
@@ -76,7 +77,7 @@ fun LobbyConnectScreen(
                 )
                 if (!connectionError.isNullOrBlank()) {
                     Text(
-                        text = "Erro: $connectionError",
+                        text = connectionError,
                         color = Color(0xFFFCA5A5),
                         fontSize = 12.sp
                     )
@@ -92,14 +93,14 @@ fun LobbyConnectScreen(
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF59E0B)),
             modifier = Modifier
                 .fillMaxWidth()
-                .height(52.dp),
+                .height(50.dp),
             shape = RoundedCornerShape(12.dp)
         ) {
             Text(
                 text = "CRIAR SALA (ESTE CELULAR É O HOST)",
                 color = Color(0xFF0F172A),
                 fontWeight = FontWeight.Black,
-                fontSize = 14.sp
+                fontSize = 13.sp
             )
         }
 
@@ -109,7 +110,7 @@ fun LobbyConnectScreen(
             border = BorderStroke(1.5.dp, Color(0xFF38BDF8)),
             modifier = Modifier
                 .fillMaxWidth()
-                .height(48.dp),
+                .height(46.dp),
             shape = RoundedCornerShape(12.dp)
         ) {
             Text(
@@ -117,6 +118,23 @@ fun LobbyConnectScreen(
                 color = Color(0xFF38BDF8),
                 fontWeight = FontWeight.Bold,
                 fontSize = 13.sp
+            )
+        }
+
+        OutlinedButton(
+            onClick = { onDirectConnect(playerName) },
+            enabled = nameValid,
+            border = BorderStroke(1.dp, Color(0xFF4ADE80)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(44.dp),
+            shape = RoundedCornerShape(12.dp)
+        ) {
+            Text(
+                text = "CONECTAR VIA REDE WI-FI DO HOST (192.168.49.1)",
+                color = Color(0xFF4ADE80),
+                fontWeight = FontWeight.Bold,
+                fontSize = 11.sp
             )
         }
 
