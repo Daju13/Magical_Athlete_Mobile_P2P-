@@ -71,10 +71,27 @@ fun AppRoot() {
     var showBoardManually by remember { mutableStateOf(false) }
 
     LaunchedEffect(p2pState.isConnected, p2pState.isGroupOwner, p2pState.groupOwnerIp, p2pState.pendingPlayerName) {
-        if (p2pState.isConnected && p2pState.pendingPlayerName.isNotBlank() && !connState.isConnected) {
-            val targetIp = if (p2pState.isGroupOwner) "127.0.0.1" else p2pState.groupOwnerIp
-            if (targetIp.isNotBlank()) {
-                repository.connect(targetIp, 8080, p2pState.pendingPlayerName, p2pState.isGroupOwner)
+        if (p2pState.isConnected &&
+            p2pState.pendingPlayerName.isNotBlank() &&
+            !connState.isConnected &&
+            !connState.isConnecting
+        ) {
+            val targetIp = if (p2pState.isGroupOwner) {
+                "127.0.0.1"
+            } else {
+                p2pState.groupOwnerIp
+            }
+
+            // A client must never connect to its own loopback interface.
+            if (!p2pState.isGroupOwner && (targetIp.isBlank() || targetIp == "127.0.0.1" || targetIp == "0.0.0.0")) {
+                repository.disconnect()
+            } else {
+                repository.connect(
+                    targetIp,
+                    8080,
+                    p2pState.pendingPlayerName,
+                    p2pState.isGroupOwner
+                )
             }
         }
     }
