@@ -115,9 +115,12 @@ fun AppRoot() {
                 },
                 onConnectToPeer = { device, playerName ->
                     repository.disconnect()
+                    HostForegroundService.stop(context)
                     wifiDirect.connectToPeer(device, playerName)
                 },
                 onDirectConnect = { playerName ->
+                    repository.disconnect()
+                    HostForegroundService.stop(context)
                     repository.connect("192.168.49.1", 8080, playerName, isHost = false)
                 }
             )
