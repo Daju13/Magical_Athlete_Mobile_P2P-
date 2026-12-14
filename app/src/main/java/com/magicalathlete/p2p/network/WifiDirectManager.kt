@@ -266,6 +266,7 @@ class WifiDirectManager(private val context: Context) {
         }
     }
 
+
     @SuppressLint("MissingPermission")
     fun connectToPeer(device: WifiP2pDevice, playerName: String) {
         val mgr = manager ?: return
@@ -289,8 +290,23 @@ class WifiDirectManager(private val context: Context) {
                 networkName = "",
                 passphrase = "",
                 isDiscovering = false,
-                statusMessage = "Preparando conexão Wi-Fi Direct com ${device.deviceName}..."
+                statusMessage = "Preparando Wi-Fi Direct para conectar a ${device.deviceName}..."
             )
+        }
+
+        fun failIfCurrent(message: String) {
+            if (attemptId != connectionAttemptId) return
+            connectionTimeout?.let(mainHandler::removeCallbacks)
+            connectionTimeout = null
+            _p2pState.update {
+                it.copy(
+                    pendingPlayerName = "",
+                    isConnected = false,
+                    isGroupOwner = false,
+                    groupOwnerIp = "",
+                    statusMessage = message
+                )
+            }
         }
 
         fun beginConnect() {
@@ -309,70 +325,98 @@ class WifiDirectManager(private val context: Context) {
                 mgr.connect(ch, config, object : WifiP2pManager.ActionListener {
                     override fun onSuccess() {
                         if (attemptId != connectionAttemptId) return
-                        _p2pState.update {
-                            it.copy(statusMessage = "Convite Wi-Fi Direct enviado a ${device.deviceName}. Aguardando confirmação do Android...")
-                        }
+                        connectionTimeout?.let(mainHandler::removeCallbacks)
                         val timeout = Runnable {
                             if (attemptId != connectionAttemptId || _p2pState.value.isConnected) return@Runnable
                             checkConnectionInfo()
                             mainHandler.postDelayed({
                                 if (attemptId == connectionAttemptId && !_p2pState.value.isConnected) {
-                                    _p2pState.update {
-                                        it.copy(
-                                            pendingPlayerName = "",
-                                            statusMessage = "O Android não confirmou a conexão com ${device.deviceName} em 25 segundos. Verifique se o Host continua aberto e aceite a solicitação de conexão, se aparecer."
-                                        )
-                                    }
+                                    failIfCurrent(
+                                        "O Android não confirmou a conexão com ${device.deviceName}. Verifique se o Host continua aberto e aceite o convite, se aparecer."
+                                    )
                                 }
                             }, 1500)
                         }
                         connectionTimeout = timeout
+                        _p2pState.update {
+                            it.copy(statusMessage = "Convite enviado a ${device.deviceName}. Aguardando confirmação do Android...")
+                        }
                         mainHandler.postDelayed(timeout, 25000)
                     }
 
                     override fun onFailure(reason: Int) {
                         if (attemptId != connectionAttemptId) return
-                        connectionTimeout?.let(mainHandler::removeCallbacks)
-                        connectionTimeout = null
                         val detail = when (reason) {
                             WifiP2pManager.BUSY -> "O serviço Wi-Fi Direct está ocupado."
-                            WifiP2pManager.ERROR -> "O Android retornou erro interno do Wi-Fi Direct."
+                            WifiP2pManager.ERROR -> "O Android retornou erro interno do Wi-Fi Direct mesmo após a limpeza da sessão anterior."
                             WifiP2pManager.P2P_UNSUPPORTED -> "Este aparelho não oferece suporte a Wi-Fi Direct."
                             else -> "O Android recusou a solicitação (código $reason)."
                         }
-                        _p2pState.update {
-                            it.copy(
-                                pendingPlayerName = "",
-                                isConnected = false,
-                                statusMessage = "Não foi possível iniciar a conexão com ${device.deviceName}. $detail"
-                            )
-                        }
+                        failIfCurrent("Não foi possível iniciar a conexão com ${device.deviceName}. $detail")
                     }
                 })
             } catch (error: SecurityException) {
-                _p2pState.update {
-                    it.copy(
-                        pendingPlayerName = "",
-                        statusMessage = "Permissão necessária para Wi-Fi Direct não concedida: ${error.message ?: "sem detalhes"}"
-                    )
-                }
+                failIfCurrent("Permissão necessária para Wi-Fi Direct não concedida: ${error.message ?: "sem detalhes"}")
             } catch (error: Exception) {
-                _p2pState.update {
-                    it.copy(
-                        pendingPlayerName = "",
-                        statusMessage = "Falha ao solicitar Wi-Fi Direct: ${error.message ?: error.javaClass.simpleName}"
-                    )
-                }
+                failIfCurrent("Falha ao solicitar Wi-Fi Direct: ${error.message ?: error.javaClass.simpleName}")
             }
         }
 
+        fun removePreviousGroup() {
+            if (attemptId != connectionAttemptId) return
+            _p2pState.update {
+                it.copy(statusMessage = "Limpando grupo Wi-Fi Direct anterior...")
+            }
+            try {
+                mgr.removeGroup(ch, object : WifiP2pManager.ActionListener {
+                    override fun onSuccess() {
+                        if (attemptId == connectionAttemptId) {
+                            mainHandler.postDelayed({ beginConnect() }, 350)
+                        }
+                    }
+
+                    override fun onFailure(reason: Int) {
+                        if (attemptId == connectionAttemptId) {
+                            // A ausência de grupo anterior também pode retornar falha.
+                            mainHandler.postDelayed({ beginConnect() }, 350)
+                        }
+                    }
+                })
+            } catch (_: Exception) {
+                beginConnect()
+            }
+        }
+
+        fun cancelPreviousConnection() {
+            if (attemptId != connectionAttemptId) return
+            _p2pState.update {
+                it.copy(statusMessage = "Cancelando tentativa Wi-Fi Direct anterior...")
+            }
+            try {
+                mgr.cancelConnect(ch, object : WifiP2pManager.ActionListener {
+                    override fun onSuccess() = removePreviousGroup()
+                    override fun onFailure(reason: Int) = removePreviousGroup()
+                })
+            } catch (_: Exception) {
+                removePreviousGroup()
+            }
+        }
+
+        val preparationTimeout = Runnable {
+            if (attemptId == connectionAttemptId && !_p2pState.value.isConnected) {
+                failIfCurrent("O Android demorou para preparar o Wi-Fi Direct. Desative e reative o Wi-Fi e tente novamente.")
+            }
+        }
+        connectionTimeout = preparationTimeout
+        mainHandler.postDelayed(preparationTimeout, 12000)
+
         try {
             mgr.stopPeerDiscovery(ch, object : WifiP2pManager.ActionListener {
-                override fun onSuccess() = beginConnect()
-                override fun onFailure(reason: Int) = beginConnect()
+                override fun onSuccess() = cancelPreviousConnection()
+                override fun onFailure(reason: Int) = cancelPreviousConnection()
             })
         } catch (_: Exception) {
-            beginConnect()
+            cancelPreviousConnection()
         }
     }
 
