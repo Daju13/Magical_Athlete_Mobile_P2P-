@@ -174,11 +174,13 @@ class GameClientRepository(@Suppress("UNUSED_PARAMETER") context: Context) {
                     }
                 }
                 "PLAYER_STATE" -> {
-                    val priv = json.decodeFromJsonElement<PrivatePlayerState>(data)
+                    val stateData = data ?: return
+                    val priv = json.decodeFromJsonElement<PrivatePlayerState>(stateData)
                     _playerState.value = priv
                 }
                 "BOARD_ANIMATION" -> {
-                    val anim = json.decodeFromJsonElement<BoardAnimationEvent>(data)
+                    val animationData = data ?: return
+                    val anim = json.decodeFromJsonElement<BoardAnimationEvent>(animationData)
                     _activeBoardAnimation.value = anim
                 }
             }
