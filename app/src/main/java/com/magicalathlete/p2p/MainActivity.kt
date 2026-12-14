@@ -155,7 +155,13 @@ fun AppRoot() {
                         isHost = connState.isHost,
                         groupPassphrase = p2pState.passphrase,
                         networkName = p2pState.networkName,
-                        onStartGame = { repository.sendMessage("""{"type":"START_GAME"}""") }
+                        onStartGame = { repository.sendMessage("""{"type":"START_GAME"}""") },
+                        onBackToHome = {
+                            repository.disconnect()
+                            HostForegroundService.stop(context)
+                            wifiDirect.leaveGroup()
+                            showBoardManually = false
+                        }
                     )
                     "DRAFT" -> DraftScreen(
                         playerState = playerState,
