@@ -82,7 +82,14 @@ class EmbeddedGameServer(private val port: Int = 8080) {
                 val cleanName = (cmd.name ?: "Jogador").trim().ifBlank { "Jogador" }
                 val existing = state.players.find { it.id == connId }
                 if (existing == null) {
-                    if (state.phase != "LOBBY" || state.players.size >= 5) return
+                    if (state.phase != "LOBBY") {
+                        sendServerError(connId, "A sala já iniciou a partida. O Host precisa reiniciar a sala.")
+                        return
+                    }
+                    if (state.players.size >= 5) {
+                        sendServerError(connId, "A sala atingiu o limite de 5 jogadores.")
+                        return
+                    }
                     state.players.add(
                         ServerPlayer(
                             id = connId,
@@ -167,6 +174,15 @@ class EmbeddedGameServer(private val port: Int = 8080) {
                 if (!requester.isHost) return
                 resetToLobby()
                 broadcastAll()
+            }
+        }
+    }
+
+    private fun sendServerError(connId: String, message: String) {
+        val payload = """{"type":"SERVER_ERROR","data":{"message":${json.encodeToString(message)}}}"""
+        serverScope.launch {
+            sessions[connId]?.let { session ->
+                runCatching { session.send(Frame.Text(payload)) }
             }
         }
     }
