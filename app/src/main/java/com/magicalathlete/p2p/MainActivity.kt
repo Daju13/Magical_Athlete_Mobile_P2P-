@@ -97,6 +97,9 @@ fun AppRoot() {
                 },
                 onConnectToPeer = { device, playerName ->
                     wifiDirect.connectToPeer(device, playerName)
+                },
+                onDirectConnect = { playerName ->
+                    repository.connect("192.168.49.1", 8080, playerName, isHost = false)
                 }
             )
         } else {
