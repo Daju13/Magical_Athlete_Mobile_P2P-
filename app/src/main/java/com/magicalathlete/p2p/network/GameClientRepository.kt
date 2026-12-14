@@ -108,7 +108,9 @@ class GameClientRepository(@Suppress("UNUSED_PARAMETER") context: Context) {
                         )
                     }
                     mainHandler.postDelayed({
-                        if (!manualDisconnect) openSocketInternal(hostIp, port, playerName, isHost)
+                        if (!manualDisconnect && generation == connectionGeneration) {
+                            openSocketInternal(hostIp, port, playerName, isHost, generation)
+                        }
                     }, (700L + retryCount * 350L))
                 } else {
                     _connectionState.update {
