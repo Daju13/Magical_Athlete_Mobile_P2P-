@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+
+    <!-- Black badge and double white rim -->
+    <path android:fillColor="#000000" android:pathData="M256,12 A244,244 0,1 1,255.9 12 Z"/>
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFF" android:strokeWidth="13" android:pathData="M256,28 A228,228 0,1 1,255.9 28 Z"/>
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFF" android:strokeWidth="4" android:pathData="M256,47 A209,209 0,1 1,255.9 47 Z"/>
+
+    <!-- C-shaped board track: white outer lane, black separator, colored spaces -->
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFF" android:strokeWidth="82" android:strokeLineCap="round" android:pathData="M414,126 C350,72 235,66 151,111 C58,161 40,274 90,356 C145,447 280,459 380,405"/>
+    <path android:fillColor="#00000000" android:strokeColor="#000000" android:strokeWidth="68" android:strokeLineCap="round" android:pathData="M414,126 C350,72 235,66 151,111 C58,161 40,274 90,356 C145,447 280,459 380,405"/>
+
+    <!-- Bright track tiles -->
+    <path android:fillColor="#FF2D8D" android:pathData="M370,85 L413,119 Q427,131 415,147 L382,177 Q366,188 352,175 L326,150 Z"/>
+    <path android:fillColor="#A5D928" android:pathData="M300,69 L366,84 L349,160 L280,146 Z"/>
+    <path android:fillColor="#FF4A1F" android:pathData="M224,68 L300,69 L280,146 L211,139 Z"/>
+    <path android:fillColor="#FFD600" android:pathData="M154,94 L224,68 L211,139 L145,160 Z"/>
+    <path android:fillColor="#00BCEB" android:pathData="M61,205 L83,147 L145,160 L119,224 Z"/>
+    <path android:fillColor="#FFD600" android:pathData="M50,280 L61,205 L119,224 L115,294 Z"/>
+    <path android:fillColor="#FF2D8D" android:pathData="M64,345 L50,280 L115,294 L135,354 Z"/>
+    <path android:fillColor="#8BCB24" android:pathData="M111,414 L64,345 L135,354 L177,416 Z"/>
+    <path android:fillColor="#00BCEB" android:pathData="M177,416 L135,354 L201,373 L242,443 Z"/>
+    <path android:fillColor="#FFD600" android:pathData="M242,443 L201,373 L270,385 L304,449 Z"/>
+    <path android:fillColor="#FF4A1F" android:pathData="M304,449 L270,385 L337,375 L374,416 Z"/>
+    <path android:fillColor="#FF2D8D" android:pathData="M374,416 L337,375 L390,337 L421,383 Z"/>
+
+    <!-- Letter M: tall, flared display form -->
+    <path android:fillColor="#FFF9ED" android:pathData="M91,286 L126,115 L166,115 L203,215 L241,115 L282,115 L319,286 L273,286 L253,190 L213,273 L193,273 L157,190 L138,286 Z"/>
+    <!-- Letter A -->
+    <path android:fillColor="#FFF9ED" android:pathData="M205,383 L258,211 L301,211 L359,383 L313,383 L302,345 L254,345 L243,383 Z M265,312 L291,312 L278,270 Z"/>
+    <!-- Smaller final M -->
+    <path android:fillColor="#FFF9ED" android:pathData="M340,438 L354,374 L372,374 L389,412 L407,374 L425,374 L440,438 L419,438 L411,402 L393,430 L383,430 L367,402 L360,438 Z"/>
+
+    <!-- Pink/yellow orbit accents -->
+    <path android:fillColor="#FF2D8D" android:pathData="M145,302 C170,275 199,263 225,264 C198,279 183,296 172,320 C164,335 146,328 145,302 Z"/>
+    <path android:fillColor="#FFD600" android:pathData="M160,302 C180,284 199,279 213,278 C194,290 184,302 176,315 Z"/>
+    <path android:fillColor="#FF2D8D" android:pathData="M286,179 C309,160 339,155 363,163 C340,172 324,187 313,205 Z"/>
+    <path android:fillColor="#FFD600" android:pathData="M300,180 C319,169 337,169 350,171 C333,180 321,190 313,199 Z"/>
+
+    <!-- Board symbols -->
+    <path android:fillColor="#FFFFFF" android:pathData="M374,92 L381,109 L399,110 L385,122 L390,140 L374,130 L358,140 L363,122 L349,110 L367,109 Z"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M83,306 C72,292 50,304 63,322 L83,341 L103,322 C116,304 94,292 83,306 Z"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M201,405 C201,390 220,390 220,405 C220,390 239,390 239,405 C239,421 220,433 220,433 C220,433 201,421 201,405 Z"/>
+    <path android:fillColor="#FFD600" android:pathData="M394,249 L402,267 L421,269 L407,282 L411,301 L394,291 L377,301 L381,282 L367,269 L386,267 Z"/>
+    <path android:fillColor="#FF4A1F" android:pathData="M420,292 L430,312 L452,315 L436,330 L440,352 L420,341 L400,352 L404,330 L388,315 L410,312 Z"/>
+</vector>
