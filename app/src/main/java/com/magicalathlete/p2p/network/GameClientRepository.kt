@@ -1,6 +1,8 @@
 package com.magicalathlete.p2p.network
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import com.magicalathlete.p2p.model.BoardAnimationEvent
 import com.magicalathlete.p2p.model.PrivatePlayerState
 import com.magicalathlete.p2p.model.PublicGameState
@@ -24,13 +26,17 @@ data class SocketConnectionState(
 class GameClientRepository(@Suppress("UNUSED_PARAMETER") context: Context) {
 
     private val json = Json { ignoreUnknownKeys = true }
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     private val okHttpClient = OkHttpClient.Builder()
+        .connectTimeout(5, TimeUnit.SECONDS)
         .pingInterval(15, TimeUnit.SECONDS)
         .retryOnConnectionFailure(true)
         .build()
 
     private var webSocket: WebSocket? = null
+    private var retryCount = 0
+    private var manualDisconnect = false
 
     private val _connectionState = MutableStateFlow(SocketConnectionState())
     val connectionState: StateFlow<SocketConnectionState> = _connectionState.asStateFlow()
@@ -45,14 +51,21 @@ class GameClientRepository(@Suppress("UNUSED_PARAMETER") context: Context) {
     val activeBoardAnimation: StateFlow<BoardAnimationEvent?> = _activeBoardAnimation.asStateFlow()
 
     fun connect(hostIp: String, port: Int, playerName: String, isHost: Boolean) {
-        disconnect()
+        manualDisconnect = false
+        retryCount = 0
+        openSocketInternal(hostIp, port, playerName, isHost)
+    }
+
+    private fun openSocketInternal(hostIp: String, port: Int, playerName: String, isHost: Boolean) {
+        webSocket?.cancel()
         val url = "ws://$hostIp:$port"
         val request = Request.Builder().url(url).build()
 
         webSocket = okHttpClient.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(ws: WebSocket, response: Response) {
+                retryCount = 0
                 _connectionState.value = SocketConnectionState(isConnected = true, isHost = isHost, error = null)
-                val safeName = playerName.replace("\"", "")
+                val safeName = playerName.replace(""", "")
                 ws.send("""{"type":"REGISTER_PLAYER","name":"$safeName","isHost":$isHost}""")
             }
 
@@ -61,8 +74,22 @@ class GameClientRepository(@Suppress("UNUSED_PARAMETER") context: Context) {
             }
 
             override fun onFailure(ws: WebSocket, t: Throwable, response: Response?) {
-                _connectionState.update {
-                    it.copy(isConnected = false, error = t.message ?: "Falha na conexão WebSocket")
+                if (manualDisconnect) return
+                if (retryCount < 6) {
+                    retryCount++
+                    _connectionState.update {
+                        it.copy(
+                            isConnected = false,
+                            error = "Estabelecendo rota P2P ($hostIp)... tentativa $retryCount/6"
+                        )
+                    }
+                    mainHandler.postDelayed({
+                        if (!manualDisconnect) openSocketInternal(hostIp, port, playerName, isHost)
+                    }, 900)
+                } else {
+                    _connectionState.update {
+                        it.copy(isConnected = false, error = t.message ?: "Falha na conexão WebSocket")
+                    }
                 }
             }
 
@@ -105,6 +132,8 @@ class GameClientRepository(@Suppress("UNUSED_PARAMETER") context: Context) {
     }
 
     fun disconnect() {
+        manualDisconnect = true
+        mainHandler.removeCallbacksAndMessages(null)
         webSocket?.close(1000, "Client closed")
         webSocket = null
         _connectionState.value = SocketConnectionState()
