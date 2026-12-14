@@ -25,6 +25,7 @@ fun LobbyConnectScreen(
     onDiscoverHosts: () -> Unit,
     onConnectToPeer: (WifiP2pDevice, String) -> Unit,
     onDirectConnect: (String) -> Unit,
+    onCopyDiagnostics: () -> Unit,
     onOpenUpdates: () -> Unit
 ) {
     var playerName by remember { mutableStateOf("") }
@@ -100,6 +101,22 @@ fun LobbyConnectScreen(
                     )
                 }
             }
+        }
+
+        OutlinedButton(
+            onClick = onCopyDiagnostics,
+            border = BorderStroke(1.dp, Color(0xFFA78BFA)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(42.dp),
+            shape = RoundedCornerShape(12.dp)
+        ) {
+            Text(
+                text = "COPIAR RELATÓRIO DE DIAGNÓSTICO",
+                color = Color(0xFFA78BFA),
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.sp
+            )
         }
 
         val nameValid = playerName.trim().isNotEmpty()
