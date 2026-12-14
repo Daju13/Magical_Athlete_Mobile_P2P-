@@ -11,14 +11,18 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import okhttp3.*
 import java.util.concurrent.TimeUnit
 
 data class SocketConnectionState(
     val isConnected: Boolean = false,
+    val isConnecting: Boolean = false,
     val isHost: Boolean = false,
     val error: String? = null
 )
@@ -53,6 +57,9 @@ class GameClientRepository(@Suppress("UNUSED_PARAMETER") context: Context) {
     fun connect(hostIp: String, port: Int, playerName: String, isHost: Boolean) {
         manualDisconnect = false
         retryCount = 0
+        _connectionState.update {
+            it.copy(isConnected = false, isConnecting = true, isHost = isHost, error = null)
+        }
         openSocketInternal(hostIp, port, playerName, isHost)
     }
 
@@ -64,9 +71,17 @@ class GameClientRepository(@Suppress("UNUSED_PARAMETER") context: Context) {
         webSocket = okHttpClient.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(ws: WebSocket, response: Response) {
                 retryCount = 0
-                _connectionState.value = SocketConnectionState(isConnected = true, isHost = isHost, error = null)
-                val safeName = playerName.replace(""", "")
-                ws.send("""{"type":"REGISTER_PLAYER","name":"$safeName","isHost":$isHost}""")
+                _connectionState.update {
+                    it.copy(isConnected = true, isConnecting = false, isHost = isHost, error = null)
+                }
+
+                // Keep the message contract expected by EmbeddedGameServer.
+                val joinMessage = buildJsonObject {
+                    put("type", JsonPrimitive("REGISTER_PLAYER"))
+                    put("name", JsonPrimitive(playerName))
+                    put("isHost", JsonPrimitive(isHost))
+                }
+                ws.send(joinMessage.toString())
             }
 
             override fun onMessage(ws: WebSocket, text: String) {
@@ -80,6 +95,7 @@ class GameClientRepository(@Suppress("UNUSED_PARAMETER") context: Context) {
                     _connectionState.update {
                         it.copy(
                             isConnected = false,
+                            isConnecting = true,
                             error = "Estabelecendo rota P2P ($hostIp)... tentativa $retryCount/6"
                         )
                     }
@@ -88,13 +104,19 @@ class GameClientRepository(@Suppress("UNUSED_PARAMETER") context: Context) {
                     }, 900)
                 } else {
                     _connectionState.update {
-                        it.copy(isConnected = false, error = t.message ?: "Falha na conexão WebSocket")
+                        it.copy(
+                            isConnected = false,
+                            isConnecting = false,
+                            error = t.message ?: "Falha na conexão WebSocket"
+                        )
                     }
                 }
             }
 
             override fun onClosed(ws: WebSocket, code: Int, reason: String) {
-                _connectionState.update { it.copy(isConnected = false) }
+                _connectionState.update {
+                    it.copy(isConnected = false, isConnecting = false)
+                }
             }
         })
     }
@@ -128,15 +150,21 @@ class GameClientRepository(@Suppress("UNUSED_PARAMETER") context: Context) {
 
     fun clearAnimationAndAck() {
         _activeBoardAnimation.value = null
-        sendMessage("""{"type":"ANIMATION_COMPLETE"}""")
+        // Keep the acknowledgement type expected by EmbeddedGameServer.
+        val ackMessage = buildJsonObject {
+            put("type", JsonPrimitive("ANIMATION_COMPLETE"))
+        }
+        sendMessage(ackMessage.toString())
     }
 
     fun disconnect() {
         manualDisconnect = true
         mainHandler.removeCallbacksAndMessages(null)
-        webSocket?.close(1000, "Client closed")
+        webSocket?.close(1000, "Desconectado pelo usuário")
         webSocket = null
-        _connectionState.value = SocketConnectionState()
+        _connectionState.update {
+            it.copy(isConnected = false, isConnecting = false, error = null)
+        }
         _activeBoardAnimation.value = null
     }
 }
