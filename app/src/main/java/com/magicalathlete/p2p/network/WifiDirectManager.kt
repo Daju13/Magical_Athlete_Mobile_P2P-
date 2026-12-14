@@ -121,11 +121,28 @@ class WifiDirectManager(private val context: Context) {
                     }
                 }
                 WifiP2pManager.WIFI_P2P_PEERS_CHANGED_ACTION -> {
+                    logDiagnostic("BROADCAST WIFI_P2P_PEERS_CHANGED")
                     requestPeers()
                 }
                 WifiP2pManager.WIFI_P2P_CONNECTION_CHANGED_ACTION -> {
-                    logDiagnostic("BROADCAST WIFI_P2P_CONNECTION_CHANGED")
+                    val networkInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        intent.getParcelableExtra(WifiP2pManager.EXTRA_NETWORK_INFO, android.net.NetworkInfo::class.java)
+                    } else {
+                        @Suppress("DEPRECATION")
+                        intent.getParcelableExtra(WifiP2pManager.EXTRA_NETWORK_INFO) as? android.net.NetworkInfo
+                    }
+                    logDiagnostic("BROADCAST WIFI_P2P_CONNECTION_CHANGED networkState=${networkInfo?.state}; isConnected=${networkInfo?.isConnected}; detailedState=${networkInfo?.detailedState}")
                     checkConnectionInfo()
+                    requestGroupDetails()
+                }
+                WifiP2pManager.WIFI_P2P_THIS_DEVICE_CHANGED_ACTION -> {
+                    val localDevice = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        intent.getParcelableExtra(WifiP2pManager.EXTRA_WIFI_P2P_DEVICE, WifiP2pDevice::class.java)
+                    } else {
+                        @Suppress("DEPRECATION")
+                        intent.getParcelableExtra(WifiP2pManager.EXTRA_WIFI_P2P_DEVICE) as? WifiP2pDevice
+                    }
+                    logDiagnostic("BROADCAST WIFI_P2P_THIS_DEVICE_CHANGED name=${localDevice?.deviceName}; address=${localDevice?.deviceAddress}; status=${localDevice?.status} (${deviceStatusLabel(localDevice?.status)})")
                 }
             }
         }
@@ -171,12 +188,24 @@ class WifiDirectManager(private val context: Context) {
         return null
     }
 
+    private fun deviceStatusLabel(status: Int?): String = when (status) {
+        WifiP2pDevice.AVAILABLE -> "AVAILABLE"
+        WifiP2pDevice.INVITED -> "INVITED"
+        WifiP2pDevice.CONNECTED -> "CONNECTED"
+        WifiP2pDevice.FAILED -> "FAILED"
+        WifiP2pDevice.UNAVAILABLE -> "UNAVAILABLE"
+        else -> "UNKNOWN"
+    }
+
     @SuppressLint("MissingPermission")
     private fun checkConnectionInfo() {
         val mgr = manager ?: return
         val ch = channel ?: return
-        mgr.requestConnectionInfo(ch) { info: WifiP2pInfo? ->
-            if (info != null && info.groupFormed) {
+        logDiagnostic("REQUEST requestConnectionInfo()")
+        try {
+            mgr.requestConnectionInfo(ch) { info: WifiP2pInfo? ->
+                logDiagnostic("CALLBACK requestConnectionInfo infoNull=${info == null}; groupFormed=${info?.groupFormed}; isGroupOwner=${info?.isGroupOwner}; groupOwnerAddress=${info?.groupOwnerAddress?.hostAddress}")
+                if (info != null && info.groupFormed) {
                 val ownerIp = info.groupOwnerAddress?.hostAddress.orEmpty()
                 if (ownerIp.isBlank()) {
                     _p2pState.update {
@@ -218,6 +247,8 @@ class WifiDirectManager(private val context: Context) {
                     )
                 }
             }
+        } catch (error: Exception) {
+            logDiagnostic("EXCEPTION requestConnectionInfo: ${error.javaClass.simpleName}: ${error.message}")
         }
     }
 
@@ -318,8 +349,11 @@ class WifiDirectManager(private val context: Context) {
     private fun requestPeers() {
         val mgr = manager ?: return
         val ch = channel ?: return
-        mgr.requestPeers(ch) { peerList ->
+        logDiagnostic("REQUEST requestPeers()")
+        try {
+            mgr.requestPeers(ch) { peerList ->
             val devices = peerList?.deviceList?.toList().orEmpty()
+            logDiagnostic("CALLBACK requestPeers count=${devices.size}; peers=${devices.joinToString(separator = " || ") { d -> "name=${d.deviceName},address=${d.deviceAddress},status=${d.status}(${deviceStatusLabel(d.status)})" }}")
             _p2pState.update {
                 it.copy(
                     peers = devices,
@@ -329,6 +363,9 @@ class WifiDirectManager(private val context: Context) {
                         "${devices.size} aparelho(s) encontrado(s). Toque em Conectar."
                 )
             }
+        }
+        } catch (error: Exception) {
+            logDiagnostic("EXCEPTION requestPeers: ${error.javaClass.simpleName}: ${error.message}")
         }
     }
 
@@ -503,7 +540,10 @@ class WifiDirectManager(private val context: Context) {
     private fun requestGroupDetails() {
         val mgr = manager ?: return
         val ch = channel ?: return
-        mgr.requestGroupInfo(ch) { group ->
+        logDiagnostic("REQUEST requestGroupInfo()")
+        try {
+            mgr.requestGroupInfo(ch) { group ->
+            logDiagnostic("CALLBACK requestGroupInfo groupNull=${group == null}; networkName=${group?.networkName}; isGroupOwner=${group?.isGroupOwner}; owner=${group?.owner?.deviceName}/${group?.owner?.deviceAddress}; clients=${group?.clientList?.joinToString { d -> "${d.deviceName}/${d.deviceAddress}/${deviceStatusLabel(d.status)}" }}")
             if (group != null) {
                 _p2pState.update {
                     it.copy(
@@ -512,6 +552,9 @@ class WifiDirectManager(private val context: Context) {
                     )
                 }
             }
+        }
+        } catch (error: Exception) {
+            logDiagnostic("EXCEPTION requestGroupInfo: ${error.javaClass.simpleName}: ${error.message}")
         }
     }
 }
