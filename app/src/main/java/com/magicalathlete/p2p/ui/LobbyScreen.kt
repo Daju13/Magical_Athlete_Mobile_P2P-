@@ -24,7 +24,8 @@ fun LobbyConnectScreen(
     onCreateHost: (String) -> Unit,
     onDiscoverHosts: () -> Unit,
     onConnectToPeer: (WifiP2pDevice, String) -> Unit,
-    onDirectConnect: (String) -> Unit
+    onDirectConnect: (String) -> Unit,
+    onOpenUpdates: () -> Unit
 ) {
     var playerName by remember { mutableStateOf("") }
 
@@ -46,6 +47,22 @@ fun LobbyConnectScreen(
             color = Color(0xFF94A3B8),
             fontSize = 13.sp
         )
+
+        OutlinedButton(
+            onClick = onOpenUpdates,
+            border = BorderStroke(1.5.dp, Color(0xFF4ADE80)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(44.dp),
+            shape = RoundedCornerShape(12.dp)
+        ) {
+            Text(
+                text = "ATUALIZAR APLICATIVO",
+                color = Color(0xFF4ADE80),
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp
+            )
+        }
 
         OutlinedTextField(
             value = playerName,
@@ -239,8 +256,8 @@ fun WaitingLobbyScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(14.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             text = player.name,
