@@ -39,6 +39,8 @@ class WifiDirectManager(private val context: Context) {
         context.getSystemService(Context.WIFI_P2P_SERVICE) as? WifiP2pManager
     private var channel: WifiP2pManager.Channel? = null
     private val mainHandler = Handler(Looper.getMainLooper())
+    private var connectionAttemptId = 0
+    private var connectionTimeout: Runnable? = null
 
     private val _p2pState = MutableStateFlow(WifiDirectUiState(isSupported = manager != null))
     val p2pState: StateFlow<WifiDirectUiState> = _p2pState.asStateFlow()
@@ -109,16 +111,29 @@ class WifiDirectManager(private val context: Context) {
         val ch = channel ?: return
         mgr.requestConnectionInfo(ch) { info: WifiP2pInfo? ->
             if (info != null && info.groupFormed) {
-                val ownerIp = info.groupOwnerAddress?.hostAddress ?: "192.168.49.1"
+                val ownerIp = info.groupOwnerAddress?.hostAddress.orEmpty()
+                if (ownerIp.isBlank()) {
+                    _p2pState.update {
+                        it.copy(
+                            isConnected = false,
+                            isGroupOwner = info.isGroupOwner,
+                            groupOwnerIp = "",
+                            statusMessage = "O Android informou que o grupo foi formado, mas não forneceu o IP do Host. Aguardando atualização da rede..."
+                        )
+                    }
+                    return@requestConnectionInfo
+                }
+                connectionTimeout?.let(mainHandler::removeCallbacks)
+                connectionTimeout = null
                 _p2pState.update {
                     it.copy(
                         isConnected = true,
                         isGroupOwner = info.isGroupOwner,
                         groupOwnerIp = ownerIp,
                         statusMessage = if (info.isGroupOwner)
-                            "Sala Host ativa ($ownerIp)"
+                            "Grupo Wi-Fi Direct confirmado. Este aparelho é o Host ($ownerIp). Iniciando servidor..."
                         else
-                            "Conectado ao Host ($ownerIp)!"
+                            "Grupo Wi-Fi Direct confirmado. Host em $ownerIp. Abrindo conexão..."
                     )
                 }
                 requestGroupDetails()
@@ -129,7 +144,11 @@ class WifiDirectManager(private val context: Context) {
                         isGroupOwner = false,
                         groupOwnerIp = "",
                         networkName = "",
-                        passphrase = ""
+                        passphrase = "",
+                        statusMessage = if (it.pendingPlayerName.isNotBlank() && it.statusMessage.contains("conect", ignoreCase = true))
+                            it.statusMessage
+                        else
+                            "Ainda não há grupo Wi-Fi Direct formado."
                     )
                 }
             }
@@ -251,6 +270,16 @@ class WifiDirectManager(private val context: Context) {
     fun connectToPeer(device: WifiP2pDevice, playerName: String) {
         val mgr = manager ?: return
         val ch = channel ?: return
+        checkPrerequisites()?.let { err ->
+            _p2pState.update { it.copy(statusMessage = err) }
+            return
+        }
+
+        connectionAttemptId++
+        val attemptId = connectionAttemptId
+        connectionTimeout?.let(mainHandler::removeCallbacks)
+        connectionTimeout = null
+
         _p2pState.update {
             it.copy(
                 pendingPlayerName = playerName.trim(),
@@ -260,36 +289,91 @@ class WifiDirectManager(private val context: Context) {
                 networkName = "",
                 passphrase = "",
                 isDiscovering = false,
-                statusMessage = "Parando busca e conectando a ${device.deviceName}..."
+                statusMessage = "Preparando conexão Wi-Fi Direct com ${device.deviceName}..."
             )
         }
-        mgr.stopPeerDiscovery(ch, null)
-        mgr.cancelConnect(ch, null)
 
-        val config = WifiP2pConfig().apply {
-            deviceAddress = device.deviceAddress
-            wps.setup = WpsInfo.PBC
-            groupOwnerIntent = 0
+        fun beginConnect() {
+            if (attemptId != connectionAttemptId) return
+            _p2pState.update {
+                it.copy(statusMessage = "Solicitando conexão Wi-Fi Direct com ${device.deviceName}...")
+            }
+
+            val config = WifiP2pConfig().apply {
+                deviceAddress = device.deviceAddress
+                wps.setup = WpsInfo.PBC
+                groupOwnerIntent = 0
+            }
+
+            try {
+                mgr.connect(ch, config, object : WifiP2pManager.ActionListener {
+                    override fun onSuccess() {
+                        if (attemptId != connectionAttemptId) return
+                        _p2pState.update {
+                            it.copy(statusMessage = "Convite Wi-Fi Direct enviado a ${device.deviceName}. Aguardando confirmação do Android...")
+                        }
+                        val timeout = Runnable {
+                            if (attemptId != connectionAttemptId || _p2pState.value.isConnected) return@Runnable
+                            checkConnectionInfo()
+                            mainHandler.postDelayed({
+                                if (attemptId == connectionAttemptId && !_p2pState.value.isConnected) {
+                                    _p2pState.update {
+                                        it.copy(
+                                            pendingPlayerName = "",
+                                            statusMessage = "O Android não confirmou a conexão com ${device.deviceName} em 25 segundos. Verifique se o Host continua aberto e aceite a solicitação de conexão, se aparecer."
+                                        )
+                                    }
+                                }
+                            }, 1500)
+                        }
+                        connectionTimeout = timeout
+                        mainHandler.postDelayed(timeout, 25000)
+                    }
+
+                    override fun onFailure(reason: Int) {
+                        if (attemptId != connectionAttemptId) return
+                        connectionTimeout?.let(mainHandler::removeCallbacks)
+                        connectionTimeout = null
+                        val detail = when (reason) {
+                            WifiP2pManager.BUSY -> "O serviço Wi-Fi Direct está ocupado."
+                            WifiP2pManager.ERROR -> "O Android retornou erro interno do Wi-Fi Direct."
+                            WifiP2pManager.P2P_UNSUPPORTED -> "Este aparelho não oferece suporte a Wi-Fi Direct."
+                            else -> "O Android recusou a solicitação (código $reason)."
+                        }
+                        _p2pState.update {
+                            it.copy(
+                                pendingPlayerName = "",
+                                isConnected = false,
+                                statusMessage = "Não foi possível iniciar a conexão com ${device.deviceName}. $detail"
+                            )
+                        }
+                    }
+                })
+            } catch (error: SecurityException) {
+                _p2pState.update {
+                    it.copy(
+                        pendingPlayerName = "",
+                        statusMessage = "Permissão necessária para Wi-Fi Direct não concedida: ${error.message ?: "sem detalhes"}"
+                    )
+                }
+            } catch (error: Exception) {
+                _p2pState.update {
+                    it.copy(
+                        pendingPlayerName = "",
+                        statusMessage = "Falha ao solicitar Wi-Fi Direct: ${error.message ?: error.javaClass.simpleName}"
+                    )
+                }
+            }
         }
 
-        mainHandler.postDelayed({
-            mgr.connect(ch, config, object : WifiP2pManager.ActionListener {
-                override fun onSuccess() {
-                    _p2pState.update {
-                        it.copy(statusMessage = "Convite enviado! Aceite o pop-up no celular Host se aparecer...")
-                    }
-                }
-
-                override fun onFailure(reason: Int) {
-                    val msg = if (reason == WifiP2pManager.BUSY) {
-                        "Conexão ocupada (código 2). Aguarde 3 segundos e toque em Conectar novamente."
-                    } else {
-                        "Falha ao conectar (código $reason). Tente conectar via Rede Wi-Fi do Host abaixo."
-                    }
-                    _p2pState.update { it.copy(statusMessage = msg) }
-                }
+        try {
+            mgr.stopPeerDiscovery(ch, object : WifiP2pManager.ActionListener {
+                override fun onSuccess() = beginConnect()
+                override fun onFailure(reason: Int) = beginConnect()
             })
-        }, 350)
+        } catch (_: Exception) {
+            beginConnect()
+        }
     }
 
     @SuppressLint("MissingPermission")
