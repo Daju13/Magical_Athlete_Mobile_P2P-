@@ -42,6 +42,37 @@ class WifiDirectManager(private val context: Context) {
     private var connectionAttemptId = 0
     private var connectionTimeout: Runnable? = null
 
+    // Android may disconnect the app's P2P framework channel. Keep a listener
+    // and reinitialize it instead of continuing to use a stale Channel object.
+    private val channelListener = object : WifiP2pManager.ChannelListener {
+        override fun onChannelDisconnected() {
+            mainHandler.post {
+                connectionAttemptId++
+                connectionTimeout?.let(mainHandler::removeCallbacks)
+                connectionTimeout = null
+                channel = null
+                _p2pState.update {
+                    it.copy(
+                        isConnected = false,
+                        isGroupOwner = false,
+                        groupOwnerIp = "",
+                        statusMessage = "O canal interno do Wi-Fi Direct foi desconectado pelo Android. Restabelecendo o serviço..."
+                    )
+                }
+                channel = manager?.initialize(context, context.mainLooper, this)
+                if (channel == null) {
+                    _p2pState.update {
+                        it.copy(statusMessage = "Não foi possível restabelecer o canal interno do Wi-Fi Direct. Feche e abra o aplicativo.")
+                    }
+                } else {
+                    _p2pState.update {
+                        it.copy(statusMessage = "Canal Wi-Fi Direct restabelecido. Inicie uma nova busca de aparelhos.")
+                    }
+                }
+            }
+        }
+    }
+
     private val _p2pState = MutableStateFlow(WifiDirectUiState(isSupported = manager != null))
     val p2pState: StateFlow<WifiDirectUiState> = _p2pState.asStateFlow()
 
@@ -69,7 +100,7 @@ class WifiDirectManager(private val context: Context) {
 
     fun register() {
         val mgr = manager ?: return
-        channel = mgr.initialize(context, context.mainLooper, null)
+        channel = mgr.initialize(context, context.mainLooper, channelListener)
         val filter = IntentFilter().apply {
             addAction(WifiP2pManager.WIFI_P2P_STATE_CHANGED_ACTION)
             addAction(WifiP2pManager.WIFI_P2P_PEERS_CHANGED_ACTION)
