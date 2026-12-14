@@ -6,6 +6,9 @@ on:
       - main
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -32,3 +35,14 @@ jobs:
         with:
           name: magical-athlete-mobile-p2p-debug
           path: app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Publish latest APK release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Magical Athlete P2P - Build ${{ github.run_number }}
+          body: |
+            APK gerado automaticamente a partir do commit ${{ github.sha }}.
+            Baixe o arquivo app-debug.apk em Assets.
+          files: app/build/outputs/apk/debug/app-debug.apk
+          make_latest: true
