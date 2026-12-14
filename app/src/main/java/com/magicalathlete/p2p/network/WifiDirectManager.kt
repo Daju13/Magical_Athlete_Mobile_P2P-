@@ -15,6 +15,10 @@ import android.net.wifi.p2p.WifiP2pManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -41,11 +45,38 @@ class WifiDirectManager(private val context: Context) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private var connectionAttemptId = 0
     private var connectionTimeout: Runnable? = null
+    private val diagnosticLock = Any()
+    private val diagnosticLines = ArrayDeque<String>()
+    private val diagnosticStartedAt = System.currentTimeMillis()
+
+    private fun logDiagnostic(event: String) {
+        val elapsed = System.currentTimeMillis() - diagnosticStartedAt
+        val line = "${SimpleDateFormat("HH:mm:ss.SSS", Locale.US).format(Date())} +${elapsed}ms $event"
+        synchronized(diagnosticLock) {
+            diagnosticLines.addLast(line)
+            while (diagnosticLines.size > 300) diagnosticLines.removeFirst()
+        }
+        Log.i("MagicalP2P-DIAG", line)
+    }
+
+    fun getDiagnosticReport(): String {
+        val header = buildString {
+            appendLine("MAGICAL ATHLETE - RELATÓRIO WI-FI DIRECT")
+            appendLine("Fabricante: ${Build.MANUFACTURER}")
+            appendLine("Modelo: ${Build.MODEL}")
+            appendLine("Android SDK: ${Build.VERSION.SDK_INT}")
+            appendLine("Canal P2P inicializado: ${channel != null}")
+            appendLine("Gerado em: ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date())}")
+            appendLine("--- EVENTOS ---")
+        }
+        return header + synchronized(diagnosticLock) { diagnosticLines.joinToString("\n") }
+    }
 
     // Android may disconnect the app's P2P framework channel. Keep a listener
     // and reinitialize it instead of continuing to use a stale Channel object.
     private val channelListener = object : WifiP2pManager.ChannelListener {
         override fun onChannelDisconnected() {
+            logDiagnostic("CHANNEL_DISCONNECTED callback recebido")
             mainHandler.post {
                 connectionAttemptId++
                 connectionTimeout?.let(mainHandler::removeCallbacks)
@@ -82,6 +113,7 @@ class WifiDirectManager(private val context: Context) {
             when (intent?.action) {
                 WifiP2pManager.WIFI_P2P_STATE_CHANGED_ACTION -> {
                     val state = intent.getIntExtra(WifiP2pManager.EXTRA_WIFI_STATE, -1)
+                    logDiagnostic("BROADCAST WIFI_P2P_STATE_CHANGED state=$state (enabled=${WifiP2pManager.WIFI_P2P_STATE_ENABLED})")
                     if (state != WifiP2pManager.WIFI_P2P_STATE_ENABLED) {
                         _p2pState.update {
                             it.copy(statusMessage = "Ative o Wi-Fi do celular para usar o Wi-Fi Direct")
@@ -92,6 +124,7 @@ class WifiDirectManager(private val context: Context) {
                     requestPeers()
                 }
                 WifiP2pManager.WIFI_P2P_CONNECTION_CHANGED_ACTION -> {
+                    logDiagnostic("BROADCAST WIFI_P2P_CONNECTION_CHANGED")
                     checkConnectionInfo()
                 }
             }
@@ -100,7 +133,9 @@ class WifiDirectManager(private val context: Context) {
 
     fun register() {
         val mgr = manager ?: return
+        logDiagnostic("register(): inicializando canal P2P; SDK=${Build.VERSION.SDK_INT}; fabricante=${Build.MANUFACTURER}; modelo=${Build.MODEL}")
         channel = mgr.initialize(context, context.mainLooper, channelListener)
+        logDiagnostic("register(): initialize retornou channel=${channel != null}")
         val filter = IntentFilter().apply {
             addAction(WifiP2pManager.WIFI_P2P_STATE_CHANGED_ACTION)
             addAction(WifiP2pManager.WIFI_P2P_PEERS_CHANGED_ACTION)
@@ -309,6 +344,8 @@ class WifiDirectManager(private val context: Context) {
 
         connectionAttemptId++
         val attemptId = connectionAttemptId
+        val attemptStartedAt = System.currentTimeMillis()
+        logDiagnostic("CONNECT_ATTEMPT #$attemptId start; peerName=${device.deviceName}; peerStatus=${device.status}; channelValid=${channel != null}; wifiEnabled=${(context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager)?.isWifiEnabled}")
         connectionTimeout?.let(mainHandler::removeCallbacks)
         connectionTimeout = null
 
@@ -342,6 +379,7 @@ class WifiDirectManager(private val context: Context) {
 
         fun beginConnect() {
             if (attemptId != connectionAttemptId) return
+            logDiagnostic("CONNECT_ATTEMPT #$attemptId etapa=beginConnect após limpeza; elapsed=${System.currentTimeMillis() - attemptStartedAt}ms")
             _p2pState.update {
                 it.copy(statusMessage = "Solicitando conexão Wi-Fi Direct com ${device.deviceName}...")
             }
@@ -353,8 +391,10 @@ class WifiDirectManager(private val context: Context) {
             }
 
             try {
+                logDiagnostic("CONNECT_ATTEMPT #$attemptId chamando WifiP2pManager.connect(); elapsed=${System.currentTimeMillis() - attemptStartedAt}ms; configAddress=${config.deviceAddress}; wps=PBC; groupOwnerIntent=0")
                 mgr.connect(ch, config, object : WifiP2pManager.ActionListener {
                     override fun onSuccess() {
+                        logDiagnostic("CONNECT_ATTEMPT #$attemptId connect ActionListener.onSuccess; elapsed=${System.currentTimeMillis() - attemptStartedAt}ms")
                         if (attemptId != connectionAttemptId) return
                         connectionTimeout?.let(mainHandler::removeCallbacks)
                         val timeout = Runnable {
@@ -376,6 +416,7 @@ class WifiDirectManager(private val context: Context) {
                     }
 
                     override fun onFailure(reason: Int) {
+                        logDiagnostic("CONNECT_ATTEMPT #$attemptId connect ActionListener.onFailure reason=$reason; elapsed=${System.currentTimeMillis() - attemptStartedAt}ms")
                         if (attemptId != connectionAttemptId) return
                         val detail = when (reason) {
                             WifiP2pManager.BUSY -> "O serviço Wi-Fi Direct está ocupado."
@@ -387,8 +428,10 @@ class WifiDirectManager(private val context: Context) {
                     }
                 })
             } catch (error: SecurityException) {
+                logDiagnostic("CONNECT_ATTEMPT #$attemptId SecurityException em connect: ${error.javaClass.simpleName}: ${error.message}")
                 failIfCurrent("Permissão necessária para Wi-Fi Direct não concedida: ${error.message ?: "sem detalhes"}")
             } catch (error: Exception) {
+                logDiagnostic("CONNECT_ATTEMPT #$attemptId exception em connect: ${error.javaClass.simpleName}: ${error.message}")
                 failIfCurrent("Falha ao solicitar Wi-Fi Direct: ${error.message ?: error.javaClass.simpleName}")
             }
         }
@@ -399,14 +442,17 @@ class WifiDirectManager(private val context: Context) {
                 it.copy(statusMessage = "Limpando grupo Wi-Fi Direct anterior...")
             }
             try {
+                logDiagnostic("CONNECT_ATTEMPT #$attemptId removeGroup() chamado; elapsed=${System.currentTimeMillis() - attemptStartedAt}ms")
                 mgr.removeGroup(ch, object : WifiP2pManager.ActionListener {
                     override fun onSuccess() {
+                        logDiagnostic("CONNECT_ATTEMPT #$attemptId removeGroup onSuccess; elapsed=${System.currentTimeMillis() - attemptStartedAt}ms")
                         if (attemptId == connectionAttemptId) {
                             mainHandler.postDelayed({ beginConnect() }, 350)
                         }
                     }
 
                     override fun onFailure(reason: Int) {
+                        logDiagnostic("CONNECT_ATTEMPT #$attemptId removeGroup onFailure reason=$reason; elapsed=${System.currentTimeMillis() - attemptStartedAt}ms")
                         if (attemptId == connectionAttemptId) {
                             // A ausência de grupo anterior também pode retornar falha.
                             mainHandler.postDelayed({ beginConnect() }, 350)
@@ -424,9 +470,10 @@ class WifiDirectManager(private val context: Context) {
                 it.copy(statusMessage = "Cancelando tentativa Wi-Fi Direct anterior...")
             }
             try {
+                logDiagnostic("CONNECT_ATTEMPT #$attemptId cancelConnect() chamado; elapsed=${System.currentTimeMillis() - attemptStartedAt}ms")
                 mgr.cancelConnect(ch, object : WifiP2pManager.ActionListener {
-                    override fun onSuccess() = removePreviousGroup()
-                    override fun onFailure(reason: Int) = removePreviousGroup()
+                    override fun onSuccess() { logDiagnostic("CONNECT_ATTEMPT #$attemptId cancelConnect onSuccess"); removePreviousGroup() }
+                    override fun onFailure(reason: Int) { logDiagnostic("CONNECT_ATTEMPT #$attemptId cancelConnect onFailure reason=$reason"); removePreviousGroup() }
                 })
             } catch (_: Exception) {
                 removePreviousGroup()
@@ -442,9 +489,10 @@ class WifiDirectManager(private val context: Context) {
         mainHandler.postDelayed(preparationTimeout, 12000)
 
         try {
+            logDiagnostic("CONNECT_ATTEMPT #$attemptId stopPeerDiscovery() chamado")
             mgr.stopPeerDiscovery(ch, object : WifiP2pManager.ActionListener {
-                override fun onSuccess() = cancelPreviousConnection()
-                override fun onFailure(reason: Int) = cancelPreviousConnection()
+                override fun onSuccess() { logDiagnostic("CONNECT_ATTEMPT #$attemptId stopPeerDiscovery onSuccess"); cancelPreviousConnection() }
+                override fun onFailure(reason: Int) { logDiagnostic("CONNECT_ATTEMPT #$attemptId stopPeerDiscovery onFailure reason=$reason"); cancelPreviousConnection() }
             })
         } catch (_: Exception) {
             cancelPreviousConnection()
