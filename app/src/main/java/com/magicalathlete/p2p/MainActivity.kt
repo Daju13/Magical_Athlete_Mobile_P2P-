@@ -106,6 +106,7 @@ fun AppRoot() {
                 p2pState = p2pState,
                 connectionError = connState.error,
                 onCreateHost = { playerName ->
+                    repository.disconnect()
                     HostForegroundService.start(context)
                     wifiDirect.createHostGroup(playerName)
                 },
@@ -113,6 +114,7 @@ fun AppRoot() {
                     wifiDirect.discoverPeers()
                 },
                 onConnectToPeer = { device, playerName ->
+                    repository.disconnect()
                     wifiDirect.connectToPeer(device, playerName)
                 },
                 onDirectConnect = { playerName ->
