@@ -75,7 +75,11 @@ class EmbeddedGameServer(private val port: Int = 8080) {
 
     @Synchronized
     private fun handleClientText(connId: String, raw: String) {
-        val cmd = runCatching { json.decodeFromString<ClientCommand>(raw) }.getOrNull() ?: return
+        val parsedCommand = runCatching { json.decodeFromString<ClientCommand>(raw) }
+        val cmd = parsedCommand.getOrElse { error ->
+            sendServerError(connId, "Comando recebido em formato inválido: " + (error.message ?: error::class.java.simpleName))
+            return
+        }
 
         when (cmd.type) {
             "REGISTER_PLAYER" -> {
