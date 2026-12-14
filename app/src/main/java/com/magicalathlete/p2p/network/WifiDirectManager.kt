@@ -5,12 +5,16 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.location.LocationManager
+import android.net.wifi.WifiManager
 import android.net.wifi.WpsInfo
 import android.net.wifi.p2p.WifiP2pConfig
 import android.net.wifi.p2p.WifiP2pDevice
 import android.net.wifi.p2p.WifiP2pInfo
 import android.net.wifi.p2p.WifiP2pManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -26,7 +30,7 @@ data class WifiDirectUiState(
     val passphrase: String = "",
     val pendingPlayerName: String = "",
     val peers: List<WifiP2pDevice> = emptyList(),
-    val statusMessage: String = "Pronto para criar ou buscar sala via Wi-Fi Direct"
+    val statusMessage: String = "Ative Wi-Fi e Localização (GPS) antes de criar ou buscar sala"
 )
 
 class WifiDirectManager(private val context: Context) {
@@ -34,6 +38,7 @@ class WifiDirectManager(private val context: Context) {
     private val manager: WifiP2pManager? =
         context.getSystemService(Context.WIFI_P2P_SERVICE) as? WifiP2pManager
     private var channel: WifiP2pManager.Channel? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     private val _p2pState = MutableStateFlow(WifiDirectUiState(isSupported = manager != null))
     val p2pState: StateFlow<WifiDirectUiState> = _p2pState.asStateFlow()
@@ -44,8 +49,7 @@ class WifiDirectManager(private val context: Context) {
             when (intent?.action) {
                 WifiP2pManager.WIFI_P2P_STATE_CHANGED_ACTION -> {
                     val state = intent.getIntExtra(WifiP2pManager.EXTRA_WIFI_STATE, -1)
-                    val enabled = state == WifiP2pManager.WIFI_P2P_STATE_ENABLED
-                    if (!enabled) {
+                    if (state != WifiP2pManager.WIFI_P2P_STATE_ENABLED) {
                         _p2pState.update {
                             it.copy(statusMessage = "Ative o Wi-Fi do celular para usar o Wi-Fi Direct")
                         }
@@ -55,27 +59,7 @@ class WifiDirectManager(private val context: Context) {
                     requestPeers()
                 }
                 WifiP2pManager.WIFI_P2P_CONNECTION_CHANGED_ACTION -> {
-                    manager?.requestConnectionInfo(channel) { info: WifiP2pInfo? ->
-                        if (info != null && info.groupFormed) {
-                            val ownerIp = info.groupOwnerAddress?.hostAddress ?: "192.168.49.1"
-                            _p2pState.update {
-                                it.copy(
-                                    isConnected = true,
-                                    isGroupOwner = info.isGroupOwner,
-                                    groupOwnerIp = ownerIp,
-                                    statusMessage = if (info.isGroupOwner)
-                                        "Sala Host ativa ($ownerIp)"
-                                    else
-                                        "Conectado ao Host ($ownerIp)"
-                                )
-                            }
-                            requestGroupDetails()
-                        } else {
-                            _p2pState.update {
-                                it.copy(isConnected = false, groupOwnerIp = "")
-                            }
-                        }
-                    }
+                    checkConnectionInfo()
                 }
             }
         }
@@ -95,25 +79,81 @@ class WifiDirectManager(private val context: Context) {
         } else {
             context.registerReceiver(receiver, filter)
         }
+        checkConnectionInfo()
     }
 
     fun unregister() {
         runCatching { context.unregisterReceiver(receiver) }
     }
 
+    private fun checkPrerequisites(): String? {
+        val wifiMgr = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+        if (wifiMgr?.isWifiEnabled == false) {
+            return "O Wi-Fi está desligado. Ligue o Wi-Fi nos dois celulares."
+        }
+        val locMgr = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+        val locEnabled = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            locMgr?.isLocationEnabled == true
+        } else {
+            true
+        }
+        if (!locEnabled) {
+            return "A Localização (GPS) está desligada! O Android exige GPS ligado para Wi-Fi Direct."
+        }
+        return null
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun checkConnectionInfo() {
+        val mgr = manager ?: return
+        val ch = channel ?: return
+        mgr.requestConnectionInfo(ch) { info: WifiP2pInfo? ->
+            if (info != null && info.groupFormed) {
+                val ownerIp = info.groupOwnerAddress?.hostAddress ?: "192.168.49.1"
+                _p2pState.update {
+                    it.copy(
+                        isConnected = true,
+                        isGroupOwner = info.isGroupOwner,
+                        groupOwnerIp = ownerIp,
+                        statusMessage = if (info.isGroupOwner)
+                            "Sala Host ativa ($ownerIp)"
+                        else
+                            "Conectado ao Host ($ownerIp)!"
+                    )
+                }
+                requestGroupDetails()
+            } else {
+                _p2pState.update {
+                    it.copy(isConnected = false, groupOwnerIp = "")
+                }
+            }
+        }
+    }
+
     @SuppressLint("MissingPermission")
     fun createHostGroup(playerName: String) {
         val mgr = manager ?: return
         val ch = channel ?: return
+        checkPrerequisites()?.let { err ->
+            _p2pState.update { it.copy(statusMessage = err) }
+            return
+        }
+
         _p2pState.update {
             it.copy(
                 pendingPlayerName = playerName.trim(),
-                statusMessage = "Criando grupo Wi-Fi Direct..."
+                statusMessage = "Limpando sessões antigas e criando grupo Host..."
             )
         }
+        mgr.stopPeerDiscovery(ch, null)
+        mgr.cancelConnect(ch, null)
         mgr.removeGroup(ch, object : WifiP2pManager.ActionListener {
-            override fun onSuccess() = startGroupInternal(mgr, ch)
-            override fun onFailure(reason: Int) = startGroupInternal(mgr, ch)
+            override fun onSuccess() {
+                mainHandler.postDelayed({ startGroupInternal(mgr, ch) }, 400)
+            }
+            override fun onFailure(reason: Int) {
+                mainHandler.postDelayed({ startGroupInternal(mgr, ch) }, 400)
+            }
         })
     }
 
@@ -129,13 +169,16 @@ class WifiDirectManager(private val context: Context) {
                         statusMessage = "Grupo Host criado! Aguardando jogadores..."
                     )
                 }
-                requestGroupDetails()
+                mainHandler.postDelayed({ requestGroupDetails() }, 500)
             }
 
             override fun onFailure(reason: Int) {
-                _p2pState.update {
-                    it.copy(statusMessage = "Falha ao criar grupo P2P (código $reason). Verifique se o Wi-Fi está ligado.")
+                val msg = if (reason == WifiP2pManager.BUSY) {
+                    "Wi-Fi Direct ocupado (código 2). Desligue e ligue o Wi-Fi deste aparelho e tente novamente."
+                } else {
+                    "Falha ao criar grupo P2P (código $reason). Verifique Wi-Fi e Localização (GPS)."
                 }
+                _p2pState.update { it.copy(statusMessage = msg) }
             }
         })
     }
@@ -144,16 +187,33 @@ class WifiDirectManager(private val context: Context) {
     fun discoverPeers() {
         val mgr = manager ?: return
         val ch = channel ?: return
-        _p2pState.update { it.copy(isDiscovering = true, statusMessage = "Buscando aparelhos próximos...") }
+        checkPrerequisites()?.let { err ->
+            _p2pState.update { it.copy(statusMessage = err) }
+            return
+        }
+
+        _p2pState.update { it.copy(isDiscovering = true, statusMessage = "Reiniciando busca de salas próximas...") }
+        mgr.stopPeerDiscovery(ch, object : WifiP2pManager.ActionListener {
+            override fun onSuccess() = startDiscoveryInternal(mgr, ch)
+            override fun onFailure(reason: Int) = startDiscoveryInternal(mgr, ch)
+        })
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun startDiscoveryInternal(mgr: WifiP2pManager, ch: WifiP2pManager.Channel) {
         mgr.discoverPeers(ch, object : WifiP2pManager.ActionListener {
             override fun onSuccess() {
+                _p2pState.update { it.copy(statusMessage = "Buscando aparelhos... (deixe a tela do Host aberta)") }
                 requestPeers()
             }
 
             override fun onFailure(reason: Int) {
-                _p2pState.update {
-                    it.copy(isDiscovering = false, statusMessage = "Erro ao buscar salas (código $reason)")
+                val msg = if (reason == WifiP2pManager.BUSY) {
+                    "Sistema ocupado (código 2): já existe uma busca ativa ou o Wi-Fi Direct travou. Aguarde 3s ou reinicie o Wi-Fi."
+                } else {
+                    "Erro ao buscar salas (código $reason). Ligue o GPS/Localização."
                 }
+                _p2pState.update { it.copy(isDiscovering = false, statusMessage = msg) }
             }
         })
     }
@@ -167,8 +227,10 @@ class WifiDirectManager(private val context: Context) {
             _p2pState.update {
                 it.copy(
                     peers = devices,
-                    statusMessage = if (devices.isEmpty()) "Nenhuma sala encontrada ainda..."
-                    else "${devices.size} aparelho(s) encontrado(s)"
+                    statusMessage = if (devices.isEmpty())
+                        "Nenhuma sala encontrada ainda... Verifique se o GPS está ligado."
+                    else
+                        "${devices.size} aparelho(s) encontrado(s). Toque em Conectar."
                 )
             }
         }
@@ -181,23 +243,37 @@ class WifiDirectManager(private val context: Context) {
         _p2pState.update {
             it.copy(
                 pendingPlayerName = playerName.trim(),
-                statusMessage = "Conectando a ${device.deviceName}..."
+                isDiscovering = false,
+                statusMessage = "Parando busca e conectando a ${device.deviceName}..."
             )
         }
+        mgr.stopPeerDiscovery(ch, null)
+        mgr.cancelConnect(ch, null)
+
         val config = WifiP2pConfig().apply {
             deviceAddress = device.deviceAddress
             wps.setup = WpsInfo.PBC
             groupOwnerIntent = 0
         }
-        mgr.connect(ch, config, object : WifiP2pManager.ActionListener {
-            override fun onSuccess() {
-                _p2pState.update { it.copy(statusMessage = "Solicitação enviada para ${device.deviceName}...") }
-            }
 
-            override fun onFailure(reason: Int) {
-                _p2pState.update { it.copy(statusMessage = "Falha ao conectar (código $reason)") }
-            }
-        })
+        mainHandler.postDelayed({
+            mgr.connect(ch, config, object : WifiP2pManager.ActionListener {
+                override fun onSuccess() {
+                    _p2pState.update {
+                        it.copy(statusMessage = "Convite enviado! Aceite o pop-up no celular Host se aparecer...")
+                    }
+                }
+
+                override fun onFailure(reason: Int) {
+                    val msg = if (reason == WifiP2pManager.BUSY) {
+                        "Conexão ocupada (código 2). Aguarde 3 segundos e toque em Conectar novamente."
+                    } else {
+                        "Falha ao conectar (código $reason). Tente conectar via Rede Wi-Fi do Host abaixo."
+                    }
+                    _p2pState.update { it.copy(statusMessage = msg) }
+                }
+            })
+        }, 350)
     }
 
     @SuppressLint("MissingPermission")
@@ -214,12 +290,5 @@ class WifiDirectManager(private val context: Context) {
                 }
             }
         }
-    }
-
-    @SuppressLint("MissingPermission")
-    fun closeGroup() {
-        val mgr = manager ?: return
-        val ch = channel ?: return
-        mgr.removeGroup(ch, null)
     }
 }
