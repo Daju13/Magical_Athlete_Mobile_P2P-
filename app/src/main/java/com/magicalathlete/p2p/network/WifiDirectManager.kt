@@ -124,7 +124,13 @@ class WifiDirectManager(private val context: Context) {
                 requestGroupDetails()
             } else {
                 _p2pState.update {
-                    it.copy(isConnected = false, groupOwnerIp = "")
+                    it.copy(
+                        isConnected = false,
+                        isGroupOwner = false,
+                        groupOwnerIp = "",
+                        networkName = "",
+                        passphrase = ""
+                    )
                 }
             }
         }
@@ -248,6 +254,11 @@ class WifiDirectManager(private val context: Context) {
         _p2pState.update {
             it.copy(
                 pendingPlayerName = playerName.trim(),
+                isConnected = false,
+                isGroupOwner = false,
+                groupOwnerIp = "",
+                networkName = "",
+                passphrase = "",
                 isDiscovering = false,
                 statusMessage = "Parando busca e conectando a ${device.deviceName}..."
             )
