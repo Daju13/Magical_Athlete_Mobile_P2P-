@@ -41,6 +41,7 @@ class GameClientRepository(@Suppress("UNUSED_PARAMETER") context: Context) {
     private var webSocket: WebSocket? = null
     private var retryCount = 0
     private var manualDisconnect = false
+    private var connectionGeneration = 0
 
     private val _connectionState = MutableStateFlow(SocketConnectionState())
     val connectionState: StateFlow<SocketConnectionState> = _connectionState.asStateFlow()
@@ -57,22 +58,28 @@ class GameClientRepository(@Suppress("UNUSED_PARAMETER") context: Context) {
     fun connect(hostIp: String, port: Int, playerName: String, isHost: Boolean) {
         manualDisconnect = false
         retryCount = 0
+        connectionGeneration++
+        val generation = connectionGeneration
+        webSocket?.cancel()
         _connectionState.update {
-            it.copy(isConnected = false, isConnecting = true, isHost = isHost, error = null)
+            it.copy(isConnected = false, isConnecting = true, isHost = isHost, error = "Conectando ao servidor P2P em " + hostIp + ":" + port + "...")
         }
-        openSocketInternal(hostIp, port, playerName, isHost)
+        openSocketInternal(hostIp, port, playerName, isHost, generation)
     }
 
-    private fun openSocketInternal(hostIp: String, port: Int, playerName: String, isHost: Boolean) {
-        webSocket?.cancel()
+    private fun openSocketInternal(hostIp: String, port: Int, playerName: String, isHost: Boolean, generation: Int) {
         val url = "ws://$hostIp:$port"
         val request = Request.Builder().url(url).build()
 
         webSocket = okHttpClient.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(ws: WebSocket, response: Response) {
+                if (generation != connectionGeneration || manualDisconnect) {
+                    ws.cancel()
+                    return
+                }
                 retryCount = 0
                 _connectionState.update {
-                    it.copy(isConnected = true, isConnecting = false, isHost = isHost, error = null)
+                    it.copy(isConnected = false, isConnecting = true, isHost = isHost, error = "Socket aberto; aguardando confirmação do registro no servidor...")
                 }
 
                 // Keep the message contract expected by EmbeddedGameServer.
@@ -85,37 +92,39 @@ class GameClientRepository(@Suppress("UNUSED_PARAMETER") context: Context) {
             }
 
             override fun onMessage(ws: WebSocket, text: String) {
+                if (generation != connectionGeneration || manualDisconnect) return
                 handleIncomingJson(text)
             }
 
             override fun onFailure(ws: WebSocket, t: Throwable, response: Response?) {
-                if (manualDisconnect) return
-                if (retryCount < 6) {
+                if (manualDisconnect || generation != connectionGeneration) return
+                if (retryCount < 12) {
                     retryCount++
                     _connectionState.update {
                         it.copy(
                             isConnected = false,
                             isConnecting = true,
-                            error = "Estabelecendo rota P2P ($hostIp)... tentativa $retryCount/6"
+                            error = "Servidor P2P em " + hostIp + " não respondeu; nova tentativa " + retryCount + "/12. " + (t.message ?: "")
                         )
                     }
                     mainHandler.postDelayed({
                         if (!manualDisconnect) openSocketInternal(hostIp, port, playerName, isHost)
-                    }, 900)
+                    }, (700L + retryCount * 350L))
                 } else {
                     _connectionState.update {
                         it.copy(
                             isConnected = false,
                             isConnecting = false,
-                            error = t.message ?: "Falha na conexão WebSocket"
+                            error = (t.message ?: "Falha na conexão WebSocket") + (response?.let { " (HTTP " + it.code + ")" } ?: "")
                         )
                     }
                 }
             }
 
             override fun onClosed(ws: WebSocket, code: Int, reason: String) {
+                if (generation != connectionGeneration) return
                 _connectionState.update {
-                    it.copy(isConnected = false, isConnecting = false)
+                    it.copy(isConnected = false, isConnecting = false, error = "Servidor encerrou a conexão (" + code + "): " + reason)
                 }
             }
         })
@@ -131,6 +140,9 @@ class GameClientRepository(@Suppress("UNUSED_PARAMETER") context: Context) {
                 "PUBLIC_STATE" -> {
                     val pub = json.decodeFromJsonElement<PublicGameState>(data)
                     _publicState.value = pub
+                    _connectionState.update {
+                        it.copy(isConnected = true, isConnecting = false, error = null)
+                    }
                 }
                 "PLAYER_STATE" -> {
                     val priv = json.decodeFromJsonElement<PrivatePlayerState>(data)
@@ -159,6 +171,7 @@ class GameClientRepository(@Suppress("UNUSED_PARAMETER") context: Context) {
 
     fun disconnect() {
         manualDisconnect = true
+        connectionGeneration++
         mainHandler.removeCallbacksAndMessages(null)
         webSocket?.close(1000, "Desconectado pelo usuário")
         webSocket = null
