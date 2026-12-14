@@ -1,6 +1,8 @@
 package com.magicalathlete.p2p
 
 import android.Manifest
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -122,6 +124,10 @@ fun AppRoot() {
                     repository.disconnect()
                     HostForegroundService.stop(context)
                     repository.connect("192.168.49.1", 8080, playerName, isHost = false)
+                },
+                onOpenUpdates = {
+                    val updatesUri = Uri.parse("https://github.com/Daju13/Magical_Athlete_Mobile_P2P-/releases/latest")
+                    context.startActivity(Intent(Intent.ACTION_VIEW, updatesUri))
                 }
             )
         } else {
