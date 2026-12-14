@@ -247,6 +247,7 @@ class WifiDirectManager(private val context: Context) {
                     )
                 }
             }
+            }
         } catch (error: Exception) {
             logDiagnostic("EXCEPTION requestConnectionInfo: ${error.javaClass.simpleName}: ${error.message}")
         }
