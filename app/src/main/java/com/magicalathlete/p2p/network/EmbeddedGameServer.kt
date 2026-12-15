@@ -58,8 +58,11 @@ class EmbeddedGameServer(private val port: Int = 8080) {
                         }
                     } finally {
                         sessions.remove(connId)
-                        pendingAnimAcks.remove(connId)
-                        checkAnimationBarrier()
+                        synchronized(this@EmbeddedGameServer) {
+                            pendingAnimAcks.remove(connId)
+                            removeDisconnectedPlayer(connId)
+                            checkAnimationBarrier()
+                        }
                     }
                 }
             }
@@ -189,6 +192,63 @@ class EmbeddedGameServer(private val port: Int = 8080) {
                 runCatching { session.send(Frame.Text(payload)) }
             }
         }
+    }
+
+    /**
+     * Remove the authoritative player record when its WebSocket closes. A match in
+     * progress is reset because its draft/turn order can no longer be completed.
+     */
+    @Synchronized
+    private fun removeDisconnectedPlayer(connId: String) {
+        val departing = state.players.firstOrNull { it.id == connId } ?: return
+        val wasHost = departing.isHost
+        val wasActiveMatch = state.phase != "LOBBY"
+
+        state.players.removeAll { it.id == connId }
+        state.raceFinishers.removeAll { it.id == connId }
+        state.eliminationOrder.removeAll { it == connId }
+        pendingAnimAcks.remove(connId)
+
+        if (wasActiveMatch) {
+            state.phase = "LOBBY"
+            state.raceNumber = 1
+            state.isAnimating = false
+            state.currentTurnIndex = 0
+            state.currentTurnPlayerId = null
+            state.nextRaceStarterIndex = 0
+            state.currentDraftIndex = 0
+            state.draftRound = 1
+            state.draftDirection = 1
+            state.draftPool.clear()
+            state.raceFinishers.clear()
+            state.eliminationOrder.clear()
+            state.players.forEach {
+                it.points = 0
+                it.position = 0
+                it.roster.clear()
+                it.usedRunnerIds.clear()
+                it.activeRunner = null
+                it.effectiveRunnerId = null
+                it.copycatTargetId = null
+                it.predictedRoll = null
+                it.mastermindTargetId = null
+                it.tripped = false
+                it.eliminated = false
+                it.finishedRank = null
+                it.rerollsLeft = 0
+                it.pendingPrompt = null
+            }
+            animTimeoutJob?.cancel()
+            pendingAnimAcks.clear()
+        }
+
+        if (wasHost && state.players.isNotEmpty()) {
+            state.players.forEach { it.isHost = false }
+            state.players.first().isHost = true
+        }
+
+        addLog("🔌 ${departing.name} desconectou. A sala voltou ao lobby.")
+        broadcastAll()
     }
 
     private fun startDraftPhase() {
