@@ -64,6 +64,8 @@ data class PrivatePlayerState(
     val isMyTurn: Boolean = false,
     val isMyDraftTurn: Boolean = false,
     val rerollsLeft: Int = 0,
+    val pendingRoll: Int? = null,
+    val pendingDoubleRocket: Boolean = false,
     val pendingPrompt: PlayerPrompt? = null,
     val tripped: Boolean = false,
     val eliminated: Boolean = false,
@@ -109,6 +111,8 @@ data class ServerPlayer(
     var eliminated: Boolean = false,
     var finishedRank: Int? = null,
     var rerollsLeft: Int = 0,
+    var pendingRoll: Int? = null,
+    var pendingDoubleRocket: Boolean = false,
     var pendingPrompt: PlayerPrompt? = null,
     var raceStartDone: Boolean = false,
     var turnStartPos: Int = 0
