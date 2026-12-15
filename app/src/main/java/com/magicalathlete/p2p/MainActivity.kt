@@ -41,7 +41,7 @@ fun AppRoot() {
     val context = LocalContext.current
     val wifiDirect = remember { WifiDirectManager(context) }
     val repository = remember { GameClientRepository(context) }
-    val wifiNetworkConnector = remember { WifiNetworkConnector(context) }
+    val wifiNetworkConnector = remember { WifiNetworkConnector(context) { event -> wifiDirect.logTransportDiagnostic(event) } }
 
     val requiredPermissions = remember {
         buildList {
