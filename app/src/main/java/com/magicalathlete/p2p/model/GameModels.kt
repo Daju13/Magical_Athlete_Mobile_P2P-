@@ -32,6 +32,8 @@ data class PublicPlayerInfo(
 
 @Serializable
 data class PublicGameState(
+    /** Monotonic authoritative snapshot version assigned by the host. */
+    val stateVersion: Long = 0L,
     val phase: String = "LOBBY",
     val raceNumber: Int = 1,
     val maxRaces: Int = 4,
