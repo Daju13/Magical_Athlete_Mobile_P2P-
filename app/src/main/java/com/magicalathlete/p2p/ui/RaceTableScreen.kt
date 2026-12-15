@@ -1,6 +1,8 @@
 package com.magicalathlete.p2p.ui
 
 import android.graphics.BitmapFactory
+import android.media.AudioManager
+import android.media.ToneGenerator
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -48,6 +50,10 @@ fun RaceTableScreen(
     onPromptChoice: (String) -> Unit
 ) {
     val context = LocalContext.current
+    val diceTone = remember { ToneGenerator(AudioManager.STREAM_MUSIC, 55) }
+    DisposableEffect(diceTone) {
+        onDispose { diceTone.release() }
+    }
     val portraits = remember(publicState.players.map { it.activeRunner?.id }) {
         publicState.players.mapNotNull { p ->
             val id = p.activeRunner?.id ?: return@mapNotNull null
@@ -77,7 +83,8 @@ fun RaceTableScreen(
             isDieRolling = true
             repeat(14) {
                 displayedDie = Random.nextInt(1, 7)
-                delay(65)
+                diceTone.startTone(ToneGenerator.TONE_PROP_BEEP2, 55)
+                delay(85)
             }
             displayedDie = event.dieValue
             isDieRolling = false
@@ -145,54 +152,102 @@ fun RaceTableScreen(
                     cornerRadius = CornerRadius(20f), style = Stroke(4f)
                 )
 
-                // Pista aberta em formato de U: início no alto à esquerda,
-                // segue pelo topo, desce à direita e retorna pela base até a chegada.
+                // Tabuleiro vetorial inspirado na composição oficial de Mild Mile:
+                // pista retangular colorida, ilustração central e pódio lateral.
                 val trackCenters = mutableListOf<Offset>()
-                val trackLeft = left + 8f
-                val trackRight = right - 8f
-                val trackTop = top + 8f
-                val trackBottom = bottom - 8f
-                for (i in 0..12) {
-                    trackCenters.add(Offset(trackLeft + (trackRight - trackLeft) * i / 12f, trackTop))
+                val trackLeft = left + 18f
+                val trackRight = right - 18f
+                val trackTop = top + 14f
+                val trackBottom = bottom - 14f
+                val trackW = trackRight - trackLeft
+                val trackH = trackBottom - trackTop
+
+                // 31 posições: topo, lateral direita, base e retorno pela esquerda.
+                for (i in 0..8) {
+                    trackCenters.add(Offset(trackLeft + trackW * i / 8f, trackTop))
                 }
-                for (i in 1..3) {
-                    trackCenters.add(Offset(trackRight, trackTop + (trackBottom - trackTop) * i / 4f))
+                for (i in 1..6) {
+                    trackCenters.add(Offset(trackRight, trackTop + trackH * i / 6f))
                 }
-                for (i in 14 downTo 0) {
-                    trackCenters.add(Offset(trackLeft + (trackRight - trackLeft) * i / 14f, trackBottom))
+                for (i in 1..8) {
+                    trackCenters.add(Offset(trackRight - trackW * i / 8f, trackBottom))
+                }
+                for (i in 1..7) {
+                    trackCenters.add(Offset(trackLeft, trackBottom - trackH * (i / 7f) * 0.78f))
                 }
 
-                val cellW = (trackRight - trackLeft) / 14f
-                val cellH = (trackBottom - trackTop) / 2.25f
+                val cellW = trackW / 8f
+                val cellH = trackH / 6f
+                val native = drawContext.canvas.nativeCanvas
+                val centerRect = android.graphics.RectF(
+                    size.width * 0.23f, size.height * 0.29f,
+                    size.width * 0.77f, size.height * 0.73f
+                )
+                drawRoundRect(
+                    Color(0xFF4D8C48),
+                    topLeft = Offset(centerRect.left, centerRect.top),
+                    size = Size(centerRect.width(), centerRect.height()),
+                    cornerRadius = CornerRadius(12f)
+                )
+                // Faixas de grama e pequenos canteiros feitos em Canvas, sem bitmap.
+                for (i in 0..5) {
+                    val x = centerRect.left + centerRect.width() * (i + 0.5f) / 6f
+                    drawLine(Color(0xFF6BA85A), Offset(x, centerRect.top + 5f), Offset(x, centerRect.bottom - 5f), 2f)
+                }
+                val flowerColors = listOf(Color(0xFFFFD85A), Color(0xFFFF83B5), Color(0xFFF5F0D8), Color(0xFFB9A0F5))
+                for (i in 0..13) {
+                    val x = centerRect.left + 12f + (i % 7) * (centerRect.width() - 24f) / 6f
+                    val y = centerRect.top + 12f + (i / 7) * (centerRect.height() - 24f)
+                    drawCircle(flowerColors[i % flowerColors.size], 3.2f, Offset(x, y))
+                    drawCircle(Color(0xFFFFD54F), 1.4f, Offset(x, y))
+                }
+                // Mascote abstrato azul no centro, construído com primitivas vetoriais.
+                val mascot = Offset(centerRect.centerX, centerRect.centerY + 4f)
+                drawOval(Color(0xFF64C8E8), topLeft = Offset(mascot.x - 29f, mascot.y - 17f), size = Size(58f, 34f))
+                drawCircle(Color(0xFF64C8E8), 11f, Offset(mascot.x - 20f, mascot.y - 17f))
+                drawCircle(Color(0xFF64C8E8), 11f, Offset(mascot.x + 20f, mascot.y - 17f))
+                drawCircle(Color(0xFF172126), 2.2f, Offset(mascot.x - 9f, mascot.y - 3f))
+                drawCircle(Color(0xFF172126), 2.2f, Offset(mascot.x + 9f, mascot.y - 3f))
+                drawLine(Color(0xFF172126), Offset(mascot.x - 5f, mascot.y + 8f), Offset(mascot.x + 5f, mascot.y + 8f), 2f)
+
+                // Pódio compacto à esquerda da arte central.
+                val podiumLeft = size.width * 0.105f
+                val podiumTop = size.height * 0.37f
+                drawRoundRect(Color(0xFF263238), Offset(podiumLeft, podiumTop), Size(size.width * 0.105f, size.height * 0.31f), CornerRadius(7f))
+                drawRoundRect(Color(0xFFFFD54F), Offset(podiumLeft + 5f, podiumTop + 5f), Size(size.width * 0.105f - 10f, size.height * 0.13f), CornerRadius(4f))
+                drawRoundRect(Color(0xFFC8D0D5), Offset(podiumLeft + 5f, podiumTop + size.height * 0.16f), Size(size.width * 0.105f - 10f, size.height * 0.13f), CornerRadius(4f))
+                native.drawText("1ST", podiumLeft + size.width * 0.052f, podiumTop + size.height * 0.095f, android.graphics.Paint().apply {
+                    color = android.graphics.Color.rgb(70, 48, 12); textSize = size.height * 0.055f
+                    textAlign = android.graphics.Paint.Align.CENTER; isFakeBoldText = true
+                })
+                native.drawText("2ND", podiumLeft + size.width * 0.052f, podiumTop + size.height * 0.255f, android.graphics.Paint().apply {
+                    color = android.graphics.Color.DKGRAY; textSize = size.height * 0.055f
+                    textAlign = android.graphics.Paint.Align.CENTER; isFakeBoldText = true
+                })
+
                 trackCenters.forEachIndexed { index, center ->
                     val isStart = index == 0
                     val isFinish = index == 30
-                    val width = if (isStart || isFinish) cellW * 1.45f else cellW * 0.94f
-                    val height = cellH * 0.84f
-                    val cellColor = when {
-                        isStart -> palette[0]
-                        isFinish -> palette[4]
-                        else -> palette[(index + 1) % palette.size]
+                    val horizontal = index <= 8 || index in 15..23
+                    val width = if (horizontal) cellW * 0.88f else cellW * 0.72f
+                    val height = if (horizontal) cellH * 0.72f else cellH * 0.86f
+                    val tileColor = when {
+                        isStart -> Color(0xFF63C6E8)
+                        isFinish -> Color(0xFFFF8A58)
+                        else -> listOf(
+                            Color(0xFFF18DBB), Color(0xFFFFD45C), Color(0xFF8ACB75),
+                            Color(0xFF69BDE0), Color(0xFFFFA36B)
+                        )[index % 5]
                     }
-                    drawRoundRect(
-                        cellColor, topLeft = Offset(center.x - width / 2, center.y - height / 2),
-                        size = Size(width, height), cornerRadius = CornerRadius(2f)
-                    )
-                    drawRoundRect(
-                        Color(0xFF202629), topLeft = Offset(center.x - width / 2, center.y - height / 2),
-                        size = Size(width, height), cornerRadius = CornerRadius(2f), style = Stroke(2f)
-                    )
+                    drawRoundRect(tileColor, Offset(center.x - width / 2f, center.y - height / 2f), Size(width, height), CornerRadius(3f))
+                    drawRoundRect(Color(0xFF202629), Offset(center.x - width / 2f, center.y - height / 2f), Size(width, height), CornerRadius(3f), style = Stroke(2f))
                     if (isStart || isFinish || index % 5 == 0) {
-                        drawContext.canvas.nativeCanvas.drawText(
-                            when {
-                                isStart -> "START"
-                                isFinish -> "FINISH"
-                                else -> index.toString()
-                            },
+                        native.drawText(
+                            when { isStart -> "START"; isFinish -> "FINISH"; else -> index.toString() },
                             center.x, center.y + height * 0.12f,
                             android.graphics.Paint().apply {
-                                color = android.graphics.Color.DKGRAY
-                                textSize = height * 0.32f
+                                color = android.graphics.Color.rgb(45, 42, 38)
+                                textSize = minOf(width, height) * 0.25f
                                 textAlign = android.graphics.Paint.Align.CENTER
                                 isFakeBoldText = true
                             }
@@ -200,25 +255,20 @@ fun RaceTableScreen(
                     }
                 }
 
-                val native = drawContext.canvas.nativeCanvas
-                native.drawText(
-                    "MILD MILE", size.width * 0.49f, size.height * 0.53f,
+                native.drawText("MILD MILE", centerRect.centerX(), centerRect.top + centerRect.height() * 0.57f,
                     android.graphics.Paint().apply {
                         color = android.graphics.Color.WHITE
-                        textSize = cellH * 0.9f
+                        textSize = cellH * 0.72f
                         textAlign = android.graphics.Paint.Align.CENTER
                         isFakeBoldText = true
-                    }
-                )
-                native.drawText(
-                    "CORRIDA ${publicState.raceNumber}/${publicState.maxRaces}",
-                    size.width * 0.49f, size.height * 0.64f,
-                    android.graphics.Paint().apply {
-                        color = android.graphics.Color.LTGRAY
-                        textSize = cellH * 0.24f
+                        setShadowLayer(3f, 1f, 2f, android.graphics.Color.DKGRAY)
+                    })
+                native.drawText("CORRIDA ${publicState.raceNumber}/${publicState.maxRaces}", centerRect.centerX(),
+                    centerRect.bottom - 5f, android.graphics.Paint().apply {
+                        color = android.graphics.Color.WHITE
+                        textSize = cellH * 0.20f
                         textAlign = android.graphics.Paint.Align.CENTER
-                    }
-                )
+                    })
 
                 val activePlayers = publicState.players.filter { it.activeRunner != null && !it.eliminated }
                 val grouped = activePlayers.groupBy {
@@ -239,7 +289,7 @@ fun RaceTableScreen(
 
                         val runner = player.activeRunner!!
                         val accent = parseHexColor(runner.color)
-                        val frameSize = cellH * 0.58f
+                        val frameSize = cellH * 0.3867f
                         val frameLeft = center.x - frameSize / 2f
                         val frameTop = center.y - frameSize / 2f
 
