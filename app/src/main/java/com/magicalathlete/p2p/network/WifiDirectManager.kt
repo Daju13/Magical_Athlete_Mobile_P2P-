@@ -273,11 +273,22 @@ class WifiDirectManager(private val context: Context) {
     }
 
     @SuppressLint("MissingPermission")
-    fun createHostGroup(playerName: String) {
+    fun createHostGroup(playerName: String, requestedSsid: String, requestedPassphrase: String) {
         val mgr = manager ?: return
         val ch = channel ?: return
         checkPrerequisites()?.let { err ->
             _p2pState.update { it.copy(statusMessage = err) }
+            return
+        }
+
+        val cleanSsid = requestedSsid.trim()
+        val validSsid = Regex("^DIRECT-[A-Za-z0-9]{2}[A-Za-z0-9_-]{0,23}$").matches(cleanSsid)
+        val validPassphrase = requestedPassphrase.length in 8..63 &&
+            requestedPassphrase.all { it.code in 33..126 }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && (!validSsid || !validPassphrase)) {
+            _p2pState.update {
+                it.copy(statusMessage = "SSID inválido. Use DIRECT-XY seguido de até 23 caracteres (máximo 32 no total) e senha ASCII de 8 a 63 caracteres.")
+            }
             return
         }
 
@@ -291,21 +302,27 @@ class WifiDirectManager(private val context: Context) {
         mgr.cancelConnect(ch, null)
         mgr.removeGroup(ch, object : WifiP2pManager.ActionListener {
             override fun onSuccess() {
-                mainHandler.postDelayed({ startGroupInternal(mgr, ch) }, 400)
+                mainHandler.postDelayed({
+                    startGroupInternal(mgr, ch, cleanSsid, requestedPassphrase)
+                }, 400)
             }
             override fun onFailure(reason: Int) {
-                mainHandler.postDelayed({ startGroupInternal(mgr, ch) }, 400)
+                mainHandler.postDelayed({
+                    startGroupInternal(mgr, ch, cleanSsid, requestedPassphrase)
+                }, 400)
             }
         })
     }
 
     @SuppressLint("MissingPermission")
-    private fun startGroupInternal(mgr: WifiP2pManager, ch: WifiP2pManager.Channel) {
-        mgr.createGroup(ch, object : WifiP2pManager.ActionListener {
+    private fun startGroupInternal(
+        mgr: WifiP2pManager,
+        ch: WifiP2pManager.Channel,
+        requestedSsid: String,
+        requestedPassphrase: String
+    ) {
+        val listener = object : WifiP2pManager.ActionListener {
             override fun onSuccess() {
-                // createGroup() only confirms that Android accepted the request.
-                // The P2P group is usable only after CONNECTION_CHANGED and
-                // requestConnectionInfo() report groupFormed=true.
                 _p2pState.update {
                     it.copy(
                         isConnected = false,
@@ -325,9 +342,29 @@ class WifiDirectManager(private val context: Context) {
                 } else {
                     "Falha ao criar grupo P2P (código $reason). Verifique Wi-Fi e Localização (GPS)."
                 }
+                logDiagnostic("createGroup falhou: reason=$reason; ssid=$requestedSsid")
                 _p2pState.update { it.copy(statusMessage = msg) }
             }
-        })
+        }
+
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val config = WifiP2pConfig.Builder()
+                    .setNetworkName(requestedSsid)
+                    .setPassphrase(requestedPassphrase)
+                    .build()
+                logDiagnostic("createGroup customizado solicitado; ssid=$requestedSsid")
+                mgr.createGroup(ch, config, listener)
+            } else {
+                logDiagnostic("SDK < 29; criando grupo com SSID/senha gerados pelo Android")
+                mgr.createGroup(ch, listener)
+            }
+        } catch (error: Exception) {
+            logDiagnostic("EXCEPTION createGroup: ${error.javaClass.simpleName}: ${error.message}")
+            _p2pState.update {
+                it.copy(statusMessage = "Falha ao configurar a rede do Host: ${error.message ?: error.javaClass.simpleName}")
+            }
+        }
     }
 
     @SuppressLint("MissingPermission")
