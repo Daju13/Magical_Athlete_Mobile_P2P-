@@ -25,7 +25,10 @@ data class WifiNetworkConnectionState(
  * Solicita uma conexão Wi-Fi local por SSID/senha e mantém a Network obtida.
  * Os sockets do jogo devem usar Network.socketFactory para não depender da rota padrão.
  */
-class WifiNetworkConnector(context: Context) {
+class WifiNetworkConnector(
+    context: Context,
+    private val onDiagnostic: (String) -> Unit = {}
+) {
     private val appContext = context.applicationContext
     private val connectivityManager =
         appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
@@ -77,11 +80,13 @@ class WifiNetworkConnector(context: Context) {
             statusMessage = "Solicitando entrada em ${cleanSsid}. Aceite a confirmação de rede do Android."
         )
 
+        var connectionDelivered = false
         val networkCallback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
                 if (attempt != generation) return
                 activeNetwork = network
                 Log.i(TAG, "onAvailable network=$network ssid=$cleanSsid")
+                onDiagnostic("onAvailable ssid=$cleanSsid network=$network")
                 val gateway = gatewayOf(connectivityManager.getLinkProperties(network))
                 if (gateway == null) {
                     _state.value = WifiNetworkConnectionState(
@@ -94,23 +99,31 @@ class WifiNetworkConnector(context: Context) {
                     isConnected = true,
                     statusMessage = "Rede Wi-Fi Direct conectada. Host localizado em $gateway."
                 )
-                onConnected(network, gateway)
+                if (!connectionDelivered) {
+                    connectionDelivered = true
+                    onConnected(network, gateway)
+                }
             }
 
             override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
                 if (attempt != generation || network != activeNetwork) return
                 val gateway = gatewayOf(linkProperties) ?: return
                 Log.i(TAG, "onLinkPropertiesChanged gateway=$gateway routes=${linkProperties.routes}")
+                onDiagnostic("onLinkPropertiesChanged gateway=$gateway routes=${linkProperties.routes}")
                 _state.value = WifiNetworkConnectionState(
                     isConnected = true,
                     statusMessage = "Rede Wi-Fi Direct conectada. Host localizado em $gateway."
                 )
-                onConnected(network, gateway)
+                if (!connectionDelivered) {
+                    connectionDelivered = true
+                    onConnected(network, gateway)
+                }
             }
 
             override fun onUnavailable() {
                 if (attempt != generation) return
                 Log.w(TAG, "onUnavailable ssid=$cleanSsid")
+                onDiagnostic("onUnavailable ssid=$cleanSsid")
                 activeNetwork = null
                 _state.value = WifiNetworkConnectionState(
                     statusMessage = "O Android não conseguiu entrar na rede. Confira SSID, senha, distância e se o Host continua ativo."
@@ -120,6 +133,7 @@ class WifiNetworkConnector(context: Context) {
             override fun onLost(network: Network) {
                 if (attempt != generation || network != activeNetwork) return
                 Log.w(TAG, "onLost network=$network")
+                onDiagnostic("onLost network=$network")
                 activeNetwork = null
                 _state.value = WifiNetworkConnectionState(
                     statusMessage = "A conexão Wi-Fi Direct foi perdida."
@@ -131,6 +145,7 @@ class WifiNetworkConnector(context: Context) {
             connectivityManager.requestNetwork(request, networkCallback, 60_000)
         } catch (error: Exception) {
             callback = null
+            onDiagnostic("requestNetwork exception: ${error.javaClass.simpleName}: ${error.message}")
             _state.value = WifiNetworkConnectionState(
                 statusMessage = "Falha ao solicitar a rede: ${error.message ?: error.javaClass.simpleName}"
             )
