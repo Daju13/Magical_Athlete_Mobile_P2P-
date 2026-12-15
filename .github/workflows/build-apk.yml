@@ -1,4 +1,5 @@
 name: Build Magical Athlete Mobile P2P APK
+# Unit tests are a required gate before producing the debug APK.
 
 on:
   push:
