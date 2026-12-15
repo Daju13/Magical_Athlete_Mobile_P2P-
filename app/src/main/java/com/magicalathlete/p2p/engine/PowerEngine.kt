@@ -338,7 +338,7 @@ class PowerEngine(
             for (rom in romantics) {
                 onLogEvent("🌹 Romantic (${rom.name}) celebrou o encontro na casa ${player.position} e moveu 2!")
                 notifyPowerTriggered(rom.id, "Romantic")
-                movePlayer(rom, 2, ignoreLandingTriggers = true, source = "ROMANTIC")
+                movePlayer(rom, 2, ignoreLandingTriggers = false, source = "ROMANTIC")
             }
         }
 
@@ -366,7 +366,7 @@ class PowerEngine(
                 val winner = if (rDuelist >= rOpp) duelistPlayer else opponent
                 onLogEvent("⚔️ DUELO! ${duelistPlayer.name} ($rDuelist) vs ${opponent.name} ($rOpp) → ${winner.name} move 2!")
                 notifyPowerTriggered(duelistPlayer.id, "Duelist")
-                movePlayer(winner, 2, ignoreLandingTriggers = true, source = "DUEL")
+                movePlayer(winner, 2, ignoreLandingTriggers = false, source = "DUEL")
                 return
             }
         }
@@ -562,7 +562,7 @@ class PowerEngine(
 
         if (hasPower(player, "third_wheel")) {
             val counts = getActivePlayers().groupingBy { it.position }.eachCount()
-            val validTiles = counts.filter { (pos, cnt) -> cnt == 2 && pos != player.position }.keys.sorted()
+            val validTiles = counts.filter { (_, cnt) -> cnt == 2 }.keys.sorted()
             if (validTiles.isNotEmpty()) {
                 player.pendingPrompt = PlayerPrompt(
                     promptId = "THIRD_WHEEL_PROMPT",
@@ -764,7 +764,7 @@ class PowerEngine(
 
     private fun checkSkipperOnOne(rollerPlayer: ServerPlayer): Boolean {
         val skipper = getPlayersInTurnOrder(rollerPlayer.id).firstOrNull {
-            it.id != rollerPlayer.id && hasPower(it, "skipper")
+            hasPower(it, "skipper")
         } ?: return false
         val skipperIdx = state.players.indexOfFirst { it.id == skipper.id }
         if (skipperIdx != -1) {
