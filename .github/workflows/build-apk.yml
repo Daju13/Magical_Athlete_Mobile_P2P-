@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - authoritative-offline-host
   workflow_dispatch:
 
 permissions:
@@ -37,6 +38,7 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
 
       - name: Publish latest APK release
+        if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
