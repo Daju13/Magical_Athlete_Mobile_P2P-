@@ -1,6 +1,8 @@
 package com.magicalathlete.p2p
 
 import android.Manifest
+import android.app.Activity
+import android.content.pm.ActivityInfo
 import android.content.Intent
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -76,6 +78,15 @@ fun AppRoot() {
     val publicState by repository.publicState.collectAsState()
     val activeAnimation by repository.activeBoardAnimation.collectAsState()
     var showBoardManually by remember { mutableStateOf(false) }
+
+    LaunchedEffect(connState.isConnected, playerState.phase) {
+        (context as? Activity)?.requestedOrientation =
+            if (connState.isConnected && playerState.phase in setOf("RACING", "FINISHED", "GAME_OVER")) {
+                ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+            } else {
+                ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            }
+    }
 
     LaunchedEffect(p2pState.isConnected, p2pState.isGroupOwner, p2pState.groupOwnerIp, p2pState.pendingPlayerName) {
         if (p2pState.isConnected && p2pState.isGroupOwner &&
@@ -182,9 +193,11 @@ fun AppRoot() {
                             repository.sendMessage("""{"type":"SELECT_LINEUP","runnerId":"$runnerId"}""")
                         }
                     )
-                    "RACING" -> RacingControlScreen(
+                    "RACING" -> RaceTableScreen(
                         playerState = playerState,
                         publicState = publicState,
+                        animationEvent = activeAnimation,
+                        onAnimationFinished = { repository.clearAnimationAndAck() },
                         onRollDice = { isReroll, doubleRocket, jogLegs ->
                             repository.sendMessage(
                                 """{"type":"ROLL_DICE","isReroll":$isReroll,"doubleRocket":$doubleRocket,"jogLegs":$jogLegs}"""
@@ -192,8 +205,7 @@ fun AppRoot() {
                         },
                         onPromptChoice = { choiceId ->
                             repository.sendMessage("""{"type":"PROMPT_RESPONSE","choiceId":"$choiceId"}""")
-                        },
-                        onOpenBoard = { showBoardManually = true }
+                        }
                     )
                     "FINISHED", "GAME_OVER" -> PodiumScreen(
                         publicState = publicState,
@@ -206,7 +218,7 @@ fun AppRoot() {
         }
 
         val currentAnim = activeAnimation
-        if (connState.isConnected && (currentAnim != null || showBoardManually)) {
+        if (connState.isConnected && playerState.phase != "RACING" && (currentAnim != null || showBoardManually)) {
             MildMileBoardOverlay(
                 publicState = publicState,
                 animationEvent = currentAnim,
