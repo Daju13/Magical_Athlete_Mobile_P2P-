@@ -154,16 +154,18 @@ fun AppRoot() {
             )
         } else {
             Column(modifier = Modifier.fillMaxSize()) {
-                TopHudBar(
-                    phase = playerState.phase,
-                    raceNumber = playerState.raceNumber,
-                    maxRaces = playerState.maxRaces,
-                    points = playerState.points,
-                    isHost = connState.isHost,
-                    showBoardBtn = playerState.phase == "RACING" || playerState.phase == "FINISHED",
-                    onToggleBoard = { showBoardManually = !showBoardManually },
-                    onAbortGame = { repository.sendMessage("""{"type":"ABORT_GAME"}""") }
-                )
+                if (playerState.phase != "RACING") {
+                    TopHudBar(
+                        phase = playerState.phase,
+                        raceNumber = playerState.raceNumber,
+                        maxRaces = playerState.maxRaces,
+                        points = playerState.points,
+                        isHost = connState.isHost,
+                        showBoardBtn = playerState.phase == "FINISHED",
+                        onToggleBoard = { showBoardManually = !showBoardManually },
+                        onAbortGame = { repository.sendMessage("""{"type":"ABORT_GAME"}""") }
+                    )
+                }
 
                 when (playerState.phase) {
                     "LOBBY" -> WaitingLobbyScreen(
