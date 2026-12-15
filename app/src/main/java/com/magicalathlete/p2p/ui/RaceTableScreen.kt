@@ -169,8 +169,8 @@ fun RaceTableScreen(
                 for (i in 1..6) {
                     trackCenters.add(Offset(trackRight, trackTop + trackH * i / 6f))
                 }
-                for (i in 1..8) {
-                    trackCenters.add(Offset(trackRight - trackW * i / 8f, trackBottom))
+                for (i in 1..9) {
+                    trackCenters.add(Offset(trackRight - trackW * i / 9f, trackBottom))
                 }
                 for (i in 1..7) {
                     trackCenters.add(Offset(trackLeft, trackBottom - trackH * (i / 7f) * 0.78f))
