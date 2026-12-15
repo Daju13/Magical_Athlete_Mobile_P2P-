@@ -384,6 +384,8 @@ class EmbeddedGameServer(private val port: Int = 8080) {
             isMyTurn = state.phase == "RACING" && state.currentTurnPlayerId == p.id && !state.isAnimating,
             isMyDraftTurn = state.phase == "DRAFT" && publicState.currentDraftPlayerId == p.id,
             rerollsLeft = p.rerollsLeft,
+            pendingRoll = p.pendingRoll,
+            pendingDoubleRocket = p.pendingDoubleRocket,
             pendingPrompt = p.pendingPrompt,
             tripped = p.tripped,
             eliminated = p.eliminated,
