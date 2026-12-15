@@ -1,10 +1,9 @@
 package com.magicalathlete.p2p.ui
 
-import android.net.wifi.p2p.WifiP2pDevice
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -23,8 +22,6 @@ fun LobbyConnectScreen(
     connectionError: String?,
     networkStatus: String,
     onCreateHost: (String) -> Unit,
-    onDiscoverHosts: () -> Unit,
-    onConnectToPeer: (WifiP2pDevice, String) -> Unit,
     onConnectViaNetwork: (String, String, String) -> Unit,
     onCopyDiagnostics: () -> Unit,
     onOpenUpdates: () -> Unit
@@ -36,6 +33,7 @@ fun LobbyConnectScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -144,23 +142,6 @@ fun LobbyConnectScreen(
             )
         }
 
-        OutlinedButton(
-            onClick = onDiscoverHosts,
-            enabled = nameValid && p2pState.isSupported,
-            border = BorderStroke(1.5.dp, Color(0xFF38BDF8)),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(46.dp),
-            shape = RoundedCornerShape(12.dp)
-        ) {
-            Text(
-                text = "PROCURAR SALAS PRÓXIMAS (CLIENTE)",
-                color = Color(0xFF38BDF8),
-                fontWeight = FontWeight.Bold,
-                fontSize = 13.sp
-            )
-        }
-
         Text(
             text = "ENTRAR NA SALA PELO WI-FI DIRECT",
             color = Color(0xFF4ADE80),
@@ -199,53 +180,7 @@ fun LobbyConnectScreen(
             )
         }
 
-        if (p2pState.peers.isNotEmpty()) {
-            Text(
-                text = "Aparelhos encontrados:",
-                color = Color(0xFFCBD5E1),
-                fontWeight = FontWeight.Bold,
-                fontSize = 14.sp
-            )
-            LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.weight(1f)
-            ) {
-                items(p2pState.peers) { device ->
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF1E293B)),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = device.deviceName.ifBlank { "Dispositivo Android" },
-                                    color = Color.White,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = device.deviceAddress,
-                                    color = Color(0xFF94A3B8),
-                                    fontSize = 11.sp
-                                )
-                            }
-                            Button(
-                                onClick = { onConnectToPeer(device, playerName) },
-                                enabled = nameValid
-                            ) {
-                                Text("Conectar", fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
-                }
-            }
-        }
+
     }
 }
 
