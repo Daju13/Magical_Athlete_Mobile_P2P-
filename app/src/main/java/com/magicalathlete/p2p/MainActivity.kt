@@ -13,6 +13,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -28,6 +30,29 @@ import com.magicalathlete.p2p.network.*
 import com.magicalathlete.p2p.ui.*
 
 class MainActivity : ComponentActivity() {
+    private var raceImmersiveMode = false
+
+    fun setRaceImmersiveMode(enabled: Boolean) {
+        raceImmersiveMode = enabled
+        applySystemUiMode()
+    }
+
+    private fun applySystemUiMode() {
+        val controller = WindowInsetsControllerCompat(window, window.decorView)
+        if (raceImmersiveMode) {
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        } else {
+            controller.show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) applySystemUiMode()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
@@ -80,6 +105,9 @@ fun AppRoot() {
     var showBoardManually by remember { mutableStateOf(false) }
 
     LaunchedEffect(connState.isConnected, playerState.phase) {
+        (context as? MainActivity)?.setRaceImmersiveMode(
+            connState.isConnected && playerState.phase == "RACING"
+        )
         (context as? Activity)?.requestedOrientation =
             if (connState.isConnected && playerState.phase in setOf("RACING", "FINISHED", "GAME_OVER")) {
                 ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
