@@ -113,11 +113,11 @@ fun AppRoot() {
                 p2pState = p2pState,
                 connectionError = connState.error,
                 networkStatus = wifiNetworkState.statusMessage,
-                onCreateHost = { playerName ->
+                onCreateHost = { playerName, ssid, passphrase ->
                     repository.disconnect()
                     wifiNetworkConnector.disconnect()
                     HostForegroundService.start(context)
-                    wifiDirect.createHostGroup(playerName)
+                    wifiDirect.createHostGroup(playerName, ssid, passphrase)
                 },
                 onConnectViaNetwork = { ssid, passphrase, playerName ->
                     repository.disconnect()
