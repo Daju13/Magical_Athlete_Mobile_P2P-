@@ -60,6 +60,8 @@ class WifiDirectManager(private val context: Context) {
         Log.i("MagicalP2P-DIAG", line)
     }
 
+    fun logTransportDiagnostic(event: String) = logDiagnostic("WIFI_NETWORK: $event")
+
     fun getDiagnosticReport(): String {
         val header = buildString {
             appendLine("MAGICAL ATHLETE - RELATÓRIO WI-FI DIRECT")
