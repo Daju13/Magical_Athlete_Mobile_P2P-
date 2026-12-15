@@ -67,10 +67,10 @@ fun RaceTableScreen(
                 centers.take(31).forEachIndexed { index, p ->
                     val cellW=if(index==0) cw*1.8f else cw*0.92f
                     val cellH=ch*0.84f
-                    val color=if(index==0) palette[0] else if(index==30) palette[4] else palette[index%palette.size]
-                    drawRoundRect(color,topLeft=androidx.compose.ui.geometry.Offset(p.x-cellW/2,p.y-cellH/2),size=androidx.compose.ui.geometry.Size(cellW,cellH),cornerRadius=androidx.compose.ui.geometry.CornerRadius(2f))
+                    val cellColor=if(index==0) palette[0] else if(index==30) palette[4] else palette[index%palette.size]
+                    drawRoundRect(cellColor,topLeft=androidx.compose.ui.geometry.Offset(p.x-cellW/2,p.y-cellH/2),size=androidx.compose.ui.geometry.Size(cellW,cellH),cornerRadius=androidx.compose.ui.geometry.CornerRadius(2f))
                     drawRoundRect(Color(0xFF202629),topLeft=androidx.compose.ui.geometry.Offset(p.x-cellW/2,p.y-cellH/2),size=androidx.compose.ui.geometry.Size(cellW,cellH),cornerRadius=androidx.compose.ui.geometry.CornerRadius(2f),style=Stroke(2f))
-                    if(index==0||index==30||index%5==0) drawContext.canvas.nativeCanvas.drawText(if(index==0)"START" else if(index==30)"FINISH" else index.toString(),p.x,p.y+cellH*0.12f,android.graphics.Paint().apply{color=android.graphics.Color.DKGRAY;textSize=cellH*0.34f;textAlign=android.graphics.Paint.Align.CENTER;isFakeBoldText=true})
+                    if(index==0||index==30||index%5==0) drawContext.canvas.nativeCanvas.drawText(if(index==0)"START" else if(index==30)"FINISH" else index.toString(),p.x,p.y+cellH*0.12f,android.graphics.Paint().apply{this.color=android.graphics.Color.DKGRAY;textSize=cellH*0.34f;textAlign=android.graphics.Paint.Align.CENTER;isFakeBoldText=true})
                 }
                 val canvas=drawContext.canvas.nativeCanvas
                 canvas.drawText("MILD MILE",size.width*.49f,size.height*.53f,android.graphics.Paint().apply{color=android.graphics.Color.WHITE;textSize=ch*0.9f;textAlign=android.graphics.Paint.Align.CENTER;isFakeBoldText=true})
