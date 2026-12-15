@@ -57,9 +57,18 @@ jobs:
           fi
           echo "Arquivo da keystore criado ($(wc -c < "$ANDROID_KEYSTORE_PATH") bytes)."
 
-          echo "Validando senha do armazenamento e alias..."
-          if ! keytool -list -keystore "$ANDROID_KEYSTORE_PATH" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" > /dev/null; then
-            echo "::error::Não foi possível abrir a keystore com KEYSTORE_PASSWORD e KEY_ALIAS. Verifique se correspondem ao arquivo enviado."
+          echo "Validando a senha da keystore..."
+          if ! keytool -list -keystore "$ANDROID_KEYSTORE_PATH" -storepass "$ANDROID_KEYSTORE_PASSWORD" > /dev/null 2>&1; then
+            echo "::error::A keystore foi decodificada, mas KEYSTORE_PASSWORD não conseguiu abri-la. Confirme a senha usada ao criar/exportar esse arquivo e se KEYSTORE_BASE64 contém a keystore correta."
+            exit 1
+          fi
+          echo "Senha da keystore validada."
+
+          echo "Validando o alias da chave..."
+          if ! keytool -list -keystore "$ANDROID_KEYSTORE_PATH" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" > /dev/null 2>&1; then
+            echo "::error::A senha da keystore está correta, mas KEY_ALIAS não existe nesse arquivo. Confirme o alias cadastrado na keystore."
+            echo "Aliases disponíveis (sem exibir senhas):"
+            keytool -list -keystore "$ANDROID_KEYSTORE_PATH" -storepass "$ANDROID_KEYSTORE_PASSWORD" 2>&1 | sed -n '1,18p'
             exit 1
           fi
           echo "Keystore e alias validados com sucesso."
