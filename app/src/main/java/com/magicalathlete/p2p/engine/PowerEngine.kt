@@ -9,7 +9,8 @@ class PowerEngine(
     val state: ServerGameState,
     private val onBroadcastState: () -> Unit,
     private val onBroadcastAnimation: (BoardAnimationEvent) -> Unit,
-    private val onLogEvent: (String) -> Unit
+    private val onLogEvent: (String) -> Unit,
+    private val rollDie: () -> Int = { Random.nextInt(1, 7) }
 ) {
     private val racePayouts = mapOf(
         1 to (3 to 1),
@@ -102,8 +103,6 @@ class PowerEngine(
         val minPos = active.minOf { it.position }
         return active.filter { it.position == minPos }
     }
-
-    private fun rollDie(): Int = Random.nextInt(1, 7)
 
     private fun snapshotPositions(): Map<String, Int> =
         state.players.associate { it.id to it.position }
