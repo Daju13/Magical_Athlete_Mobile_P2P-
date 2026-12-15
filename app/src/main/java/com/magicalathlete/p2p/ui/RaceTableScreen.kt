@@ -60,28 +60,28 @@ fun RaceTableScreen(
                 val cw=(r-l-24)/12f; val ch=(b-t-24)/4f
                 val x0=l+12; val y0=t+12
                 val centers=mutableListOf<androidx.compose.ui.geometry.Offset>()
-                for(i in 0..11) centers.add(androidx.compose.ui.geometry.Offset(x0+cw*(i+.5f),y0+ch*.5f))
-                for(i in 1..3) centers.add(androidx.compose.ui.geometry.Offset(x0+cw*11.5f,y0+ch*(i+.5f)))
-                for(i in 11 downTo 0) centers.add(androidx.compose.ui.geometry.Offset(x0+cw*(i+.5f),y0+ch*3.5f))
-                for(i in 3 downTo 0) centers.add(androidx.compose.ui.geometry.Offset(x0+cw*.5f,y0+ch*(i+.5f)))
+                for(i in 0..11) centers.add(androidx.compose.ui.geometry.Offset(x0+cw*(i+0.5f),y0+ch*0.5f))
+                for(i in 1..3) centers.add(androidx.compose.ui.geometry.Offset(x0+cw*11.5f,y0+ch*(i+0.5f)))
+                for(i in 11 downTo 0) centers.add(androidx.compose.ui.geometry.Offset(x0+cw*(i+0.5f),y0+ch*3.5f))
+                for(i in 3 downTo 0) centers.add(androidx.compose.ui.geometry.Offset(x0+cw*0.5f,y0+ch*(i+0.5f)))
                 centers.take(31).forEachIndexed { index, p ->
-                    val cellW=if(index==0) cw*1.8f else cw*.92f
-                    val cellH=ch*.84f
+                    val cellW=if(index==0) cw*1.8f else cw*0.92f
+                    val cellH=ch*0.84f
                     val color=if(index==0) palette[0] else if(index==30) palette[4] else palette[index%palette.size]
                     drawRoundRect(color,topLeft=androidx.compose.ui.geometry.Offset(p.x-cellW/2,p.y-cellH/2),size=androidx.compose.ui.geometry.Size(cellW,cellH),cornerRadius=androidx.compose.ui.geometry.CornerRadius(2f))
                     drawRoundRect(Color(0xFF202629),topLeft=androidx.compose.ui.geometry.Offset(p.x-cellW/2,p.y-cellH/2),size=androidx.compose.ui.geometry.Size(cellW,cellH),cornerRadius=androidx.compose.ui.geometry.CornerRadius(2f),style=Stroke(2f))
-                    if(index==0||index==30||index%5==0) drawContext.canvas.nativeCanvas.drawText(if(index==0)"START" else if(index==30)"FINISH" else index.toString(),p.x,p.y+cellH*.12f,android.graphics.Paint().apply{color=android.graphics.Color.DKGRAY;textSize=cellH*.34f;textAlign=android.graphics.Paint.Align.CENTER;isFakeBoldText=true})
+                    if(index==0||index==30||index%5==0) drawContext.canvas.nativeCanvas.drawText(if(index==0)"START" else if(index==30)"FINISH" else index.toString(),p.x,p.y+cellH*0.12f,android.graphics.Paint().apply{color=android.graphics.Color.DKGRAY;textSize=cellH*0.34f;textAlign=android.graphics.Paint.Align.CENTER;isFakeBoldText=true})
                 }
                 val canvas=drawContext.canvas.nativeCanvas
-                canvas.drawText("MILD MILE",size.width*.49f,size.height*.53f,android.graphics.Paint().apply{color=android.graphics.Color.WHITE;textSize=ch*.9f;textAlign=android.graphics.Paint.Align.CENTER;isFakeBoldText=true})
-                canvas.drawText("CORRIDA ${publicState.raceNumber}/${publicState.maxRaces}",size.width*.49f,size.height*.63f,android.graphics.Paint().apply{color=android.graphics.Color.LTGRAY;textSize=ch*.24f;textAlign=android.graphics.Paint.Align.CENTER})
+                canvas.drawText("MILD MILE",size.width*.49f,size.height*.53f,android.graphics.Paint().apply{color=android.graphics.Color.WHITE;textSize=ch*0.9f;textAlign=android.graphics.Paint.Align.CENTER;isFakeBoldText=true})
+                canvas.drawText("CORRIDA ${publicState.raceNumber}/${publicState.maxRaces}",size.width*.49f,size.height*.63f,android.graphics.Paint().apply{color=android.graphics.Color.LTGRAY;textSize=ch*0.24f;textAlign=android.graphics.Paint.Align.CENTER})
                 publicState.players.filter{it.activeRunner!=null&&!it.eliminated}.forEach { p ->
                     val center=centers.getOrNull(p.position.coerceIn(0,30)) ?: return@forEach
                     val image=portraits[p.activeRunner!!.id]
-                    val d=(ch*.78f).roundToInt()
+                    val d=(ch*0.78f).roundToInt()
                     if(image!=null) drawImage(image,dstOffset=androidx.compose.ui.unit.IntOffset((center.x-d/2).roundToInt(),(center.y-d/2).roundToInt()),dstSize=androidx.compose.ui.unit.IntSize(d,d))
                     else drawCircle(Color.White,ch*.25f,center)
-                    if(p.id==publicState.currentTurnPlayerId) drawCircle(Color(0xFFFFD54F),ch*.47f,center,style=Stroke(3f))
+                    if(p.id==publicState.currentTurnPlayerId) drawCircle(Color(0xFFFFD54F),ch*0.47f,center,style=Stroke(3f))
                 }
             }
             if(playerState.isMyTurn) {
