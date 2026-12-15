@@ -19,6 +19,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import okhttp3.*
 import java.util.concurrent.TimeUnit
+import javax.net.SocketFactory
 
 data class SocketConnectionState(
     val isConnected: Boolean = false,
@@ -32,11 +33,15 @@ class GameClientRepository(@Suppress("UNUSED_PARAMETER") context: Context) {
     private val json = Json { ignoreUnknownKeys = true }
     private val mainHandler = Handler(Looper.getMainLooper())
 
-    private val okHttpClient = OkHttpClient.Builder()
-        .connectTimeout(5, TimeUnit.SECONDS)
-        .pingInterval(15, TimeUnit.SECONDS)
-        .retryOnConnectionFailure(true)
-        .build()
+    private var okHttpClient = buildHttpClient(null)
+
+    private fun buildHttpClient(socketFactory: SocketFactory?): OkHttpClient =
+        OkHttpClient.Builder()
+            .connectTimeout(5, TimeUnit.SECONDS)
+            .pingInterval(15, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
+            .apply { if (socketFactory != null) socketFactory(socketFactory) }
+            .build()
 
     private var webSocket: WebSocket? = null
     private var retryCount = 0
@@ -56,11 +61,18 @@ class GameClientRepository(@Suppress("UNUSED_PARAMETER") context: Context) {
     private val _activeBoardAnimation = MutableStateFlow<BoardAnimationEvent?>(null)
     val activeBoardAnimation: StateFlow<BoardAnimationEvent?> = _activeBoardAnimation.asStateFlow()
 
-    fun connect(hostIp: String, port: Int, playerName: String, isHost: Boolean) {
+    fun connect(
+        hostIp: String,
+        port: Int,
+        playerName: String,
+        isHost: Boolean,
+        socketFactory: SocketFactory? = null
+    ) {
         manualDisconnect = false
         retryCount = 0
         connectionGeneration++
         lastAcceptedStateVersion = -1L
+        okHttpClient = buildHttpClient(socketFactory)
         val generation = connectionGeneration
         webSocket?.cancel()
         _connectionState.update {
