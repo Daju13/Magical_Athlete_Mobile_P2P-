@@ -202,7 +202,7 @@ fun RaceTableScreen(
                     drawCircle(Color(0xFFFFD54F), 1.4f, Offset(x, y))
                 }
                 // Mascote abstrato azul no centro, construído com primitivas vetoriais.
-                val mascot = Offset(centerRect.centerX, centerRect.centerY + 4f)
+                val mascot = Offset(centerRect.centerX(), centerRect.centerY() + 4f)
                 drawOval(Color(0xFF64C8E8), topLeft = Offset(mascot.x - 29f, mascot.y - 17f), size = Size(58f, 34f))
                 drawCircle(Color(0xFF64C8E8), 11f, Offset(mascot.x - 20f, mascot.y - 17f))
                 drawCircle(Color(0xFF64C8E8), 11f, Offset(mascot.x + 20f, mascot.y - 17f))
