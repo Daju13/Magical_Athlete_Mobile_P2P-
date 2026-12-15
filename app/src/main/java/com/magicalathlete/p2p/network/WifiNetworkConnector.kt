@@ -164,7 +164,9 @@ class WifiNetworkConnector(
         val gateway = properties?.routes
             ?.mapNotNull { it.gateway }
             ?.firstOrNull { it is Inet4Address && !it.isAnyLocalAddress }
-        return gateway?.hostAddress
+        // Wi-Fi Direct normalmente usa 192.168.49.1 como Group Owner. Só usa
+        // esse padrão quando o Android não publica um gateway em LinkProperties.
+        return gateway?.hostAddress ?: "192.168.49.1"
     }
 
     companion object {
