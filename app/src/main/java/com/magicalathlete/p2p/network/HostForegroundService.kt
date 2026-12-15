@@ -20,6 +20,12 @@ class HostForegroundService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_NEW_SESSION) {
+            // Android may keep this foreground service alive after its Activity closes.
+            // Replace the server instance so a new host always gets a clean game state.
+            gameServer?.stop()
+            gameServer = EmbeddedGameServer(8080).also { it.start() }
+        }
         return START_STICKY
     }
 
@@ -57,9 +63,10 @@ class HostForegroundService : Service() {
 
     companion object {
         private const val NOTIFICATION_ID = 8080
+        private const val ACTION_NEW_SESSION = "com.magicalathlete.p2p.action.NEW_HOST_SESSION"
 
         fun start(context: Context) {
-            val intent = Intent(context, HostForegroundService::class.java)
+            val intent = Intent(context, HostForegroundService::class.java).setAction(ACTION_NEW_SESSION)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 context.startForegroundService(intent)
             } else {
