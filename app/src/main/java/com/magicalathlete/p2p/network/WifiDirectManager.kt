@@ -44,6 +44,7 @@ class WifiDirectManager(private val context: Context) {
     private var channel: WifiP2pManager.Channel? = null
     private val mainHandler = Handler(Looper.getMainLooper())
     private var connectionAttemptId = 0
+    @Volatile private var connectionEventVersion = 0
     private var connectionTimeout: Runnable? = null
     private val diagnosticLock = Any()
     private val diagnosticLines = ArrayDeque<String>()
@@ -131,8 +132,20 @@ class WifiDirectManager(private val context: Context) {
                         @Suppress("DEPRECATION")
                         intent.getParcelableExtra(WifiP2pManager.EXTRA_NETWORK_INFO) as? android.net.NetworkInfo
                     }
-                    logDiagnostic("BROADCAST WIFI_P2P_CONNECTION_CHANGED networkState=${networkInfo?.state}; isConnected=${networkInfo?.isConnected}; detailedState=${networkInfo?.detailedState}")
-                    checkConnectionInfo()
+                    connectionEventVersion++
+                    val eventVersion = connectionEventVersion
+                    logDiagnostic("BROADCAST WIFI_P2P_CONNECTION_CHANGED eventVersion=$eventVersion; networkState=${networkInfo?.state}; isConnected=${networkInfo?.isConnected}; detailedState=${networkInfo?.detailedState}")
+                    if (networkInfo?.state == android.net.NetworkInfo.State.DISCONNECTED) {
+                        _p2pState.update {
+                            it.copy(
+                                isConnected = false,
+                                isGroupOwner = false,
+                                groupOwnerIp = "",
+                                statusMessage = "Wi-Fi Direct desconectado pelo Android."
+                            )
+                        }
+                    }
+                    checkConnectionInfo(eventVersion)
                     requestGroupDetails()
                 }
                 WifiP2pManager.WIFI_P2P_THIS_DEVICE_CHANGED_ACTION -> {
@@ -198,13 +211,17 @@ class WifiDirectManager(private val context: Context) {
     }
 
     @SuppressLint("MissingPermission")
-    private fun checkConnectionInfo() {
+    private fun checkConnectionInfo(expectedEventVersion: Int = connectionEventVersion) {
         val mgr = manager ?: return
         val ch = channel ?: return
         logDiagnostic("REQUEST requestConnectionInfo()")
         try {
             mgr.requestConnectionInfo(ch) { info: WifiP2pInfo? ->
-                logDiagnostic("CALLBACK requestConnectionInfo infoNull=${info == null}; groupFormed=${info?.groupFormed}; isGroupOwner=${info?.isGroupOwner}; groupOwnerAddress=${info?.groupOwnerAddress?.hostAddress}")
+                if (expectedEventVersion != connectionEventVersion) {
+                    logDiagnostic("CALLBACK requestConnectionInfo ignorado por obsolescência; callbackVersion=$expectedEventVersion; currentVersion=$connectionEventVersion")
+                    return@requestConnectionInfo
+                }
+                logDiagnostic("CALLBACK requestConnectionInfo eventVersion=$expectedEventVersion; infoNull=${info == null}; groupFormed=${info?.groupFormed}; isGroupOwner=${info?.isGroupOwner}; groupOwnerAddress=${info?.groupOwnerAddress?.hostAddress}")
                 if (info != null && info.groupFormed) {
                 val ownerIp = info.groupOwnerAddress?.hostAddress.orEmpty()
                 if (ownerIp.isBlank()) {
