@@ -1,6 +1,8 @@
 package com.magicalathlete.p2p.ui
 
+import android.graphics.BitmapFactory
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -8,6 +10,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -149,6 +154,10 @@ fun RunnerCardItem(
     onClick: () -> Unit
 ) {
     val accent = parseHexColor(runner.color)
+    val context = LocalContext.current
+    val portrait = remember(runner.id) {
+        runCatching { context.assets.open("runners/\${runner.id}.png").use { BitmapFactory.decodeStream(it)?.asImageBitmap() } }.getOrNull()
+    }
     Card(
         colors = CardDefaults.cardColors(containerColor = Color(0xFF1E293B)),
         border = BorderStroke(1.dp, accent.copy(alpha = 0.5f)),
@@ -162,7 +171,11 @@ fun RunnerCardItem(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text(text = runner.icon, fontSize = 28.sp)
+            if (portrait != null) {
+                Image(bitmap = portrait, contentDescription = runner.name, modifier = Modifier.size(64.dp), contentScale = ContentScale.Fit)
+            } else {
+                Text(text = runner.icon, fontSize = 28.sp)
+            }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = runner.name,
