@@ -119,6 +119,39 @@ class PowerEngineTest {
     }
 
     @Test
+    fun magicianCanUseBothRerollsAndFinalRollResolvesAutomatically() {
+        val magician = racer("magician-player", "magician")
+        val opponent = racer("opponent", "legs", 20)
+        magician.rerollsLeft = 2
+        val state = ServerGameState(
+            phase = "RACING",
+            currentTurnIndex = 0,
+            currentTurnPlayerId = magician.id,
+            players = mutableListOf(magician, opponent)
+        )
+        val rolls = listOf(1, 4, 6).iterator()
+        val engine = PowerEngine(
+            state = state,
+            onBroadcastState = {},
+            onBroadcastAnimation = {},
+            onLogEvent = {},
+            rollDie = { check(rolls.hasNext()); rolls.next() }
+        )
+
+        engine.handleRoll(magician.id)
+        assertEquals(1, magician.pendingRoll)
+        engine.handleRoll(magician.id, isReroll = true)
+        assertEquals(4, magician.pendingRoll)
+        assertEquals(1, magician.rerollsLeft)
+        assertEquals(0, magician.position)
+
+        engine.handleRoll(magician.id, isReroll = true)
+        assertEquals(null, magician.pendingRoll)
+        assertEquals(0, magician.rerollsLeft)
+        assertEquals(6, magician.position)
+    }
+
+    @Test
     fun dicemongerGrantsOneRerollAndMovesWhenAnotherPlayerUsesIt() {
         val current = racer("current", "legs")
         val dicemonger = racer("dicemonger", "dicemonger", 10)
