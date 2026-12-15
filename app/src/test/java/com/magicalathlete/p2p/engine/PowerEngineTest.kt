@@ -83,6 +83,73 @@ class PowerEngineTest {
     }
 
     @Test
+    fun magicianCanChooseToRerollBeforeMovementIsApplied() {
+        val magician = racer("magician-player", "magician")
+        val opponent = racer("opponent", "legs", 20)
+        magician.rerollsLeft = 2
+        val state = ServerGameState(
+            phase = "RACING",
+            currentTurnIndex = 0,
+            currentTurnPlayerId = magician.id,
+            players = mutableListOf(magician, opponent)
+        )
+        val rolls = listOf(2, 5).iterator()
+        val engine = PowerEngine(
+            state = state,
+            onBroadcastState = {},
+            onBroadcastAnimation = {},
+            onLogEvent = {},
+            rollDie = { check(rolls.hasNext()); rolls.next() }
+        )
+
+        engine.handleRoll(magician.id)
+        assertEquals(0, magician.position)
+        assertEquals(2, magician.pendingRoll)
+        assertEquals(2, magician.rerollsLeft)
+
+        engine.handleRoll(magician.id, isReroll = true)
+        assertEquals(0, magician.position)
+        assertEquals(5, magician.pendingRoll)
+        assertEquals(1, magician.rerollsLeft)
+
+        engine.handleAction(magician.id, "ACCEPT_ROLL")
+        assertEquals(5, magician.position)
+        assertEquals(null, magician.pendingRoll)
+        assertEquals(0, magician.rerollsLeft)
+    }
+
+    @Test
+    fun dicemongerGrantsOneRerollAndMovesWhenAnotherPlayerUsesIt() {
+        val current = racer("current", "legs")
+        val dicemonger = racer("dicemonger", "dicemonger", 10)
+        val opponent = racer("opponent", "hare", 20)
+        current.rerollsLeft = 1
+        val state = ServerGameState(
+            phase = "RACING",
+            currentTurnIndex = 0,
+            currentTurnPlayerId = current.id,
+            players = mutableListOf(current, dicemonger, opponent)
+        )
+        val rolls = listOf(2, 4).iterator()
+        val engine = PowerEngine(
+            state = state,
+            onBroadcastState = {},
+            onBroadcastAnimation = {},
+            onLogEvent = {},
+            rollDie = { check(rolls.hasNext()); rolls.next() }
+        )
+
+        engine.handleRoll(current.id)
+        assertEquals(0, current.position)
+        assertEquals(2, current.pendingRoll)
+        engine.handleRoll(current.id, isReroll = true)
+
+        assertEquals(4, current.position)
+        assertEquals(11, dicemonger.position)
+        assertEquals(null, current.pendingRoll)
+    }
+
+    @Test
     fun sisyphusReturnsToStartAndLosesOnePointOnSix() {
         val state = runTurn("sisyphus", listOf(6), initialPosition = 8, initialPoints = 4)
         assertEquals(0, state.players.first().position)
