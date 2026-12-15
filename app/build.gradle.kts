@@ -16,6 +16,23 @@ android {
         versionName = System.getenv("APP_VERSION_NAME") ?: "1.0-p2p"
     }
 
+    signingConfigs {
+        create("release") {
+            // CI supplies the keystore path and credentials through GitHub Actions Secrets.
+            storeFile = file(System.getenv("ANDROID_KEYSTORE_PATH") ?: "release-keystore.jks")
+            storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD") ?: ""
+            keyAlias = System.getenv("ANDROID_KEY_ALIAS") ?: ""
+            keyPassword = System.getenv("ANDROID_KEY_PASSWORD") ?: ""
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            signingConfig = signingConfigs.getByName("release")
+            isMinifyEnabled = false
+        }
+    }
+
     buildFeatures {
         compose = true
     }
