@@ -41,6 +41,7 @@ fun AppRoot() {
     val context = LocalContext.current
     val wifiDirect = remember { WifiDirectManager(context) }
     val repository = remember { GameClientRepository(context) }
+    val wifiNetworkConnector = remember { WifiNetworkConnector(context) }
 
     val requiredPermissions = remember {
         buildList {
@@ -64,18 +65,20 @@ fun AppRoot() {
         onDispose {
             wifiDirect.unregister()
             repository.disconnect()
+            wifiNetworkConnector.disconnect()
         }
     }
 
     val p2pState by wifiDirect.p2pState.collectAsState()
     val connState by repository.connectionState.collectAsState()
+    val wifiNetworkState by wifiNetworkConnector.state.collectAsState()
     val playerState by repository.playerState.collectAsState()
     val publicState by repository.publicState.collectAsState()
     val activeAnimation by repository.activeBoardAnimation.collectAsState()
     var showBoardManually by remember { mutableStateOf(false) }
 
     LaunchedEffect(p2pState.isConnected, p2pState.isGroupOwner, p2pState.groupOwnerIp, p2pState.pendingPlayerName) {
-        if (p2pState.isConnected &&
+        if (p2pState.isConnected && p2pState.isGroupOwner &&
             p2pState.pendingPlayerName.isNotBlank() &&
             !connState.isConnected &&
             !connState.isConnecting
@@ -109,8 +112,10 @@ fun AppRoot() {
             LobbyConnectScreen(
                 p2pState = p2pState,
                 connectionError = connState.error,
+                networkStatus = wifiNetworkState.statusMessage,
                 onCreateHost = { playerName ->
                     repository.disconnect()
+                    wifiNetworkConnector.disconnect()
                     HostForegroundService.start(context)
                     wifiDirect.createHostGroup(playerName)
                 },
@@ -119,13 +124,22 @@ fun AppRoot() {
                 },
                 onConnectToPeer = { device, playerName ->
                     repository.disconnect()
+                    wifiNetworkConnector.disconnect()
                     HostForegroundService.stop(context)
                     wifiDirect.connectToPeer(device, playerName)
                 },
-                onDirectConnect = { playerName ->
+                onConnectViaNetwork = { ssid, passphrase, playerName ->
                     repository.disconnect()
                     HostForegroundService.stop(context)
-                    repository.connect("192.168.49.1", 8080, playerName, isHost = false)
+                    wifiNetworkConnector.connect(ssid, passphrase) { network, gatewayIp ->
+                        repository.connect(
+                            gatewayIp,
+                            8080,
+                            playerName,
+                            isHost = false,
+                            socketFactory = network.socketFactory
+                        )
+                    }
                 },
                 onCopyDiagnostics = {
                     val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as ClipboardManager
