@@ -21,14 +21,17 @@ import com.magicalathlete.p2p.network.WifiDirectUiState
 fun LobbyConnectScreen(
     p2pState: WifiDirectUiState,
     connectionError: String?,
+    networkStatus: String,
     onCreateHost: (String) -> Unit,
     onDiscoverHosts: () -> Unit,
     onConnectToPeer: (WifiP2pDevice, String) -> Unit,
-    onDirectConnect: (String) -> Unit,
+    onConnectViaNetwork: (String, String, String) -> Unit,
     onCopyDiagnostics: () -> Unit,
     onOpenUpdates: () -> Unit
 ) {
     var playerName by remember { mutableStateOf("") }
+    var hostSsid by remember { mutableStateOf("") }
+    var hostPassphrase by remember { mutableStateOf("") }
 
     Column(
         modifier = Modifier
@@ -93,6 +96,9 @@ fun LobbyConnectScreen(
                     color = Color(0xFFE2E8F0),
                     fontSize = 13.sp
                 )
+                if (networkStatus.isNotBlank()) {
+                    Text(networkStatus, color = Color(0xFF7DD3FC), fontSize = 12.sp)
+                }
                 if (!connectionError.isNullOrBlank()) {
                     Text(
                         text = connectionError,
@@ -155,20 +161,41 @@ fun LobbyConnectScreen(
             )
         }
 
+        Text(
+            text = "ENTRAR NA SALA PELO WI-FI DIRECT",
+            color = Color(0xFF4ADE80),
+            fontWeight = FontWeight.Bold,
+            fontSize = 13.sp
+        )
+        OutlinedTextField(
+            value = hostSsid,
+            onValueChange = { hostSsid = it },
+            label = { Text("Rede / SSID informado pelo Host") },
+            placeholder = { Text("DIRECT-...") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+            value = hostPassphrase,
+            onValueChange = { hostPassphrase = it },
+            label = { Text("Senha da rede do Host") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
         OutlinedButton(
-            onClick = { onDirectConnect(playerName) },
-            enabled = nameValid,
+            onClick = { onConnectViaNetwork(hostSsid.trim(), hostPassphrase, playerName.trim()) },
+            enabled = nameValid && hostSsid.trim().isNotEmpty() && hostPassphrase.isNotEmpty(),
             border = BorderStroke(1.dp, Color(0xFF4ADE80)),
             modifier = Modifier
                 .fillMaxWidth()
-                .height(44.dp),
+                .height(48.dp),
             shape = RoundedCornerShape(12.dp)
         ) {
             Text(
-                text = "CONECTAR VIA REDE WI-FI DO HOST (192.168.49.1)",
+                text = "SOLICITAR CONEXÃO À REDE DO HOST",
                 color = Color(0xFF4ADE80),
                 fontWeight = FontWeight.Bold,
-                fontSize = 11.sp
+                fontSize = 12.sp
             )
         }
 
