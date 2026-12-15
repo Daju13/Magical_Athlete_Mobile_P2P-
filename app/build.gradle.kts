@@ -65,4 +65,8 @@ dependencies {
     // QR generation on Host and Google Play services QR scanner on clients.
     implementation("com.google.zxing:core:3.5.3")
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+
+    // Deterministic JVM tests for the authoritative game engine.
+    testImplementation("junit:junit:4.13.2")
+    testImplementation(kotlin("test"))
 }
