@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -156,7 +157,7 @@ fun RunnerCardItem(
     val accent = parseHexColor(runner.color)
     val context = LocalContext.current
     val portrait = remember(runner.id) {
-        runCatching { context.assets.open("runners/\${runner.id}.png").use { BitmapFactory.decodeStream(it)?.asImageBitmap() } }.getOrNull()
+        runCatching { context.assets.open("runners/${runner.id}.png").use { BitmapFactory.decodeStream(it)?.asImageBitmap() } }.getOrNull()
     }
     Card(
         colors = CardDefaults.cardColors(containerColor = Color(0xFF1E293B)),
