@@ -42,6 +42,7 @@ class GameClientRepository(@Suppress("UNUSED_PARAMETER") context: Context) {
     private var retryCount = 0
     private var manualDisconnect = false
     private var connectionGeneration = 0
+    private var lastAcceptedStateVersion = -1L
 
     private val _connectionState = MutableStateFlow(SocketConnectionState())
     val connectionState: StateFlow<SocketConnectionState> = _connectionState.asStateFlow()
@@ -59,6 +60,7 @@ class GameClientRepository(@Suppress("UNUSED_PARAMETER") context: Context) {
         manualDisconnect = false
         retryCount = 0
         connectionGeneration++
+        lastAcceptedStateVersion = -1L
         val generation = connectionGeneration
         webSocket?.cancel()
         _connectionState.update {
@@ -168,6 +170,9 @@ class GameClientRepository(@Suppress("UNUSED_PARAMETER") context: Context) {
                 "PUBLIC_STATE" -> {
                     val stateData = data ?: return
                     val pub = json.decodeFromJsonElement<PublicGameState>(stateData)
+                    // Ignore stale snapshots if network delivery is delayed or reordered.
+                    if (pub.stateVersion < lastAcceptedStateVersion) return
+                    lastAcceptedStateVersion = pub.stateVersion
                     _publicState.value = pub
                     _connectionState.update {
                         it.copy(isConnected = true, isConnecting = false, error = null)
