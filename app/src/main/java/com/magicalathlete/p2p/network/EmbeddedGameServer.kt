@@ -30,6 +30,7 @@ class EmbeddedGameServer(private val port: Int = 8080) {
     private var animTimeoutJob: Job? = null
 
     private val state = ServerGameState()
+    private var stateVersion: Long = 0L
     private val engine = PowerEngine(
         state = state,
         onBroadcastState = { broadcastAll() },
@@ -327,6 +328,7 @@ class EmbeddedGameServer(private val port: Int = 8080) {
         } else null
 
         return PublicGameState(
+            stateVersion = stateVersion,
             phase = state.phase,
             raceNumber = state.raceNumber,
             maxRaces = state.maxRaces,
@@ -390,6 +392,8 @@ class EmbeddedGameServer(private val port: Int = 8080) {
     }
 
     private fun broadcastAll() {
+        // A single monotonically increasing version identifies every authoritative snapshot.
+        stateVersion += 1L
         val publicState = buildPublicState()
         val publicPayload = """{"type":"PUBLIC_STATE","data":${json.encodeToString(publicState)}}"""
 
