@@ -119,15 +119,6 @@ fun AppRoot() {
                     HostForegroundService.start(context)
                     wifiDirect.createHostGroup(playerName)
                 },
-                onDiscoverHosts = {
-                    wifiDirect.discoverPeers()
-                },
-                onConnectToPeer = { device, playerName ->
-                    repository.disconnect()
-                    wifiNetworkConnector.disconnect()
-                    HostForegroundService.stop(context)
-                    wifiDirect.connectToPeer(device, playerName)
-                },
                 onConnectViaNetwork = { ssid, passphrase, playerName ->
                     repository.disconnect()
                     HostForegroundService.stop(context)
