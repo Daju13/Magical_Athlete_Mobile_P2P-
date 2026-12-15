@@ -619,6 +619,7 @@ class PowerEngine(
             return
         }
 
+        val useDoubleRocket = if (isReroll) player.pendingDoubleRocket else doubleRocket
         if (isReroll) {
             if (player.rerollsLeft <= 0) return
             player.rerollsLeft--
@@ -633,14 +634,17 @@ class PowerEngine(
         val die = rollDie()
         if (player.rerollsLeft > 0) {
             player.pendingRoll = die
-            player.pendingDoubleRocket = doubleRocket
+            player.pendingDoubleRocket = useDoubleRocket
+            if (fromPos.any { (id, pos) -> state.players.firstOrNull { it.id == id }?.position != pos }) {
+                emitBoardAnimation(fromPos, null, player.name, "🎲 Dicemonger alterou a pista durante a rerrolagem!")
+            }
             onBroadcastState()
             return
         }
 
         player.pendingRoll = null
         player.pendingDoubleRocket = false
-        resolveRoll(player, die, fromPos, doubleRocket)
+        resolveRoll(player, die, fromPos, useDoubleRocket)
     }
 
     private fun resolveRoll(
