@@ -31,6 +31,8 @@ class PowerEngine(
             p.eliminated = false
             p.finishedRank = null
             p.rerollsLeft = 0
+            p.pendingRoll = null
+            p.pendingDoubleRocket = false
             p.pendingPrompt = null
             p.effectiveRunnerId = p.activeRunner?.id
             p.copycatTargetId = null
@@ -391,6 +393,8 @@ class PowerEngine(
         state.currentTurnPlayerId = player.id
         player.turnStartPos = player.position
         player.pendingPrompt = null
+        player.pendingRoll = null
+        player.pendingDoubleRocket = false
         player.predictedRoll = null
 
         val dicemongerOnBoard = getActivePlayers().any { hasPower(it, "dicemonger") }
@@ -588,10 +592,12 @@ class PowerEngine(
     fun handleRoll(playerId: String, isReroll: Boolean = false, doubleRocket: Boolean = false, jogLegs: Boolean = false) {
         val player = getPlayer(playerId) ?: return
         if (state.currentTurnPlayerId != playerId || state.phase != "RACING") return
+        if (isReroll && player.pendingRoll == null) return
+        if (!isReroll && player.pendingRoll != null) return
 
         val fromPos = snapshotPositions()
 
-        if (jogLegs && hasPower(player, "legs")) {
+        if (jogLegs && !isReroll && hasPower(player, "legs")) {
             var jogMove = 5
             var note = ""
             if (getActivePlayers().any { it.position == player.position && hasPower(it, "coach") }) {
@@ -625,6 +631,24 @@ class PowerEngine(
         }
 
         val die = rollDie()
+        if (player.rerollsLeft > 0) {
+            player.pendingRoll = die
+            player.pendingDoubleRocket = doubleRocket
+            onBroadcastState()
+            return
+        }
+
+        player.pendingRoll = null
+        player.pendingDoubleRocket = false
+        resolveRoll(player, die, fromPos, doubleRocket)
+    }
+
+    private fun resolveRoll(
+        player: ServerPlayer,
+        die: Int,
+        fromPos: Map<String, Int>,
+        doubleRocket: Boolean
+    ) {
         var finalMove = die
         var extraNote = ""
         var grantExtraTurn = false
@@ -792,6 +816,19 @@ class PowerEngine(
 
     fun handleAction(playerId: String, choiceId: String) {
         val player = getPlayer(playerId) ?: return
+        if (state.phase != "RACING" || state.currentTurnPlayerId != playerId) return
+
+        if (choiceId == "ACCEPT_ROLL") {
+            val accepted = player.pendingRoll ?: return
+            val useRocket = player.pendingDoubleRocket
+            player.pendingRoll = null
+            player.pendingDoubleRocket = false
+            player.rerollsLeft = 0
+            resolveRoll(player, accepted, snapshotPositions(), useRocket)
+            return
+        }
+
+        if (player.pendingRoll != null) return
         player.pendingPrompt = null
         val fromPos = snapshotPositions()
 
