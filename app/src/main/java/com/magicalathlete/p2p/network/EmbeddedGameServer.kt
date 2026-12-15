@@ -237,6 +237,8 @@ class EmbeddedGameServer(private val port: Int = 8080) {
                 it.eliminated = false
                 it.finishedRank = null
                 it.rerollsLeft = 0
+                it.pendingRoll = null
+                it.pendingDoubleRocket = false
                 it.pendingPrompt = null
             }
             animTimeoutJob?.cancel()
@@ -313,6 +315,10 @@ class EmbeddedGameServer(private val port: Int = 8080) {
             it.tripped = false
             it.eliminated = false
             it.finishedRank = null
+            it.rerollsLeft = 0
+            it.pendingRoll = null
+            it.pendingDoubleRocket = false
+            it.pendingPrompt = null
         }
         addLog("🔄 Sala reiniciada pelo Host.")
     }
