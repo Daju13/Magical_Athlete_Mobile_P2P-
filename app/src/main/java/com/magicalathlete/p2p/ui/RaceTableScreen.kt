@@ -285,7 +285,7 @@ fun RaceTableScreen(
                 }
             }
 
-            if (playerState.isMyTurn) {
+            if (playerState.isMyTurn && animationEvent == null) {
                 Card(
                     Modifier.align(Alignment.Center).widthIn(max = 245.dp),
                     colors = CardDefaults.cardColors(containerColor = Color(0xEE172126)),
