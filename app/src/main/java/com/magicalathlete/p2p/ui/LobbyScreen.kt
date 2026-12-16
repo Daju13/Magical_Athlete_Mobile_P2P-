@@ -42,7 +42,7 @@ fun LobbyConnectScreen(
     onConnectViaNetwork: (String, String, String) -> Unit
 ) {
     val context = LocalContext.current
-    var playerName by remember { mutableStateOf("") }
+    var playerName by remember { mutableStateOf("Jogador") }
     var hostSsid by remember { mutableStateOf("DIRECT-MA-${randomCode(4)}") }
     var hostPassphrase by remember { mutableStateOf(randomCode(12)) }
     var clientSsid by remember { mutableStateOf("") }
