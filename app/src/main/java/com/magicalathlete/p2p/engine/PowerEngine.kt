@@ -354,8 +354,7 @@ class PowerEngine(
 
         // Suckerfish follows only after the original racer resolves arrival effects.
         // Its arrival is simultaneous, so it does not trigger "stops together" powers.
-        if (player.position != startPos && source != "SUCKERFISH" &&
-            player.finishedRank == null && !player.eliminated) {
+        if (player.position != startPos && source != "SUCKERFISH" && !player.eliminated) {
             val suckerfishes = getPlayersInTurnOrder(player.id).filter {
                 it.id != player.id && it.position == startPos && hasPower(it, "suckerfish")
             }
@@ -511,36 +510,6 @@ class PowerEngine(
             }
         }
 
-        if (player.tripped) {
-            player.tripped = false
-            emitLogEvent("💫 ${player.name} (${player.activeRunner?.name}) levantou-se e pulou o movimento.")
-            endTurnChecks(player)
-            advanceTurn()
-            onBroadcastState()
-            return
-        }
-
-        if (hasPower(player, "hare")) {
-            val leaders = getLeaders()
-            if (leaders.size == 1 && leaders.first().id == player.id) {
-                emitLogEvent("🐇 Hare (${player.name}) está sozinho na liderança e tirou um cochilo!")
-                notifyPowerTriggered(player.id, "Hare")
-                endTurnChecks(player)
-                advanceTurn()
-                onBroadcastState()
-                return
-            }
-        }
-
-        if (hasPower(player, "lovable_loser")) {
-            val last = getLastPlacePlayers()
-            if (last.size == 1 && last.first().id == player.id) {
-                player.points += 1
-                emitLogEvent("🥺 Lovable Loser (${player.name}) estava sozinho em último e ganhou +1 ponto!")
-                notifyPowerTriggered(player.id, "Lovable Loser")
-            }
-        }
-
         if (hasPower(player, "party_animal")) {
             val fromPos = snapshotPositions()
             val partyPosition = player.position
@@ -571,6 +540,38 @@ class PowerEngine(
                 emitBoardAnimation(fromPos, null, player.name, msg)
             }
         }
+
+
+        if (player.tripped) {
+            player.tripped = false
+            emitLogEvent("💫 ${player.name} (${player.activeRunner?.name}) levantou-se e pulou o movimento.")
+            endTurnChecks(player)
+            advanceTurn()
+            onBroadcastState()
+            return
+        }
+
+        if (hasPower(player, "hare")) {
+            val leaders = getLeaders()
+            if (leaders.size == 1 && leaders.first().id == player.id) {
+                emitLogEvent("🐇 Hare (${player.name}) está sozinho na liderança e tirou um cochilo!")
+                notifyPowerTriggered(player.id, "Hare")
+                endTurnChecks(player)
+                advanceTurn()
+                onBroadcastState()
+                return
+            }
+        }
+
+        if (hasPower(player, "lovable_loser")) {
+            val last = getLastPlacePlayers()
+            if (last.size == 1 && last.first().id == player.id) {
+                player.points += 1
+                emitLogEvent("🥺 Lovable Loser (${player.name}) estava sozinho em último e ganhou +1 ponto!")
+                notifyPowerTriggered(player.id, "Lovable Loser")
+            }
+        }
+
 
         if (buildPreMovePromptIfAny(player)) {
             onBroadcastState()
