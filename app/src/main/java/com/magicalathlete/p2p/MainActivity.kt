@@ -104,9 +104,11 @@ fun AppRoot() {
     val activeAnimation by repository.activeBoardAnimation.collectAsState()
     var showBoardManually by remember { mutableStateOf(false) }
 
-    LaunchedEffect(connState.isConnected, playerState.phase) {
+    LaunchedEffect(connState.isConnected, playerState.phase, activeAnimation?.seqId) {
+        val raceBoardVisible = playerState.phase == "RACING" ||
+            (playerState.phase in setOf("FINISHED", "GAME_OVER") && activeAnimation != null)
         (context as? MainActivity)?.setRaceImmersiveMode(
-            connState.isConnected && playerState.phase == "RACING"
+            connState.isConnected && raceBoardVisible
         )
         (context as? Activity)?.requestedOrientation =
             if (connState.isConnected && playerState.phase in setOf("RACING", "FINISHED", "GAME_OVER")) {
