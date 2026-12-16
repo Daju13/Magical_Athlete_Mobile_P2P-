@@ -1,16 +1,18 @@
 package com.magicalathlete.p2p
 
 import android.Manifest
-import android.content.Intent
+import android.app.Activity
+import android.content.pm.ActivityInfo
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -26,6 +28,29 @@ import com.magicalathlete.p2p.network.*
 import com.magicalathlete.p2p.ui.*
 
 class MainActivity : ComponentActivity() {
+    private var raceImmersiveMode = false
+
+    fun setRaceImmersiveMode(enabled: Boolean) {
+        raceImmersiveMode = enabled
+        applySystemUiMode()
+    }
+
+    private fun applySystemUiMode() {
+        val controller = WindowInsetsControllerCompat(window, window.decorView)
+        if (raceImmersiveMode) {
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        } else {
+            controller.show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) applySystemUiMode()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
@@ -41,6 +66,7 @@ fun AppRoot() {
     val context = LocalContext.current
     val wifiDirect = remember { WifiDirectManager(context) }
     val repository = remember { GameClientRepository(context) }
+    val wifiNetworkConnector = remember { WifiNetworkConnector(context) { event -> wifiDirect.logTransportDiagnostic(event) } }
 
     val requiredPermissions = remember {
         buildList {
@@ -64,18 +90,34 @@ fun AppRoot() {
         onDispose {
             wifiDirect.unregister()
             repository.disconnect()
+            wifiNetworkConnector.disconnect()
         }
     }
 
     val p2pState by wifiDirect.p2pState.collectAsState()
     val connState by repository.connectionState.collectAsState()
+    val wifiNetworkState by wifiNetworkConnector.state.collectAsState()
     val playerState by repository.playerState.collectAsState()
     val publicState by repository.publicState.collectAsState()
     val activeAnimation by repository.activeBoardAnimation.collectAsState()
     var showBoardManually by remember { mutableStateOf(false) }
 
+    LaunchedEffect(connState.isConnected, playerState.phase, activeAnimation?.seqId) {
+        val raceBoardVisible = playerState.phase == "RACING" ||
+            (playerState.phase in setOf("FINISHED", "GAME_OVER") && activeAnimation != null)
+        (context as? MainActivity)?.setRaceImmersiveMode(
+            connState.isConnected && raceBoardVisible
+        )
+        (context as? Activity)?.requestedOrientation =
+            if (connState.isConnected && playerState.phase in setOf("RACING", "FINISHED", "GAME_OVER")) {
+                ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+            } else {
+                ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            }
+    }
+
     LaunchedEffect(p2pState.isConnected, p2pState.isGroupOwner, p2pState.groupOwnerIp, p2pState.pendingPlayerName) {
-        if (p2pState.isConnected &&
+        if (p2pState.isConnected && p2pState.isGroupOwner &&
             p2pState.pendingPlayerName.isNotBlank() &&
             !connState.isConnected &&
             !connState.isConnecting
@@ -109,45 +151,45 @@ fun AppRoot() {
             LobbyConnectScreen(
                 p2pState = p2pState,
                 connectionError = connState.error,
-                onCreateHost = { playerName ->
+                networkStatus = wifiNetworkState.statusMessage,
+                onCreateHost = { playerName, ssid, passphrase ->
                     repository.disconnect()
+                    wifiNetworkConnector.disconnect()
                     HostForegroundService.start(context)
-                    wifiDirect.createHostGroup(playerName)
+                    wifiDirect.createHostGroup(playerName, ssid, passphrase)
                 },
-                onDiscoverHosts = {
-                    wifiDirect.discoverPeers()
-                },
-                onConnectToPeer = { device, playerName ->
+                onConnectViaNetwork = { ssid, passphrase, playerName ->
                     repository.disconnect()
                     HostForegroundService.stop(context)
-                    wifiDirect.connectToPeer(device, playerName)
-                },
-                onDirectConnect = { playerName ->
-                    repository.disconnect()
-                    HostForegroundService.stop(context)
-                    repository.connect("192.168.49.1", 8080, playerName, isHost = false)
+                    wifiNetworkConnector.connect(ssid, passphrase) { network, gatewayIp ->
+                        repository.connect(
+                            gatewayIp,
+                            8080,
+                            playerName,
+                            isHost = false,
+                            socketFactory = network.socketFactory
+                        )
+                    }
                 },
                 onCopyDiagnostics = {
                     val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as ClipboardManager
                     clipboard.setPrimaryClip(ClipData.newPlainText("Diagnóstico Wi-Fi Direct", wifiDirect.getDiagnosticReport()))
-                },
-                onOpenUpdates = {
-                    val updatesUri = Uri.parse("https://github.com/Daju13/Magical_Athlete_Mobile_P2P-/releases/latest")
-                    context.startActivity(Intent(Intent.ACTION_VIEW, updatesUri))
                 }
             )
         } else {
             Column(modifier = Modifier.fillMaxSize()) {
-                TopHudBar(
-                    phase = playerState.phase,
-                    raceNumber = playerState.raceNumber,
-                    maxRaces = playerState.maxRaces,
-                    points = playerState.points,
-                    isHost = connState.isHost,
-                    showBoardBtn = playerState.phase == "RACING" || playerState.phase == "FINISHED",
-                    onToggleBoard = { showBoardManually = !showBoardManually },
-                    onAbortGame = { repository.sendMessage("""{"type":"ABORT_GAME"}""") }
-                )
+                if (playerState.phase != "RACING" && activeAnimation == null) {
+                    TopHudBar(
+                        phase = playerState.phase,
+                        raceNumber = playerState.raceNumber,
+                        maxRaces = playerState.maxRaces,
+                        points = playerState.points,
+                        isHost = connState.isHost,
+                        showBoardBtn = playerState.phase == "FINISHED",
+                        onToggleBoard = { showBoardManually = !showBoardManually },
+                        onAbortGame = { repository.sendMessage("""{"type":"ABORT_GAME"}""") }
+                    )
+                }
 
                 when (playerState.phase) {
                     "LOBBY" -> WaitingLobbyScreen(
@@ -177,31 +219,39 @@ fun AppRoot() {
                             repository.sendMessage("""{"type":"SELECT_LINEUP","runnerId":"$runnerId"}""")
                         }
                     )
-                    "RACING" -> RacingControlScreen(
-                        playerState = playerState,
-                        publicState = publicState,
-                        onRollDice = { isReroll, doubleRocket, jogLegs ->
-                            repository.sendMessage(
-                                """{"type":"ROLL_DICE","isReroll":$isReroll,"doubleRocket":$doubleRocket,"jogLegs":$jogLegs}"""
+                    "RACING", "FINISHED", "GAME_OVER" -> {
+                        if (playerState.phase == "RACING" || activeAnimation != null) {
+                            // Keep the modern race board mounted until the final move animation
+                            // has completed, even if the server has already advanced the phase.
+                            RaceTableScreen(
+                                playerState = playerState,
+                                publicState = publicState,
+                                animationEvent = activeAnimation,
+                                onAnimationFinished = { repository.clearAnimationAndAck() },
+                                onRollDice = { isReroll, doubleRocket, jogLegs ->
+                                    repository.sendMessage(
+                                        """{"type":"ROLL_DICE","isReroll":$isReroll,"doubleRocket":$doubleRocket,"jogLegs":$jogLegs}"""
+                                    )
+                                },
+                                onPromptChoice = { choiceId ->
+                                    repository.sendMessage("""{"type":"PROMPT_RESPONSE","choiceId":"$choiceId"}""")
+                                }
                             )
-                        },
-                        onPromptChoice = { choiceId ->
-                            repository.sendMessage("""{"type":"PROMPT_RESPONSE","choiceId":"$choiceId"}""")
-                        },
-                        onOpenBoard = { showBoardManually = true }
-                    )
-                    "FINISHED", "GAME_OVER" -> PodiumScreen(
-                        publicState = publicState,
-                        isHost = connState.isHost,
-                        onNextRace = { repository.sendMessage("""{"type":"NEXT_RACE"}""") },
-                        onResetLobby = { repository.sendMessage("""{"type":"RESET_LOBBY"}""") }
-                    )
+                        } else {
+                            PodiumScreen(
+                                publicState = publicState,
+                                isHost = connState.isHost,
+                                onNextRace = { repository.sendMessage("""{"type":"NEXT_RACE"}""") },
+                                onResetLobby = { repository.sendMessage("""{"type":"RESET_LOBBY"}""") }
+                            )
+                        }
+                    }
                 }
             }
         }
 
         val currentAnim = activeAnimation
-        if (connState.isConnected && (currentAnim != null || showBoardManually)) {
+        if (connState.isConnected && playerState.phase != "RACING" && currentAnim == null && showBoardManually) {
             MildMileBoardOverlay(
                 publicState = publicState,
                 animationEvent = currentAnim,

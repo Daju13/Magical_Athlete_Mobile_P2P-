@@ -9,7 +9,8 @@ class PowerEngine(
     val state: ServerGameState,
     private val onBroadcastState: () -> Unit,
     private val onBroadcastAnimation: (BoardAnimationEvent) -> Unit,
-    private val onLogEvent: (String) -> Unit
+    private val onLogEvent: (String) -> Unit,
+    private val rollDie: () -> Int = { Random.nextInt(1, 7) }
 ) {
     private val racePayouts = mapOf(
         1 to (3 to 1),
@@ -30,6 +31,8 @@ class PowerEngine(
             p.eliminated = false
             p.finishedRank = null
             p.rerollsLeft = 0
+            p.pendingRoll = null
+            p.pendingDoubleRocket = false
             p.pendingPrompt = null
             p.effectiveRunnerId = p.activeRunner?.id
             p.copycatTargetId = null
@@ -102,8 +105,6 @@ class PowerEngine(
         val minPos = active.minOf { it.position }
         return active.filter { it.position == minPos }
     }
-
-    private fun rollDie(): Int = Random.nextInt(1, 7)
 
     private fun snapshotPositions(): Map<String, Int> =
         state.players.associate { it.id to it.position }
@@ -338,7 +339,7 @@ class PowerEngine(
             for (rom in romantics) {
                 onLogEvent("🌹 Romantic (${rom.name}) celebrou o encontro na casa ${player.position} e moveu 2!")
                 notifyPowerTriggered(rom.id, "Romantic")
-                movePlayer(rom, 2, ignoreLandingTriggers = true, source = "ROMANTIC")
+                movePlayer(rom, 2, ignoreLandingTriggers = false, source = "ROMANTIC")
             }
         }
 
@@ -366,7 +367,7 @@ class PowerEngine(
                 val winner = if (rDuelist >= rOpp) duelistPlayer else opponent
                 onLogEvent("⚔️ DUELO! ${duelistPlayer.name} ($rDuelist) vs ${opponent.name} ($rOpp) → ${winner.name} move 2!")
                 notifyPowerTriggered(duelistPlayer.id, "Duelist")
-                movePlayer(winner, 2, ignoreLandingTriggers = true, source = "DUEL")
+                movePlayer(winner, 2, ignoreLandingTriggers = false, source = "DUEL")
                 return
             }
         }
@@ -392,6 +393,8 @@ class PowerEngine(
         state.currentTurnPlayerId = player.id
         player.turnStartPos = player.position
         player.pendingPrompt = null
+        player.pendingRoll = null
+        player.pendingDoubleRocket = false
         player.predictedRoll = null
 
         val dicemongerOnBoard = getActivePlayers().any { hasPower(it, "dicemonger") }
@@ -562,7 +565,7 @@ class PowerEngine(
 
         if (hasPower(player, "third_wheel")) {
             val counts = getActivePlayers().groupingBy { it.position }.eachCount()
-            val validTiles = counts.filter { (pos, cnt) -> cnt == 2 && pos != player.position }.keys.sorted()
+            val validTiles = counts.filter { (_, cnt) -> cnt == 2 }.keys.sorted()
             if (validTiles.isNotEmpty()) {
                 player.pendingPrompt = PlayerPrompt(
                     promptId = "THIRD_WHEEL_PROMPT",
@@ -589,10 +592,12 @@ class PowerEngine(
     fun handleRoll(playerId: String, isReroll: Boolean = false, doubleRocket: Boolean = false, jogLegs: Boolean = false) {
         val player = getPlayer(playerId) ?: return
         if (state.currentTurnPlayerId != playerId || state.phase != "RACING") return
+        if (isReroll && player.pendingRoll == null) return
+        if (!isReroll && player.pendingRoll != null) return
 
         val fromPos = snapshotPositions()
 
-        if (jogLegs && hasPower(player, "legs")) {
+        if (jogLegs && !isReroll && hasPower(player, "legs")) {
             var jogMove = 5
             var note = ""
             if (getActivePlayers().any { it.position == player.position && hasPower(it, "coach") }) {
@@ -614,6 +619,7 @@ class PowerEngine(
             return
         }
 
+        val useDoubleRocket = if (isReroll) player.pendingDoubleRocket else doubleRocket
         if (isReroll) {
             if (player.rerollsLeft <= 0) return
             player.rerollsLeft--
@@ -626,6 +632,27 @@ class PowerEngine(
         }
 
         val die = rollDie()
+        if (player.rerollsLeft > 0) {
+            player.pendingRoll = die
+            player.pendingDoubleRocket = useDoubleRocket
+            if (fromPos.any { (id, pos) -> state.players.firstOrNull { it.id == id }?.position != pos }) {
+                emitBoardAnimation(fromPos, null, player.name, "🎲 Dicemonger alterou a pista durante a rerrolagem!")
+            }
+            onBroadcastState()
+            return
+        }
+
+        player.pendingRoll = null
+        player.pendingDoubleRocket = false
+        resolveRoll(player, die, fromPos, useDoubleRocket)
+    }
+
+    private fun resolveRoll(
+        player: ServerPlayer,
+        die: Int,
+        fromPos: Map<String, Int>,
+        doubleRocket: Boolean
+    ) {
         var finalMove = die
         var extraNote = ""
         var grantExtraTurn = false
@@ -764,7 +791,7 @@ class PowerEngine(
 
     private fun checkSkipperOnOne(rollerPlayer: ServerPlayer): Boolean {
         val skipper = getPlayersInTurnOrder(rollerPlayer.id).firstOrNull {
-            it.id != rollerPlayer.id && hasPower(it, "skipper")
+            hasPower(it, "skipper")
         } ?: return false
         val skipperIdx = state.players.indexOfFirst { it.id == skipper.id }
         if (skipperIdx != -1) {
@@ -793,6 +820,19 @@ class PowerEngine(
 
     fun handleAction(playerId: String, choiceId: String) {
         val player = getPlayer(playerId) ?: return
+        if (state.phase != "RACING" || state.currentTurnPlayerId != playerId) return
+
+        if (choiceId == "ACCEPT_ROLL") {
+            val accepted = player.pendingRoll ?: return
+            val useRocket = player.pendingDoubleRocket
+            player.pendingRoll = null
+            player.pendingDoubleRocket = false
+            player.rerollsLeft = 0
+            resolveRoll(player, accepted, snapshotPositions(), useRocket)
+            return
+        }
+
+        if (player.pendingRoll != null) return
         player.pendingPrompt = null
         val fromPos = snapshotPositions()
 

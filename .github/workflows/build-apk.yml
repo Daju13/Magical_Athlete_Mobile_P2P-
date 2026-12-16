@@ -1,9 +1,11 @@
 name: Build Magical Athlete Mobile P2P APK
+# Unit tests are a required gate before producing installable APKs.
 
 on:
   push:
     branches:
       - main
+      - authoritative-offline-host
   workflow_dispatch:
 
 permissions:
@@ -12,6 +14,11 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+      ANDROID_KEYSTORE_PATH: ${{ github.workspace }}/magical-athlete-release.jks
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -27,22 +34,73 @@ jobs:
         with:
           gradle-version: '8.7'
 
+      - name: Restore and validate release keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          test -n "$ANDROID_KEYSTORE_BASE64" || { echo "::error::Secret KEYSTORE_BASE64 está vazio ou indisponível."; exit 1; }
+          test -n "$ANDROID_KEYSTORE_PASSWORD" || { echo "::error::Secret KEYSTORE_PASSWORD está vazio ou indisponível."; exit 1; }
+          test -n "$ANDROID_KEY_ALIAS" || { echo "::error::Secret KEY_ALIAS está vazio ou indisponível."; exit 1; }
+          test -n "$ANDROID_KEY_PASSWORD" || { echo "::error::Secret KEY_PASSWORD está vazio ou indisponível."; exit 1; }
+
+          echo "Decodificando a keystore..."
+          if ! printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$ANDROID_KEYSTORE_PATH"; then
+            rm -f "$ANDROID_KEYSTORE_PATH"
+            echo "::error::KEYSTORE_BASE64 não contém Base64 válido."
+            exit 1
+          fi
+
+          if [ ! -s "$ANDROID_KEYSTORE_PATH" ]; then
+            echo "::error::A keystore decodificada ficou vazia. Verifique o conteúdo de KEYSTORE_BASE64."
+            exit 1
+          fi
+          echo "Arquivo da keystore criado ($(wc -c < "$ANDROID_KEYSTORE_PATH") bytes)."
+
+          echo "Validando a senha da keystore..."
+          if ! keytool -list -keystore "$ANDROID_KEYSTORE_PATH" -storepass "$ANDROID_KEYSTORE_PASSWORD" > /dev/null 2>&1; then
+            echo "::error::A keystore foi decodificada, mas KEYSTORE_PASSWORD não conseguiu abri-la. Confirme a senha usada ao criar/exportar esse arquivo e se KEYSTORE_BASE64 contém a keystore correta."
+            exit 1
+          fi
+          echo "Senha da keystore validada."
+
+          echo "Validando o alias da chave..."
+          if ! keytool -list -keystore "$ANDROID_KEYSTORE_PATH" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" > /dev/null 2>&1; then
+            echo "::error::A senha da keystore está correta, mas KEY_ALIAS não existe nesse arquivo. Confirme o alias cadastrado na keystore."
+            echo "Aliases disponíveis (sem exibir senhas):"
+            keytool -list -keystore "$ANDROID_KEYSTORE_PATH" -storepass "$ANDROID_KEYSTORE_PASSWORD" 2>&1 | sed -n '1,18p'
+            exit 1
+          fi
+          echo "Keystore e alias validados com sucesso."
+
+      - name: Run JVM unit tests
+        run: gradle testDebugUnitTest --stacktrace
+
       - name: Build Debug APK
         run: gradle assembleDebug --stacktrace
 
-      - name: Upload APK Artifact
+      - name: Build signed Release APK
+        run: gradle assembleRelease --stacktrace
+
+      - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: magical-athlete-mobile-p2p-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: magical-athlete-mobile-p2p-apks
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
 
-      - name: Publish latest APK release
+      - name: Publish latest signed APK release
+        if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
           name: Magical Athlete P2P - Build ${{ github.run_number }}
           body: |
-            APK gerado automaticamente a partir do commit ${{ github.sha }}.
-            Baixe o arquivo app-debug.apk em Assets.
-          files: app/build/outputs/apk/debug/app-debug.apk
+            APK Release assinado gerado automaticamente.
+            Commit: ${{ github.sha }}
+            Instale app-release.apk para atualizar versões assinadas com a mesma keystore.
+          files: app/build/outputs/apk/release/app-release.apk
           make_latest: true

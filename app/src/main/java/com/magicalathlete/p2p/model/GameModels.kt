@@ -32,6 +32,8 @@ data class PublicPlayerInfo(
 
 @Serializable
 data class PublicGameState(
+    /** Monotonic authoritative snapshot version assigned by the host. */
+    val stateVersion: Long = 0L,
     val phase: String = "LOBBY",
     val raceNumber: Int = 1,
     val maxRaces: Int = 4,
@@ -62,6 +64,8 @@ data class PrivatePlayerState(
     val isMyTurn: Boolean = false,
     val isMyDraftTurn: Boolean = false,
     val rerollsLeft: Int = 0,
+    val pendingRoll: Int? = null,
+    val pendingDoubleRocket: Boolean = false,
     val pendingPrompt: PlayerPrompt? = null,
     val tripped: Boolean = false,
     val eliminated: Boolean = false,
@@ -107,6 +111,8 @@ data class ServerPlayer(
     var eliminated: Boolean = false,
     var finishedRank: Int? = null,
     var rerollsLeft: Int = 0,
+    var pendingRoll: Int? = null,
+    var pendingDoubleRocket: Boolean = false,
     var pendingPrompt: PlayerPrompt? = null,
     var raceStartDone: Boolean = false,
     var turnStartPos: Int = 0

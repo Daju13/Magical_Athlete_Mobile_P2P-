@@ -30,6 +30,7 @@ class EmbeddedGameServer(private val port: Int = 8080) {
     private var animTimeoutJob: Job? = null
 
     private val state = ServerGameState()
+    private var stateVersion: Long = 0L
     private val engine = PowerEngine(
         state = state,
         onBroadcastState = { broadcastAll() },
@@ -236,6 +237,8 @@ class EmbeddedGameServer(private val port: Int = 8080) {
                 it.eliminated = false
                 it.finishedRank = null
                 it.rerollsLeft = 0
+                it.pendingRoll = null
+                it.pendingDoubleRocket = false
                 it.pendingPrompt = null
             }
             animTimeoutJob?.cancel()
@@ -312,6 +315,10 @@ class EmbeddedGameServer(private val port: Int = 8080) {
             it.tripped = false
             it.eliminated = false
             it.finishedRank = null
+            it.rerollsLeft = 0
+            it.pendingRoll = null
+            it.pendingDoubleRocket = false
+            it.pendingPrompt = null
         }
         addLog("🔄 Sala reiniciada pelo Host.")
     }
@@ -327,6 +334,7 @@ class EmbeddedGameServer(private val port: Int = 8080) {
         } else null
 
         return PublicGameState(
+            stateVersion = stateVersion,
             phase = state.phase,
             raceNumber = state.raceNumber,
             maxRaces = state.maxRaces,
@@ -382,6 +390,8 @@ class EmbeddedGameServer(private val port: Int = 8080) {
             isMyTurn = state.phase == "RACING" && state.currentTurnPlayerId == p.id && !state.isAnimating,
             isMyDraftTurn = state.phase == "DRAFT" && publicState.currentDraftPlayerId == p.id,
             rerollsLeft = p.rerollsLeft,
+            pendingRoll = p.pendingRoll,
+            pendingDoubleRocket = p.pendingDoubleRocket,
             pendingPrompt = p.pendingPrompt,
             tripped = p.tripped,
             eliminated = p.eliminated,
@@ -390,6 +400,8 @@ class EmbeddedGameServer(private val port: Int = 8080) {
     }
 
     private fun broadcastAll() {
+        // A single monotonically increasing version identifies every authoritative snapshot.
+        stateVersion += 1L
         val publicState = buildPublicState()
         val publicPayload = """{"type":"PUBLIC_STATE","data":${json.encodeToString(publicState)}}"""
 

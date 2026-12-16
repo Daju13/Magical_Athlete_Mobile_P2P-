@@ -79,7 +79,48 @@ fun RacingControlScreen(
         }
 
         val prompt = playerState.pendingPrompt
-        if (prompt != null) {
+        val pendingRoll = playerState.pendingRoll
+        if (playerState.isMyTurn && pendingRoll != null) {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF164E63)),
+                border = BorderStroke(1.5.dp, Color(0xFF38BDF8)),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "🎲 Resultado atual: $pendingRoll",
+                        color = Color.White,
+                        fontWeight = FontWeight.Black,
+                        fontSize = 20.sp
+                    )
+                    Text(
+                        text = "${playerState.rerollsLeft} rerrolagem(ns) restante(s). Você pode manter o resultado ou tentar novamente.",
+                        color = Color(0xFFBAE6FD),
+                        fontSize = 13.sp
+                    )
+                    Button(
+                        onClick = { onPromptChoice("ACCEPT_ROLL") },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF22C55E)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("✓ MANTER RESULTADO", color = Color(0xFF052E16), fontWeight = FontWeight.Black)
+                    }
+                    if (playerState.rerollsLeft > 0) {
+                        OutlinedButton(
+                            onClick = { onRollDice(true, playerState.pendingDoubleRocket, false) },
+                            border = BorderStroke(1.5.dp, Color(0xFF38BDF8)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("🔄 Rerrolar (${playerState.rerollsLeft} restante)", color = Color(0xFFBAE6FD))
+                        }
+                    }
+                }
+            }
+        } else if (prompt != null) {
             Card(
                 colors = CardDefaults.cardColors(containerColor = Color(0xFF312E81)),
                 border = BorderStroke(1.5.dp, Color(0xFFA5B4FC)),
@@ -152,15 +193,6 @@ fun RacingControlScreen(
                     }
                 }
 
-                if (playerState.rerollsLeft > 0) {
-                    OutlinedButton(
-                        onClick = { onRollDice(true, doubleRocket, false) },
-                        border = BorderStroke(1.5.dp, Color(0xFF38BDF8)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("🔄 Rerrolar (${playerState.rerollsLeft} restante)", color = Color(0xFF38BDF8))
-                    }
-                }
             }
         }
 
