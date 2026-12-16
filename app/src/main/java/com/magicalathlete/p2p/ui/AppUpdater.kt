@@ -119,11 +119,12 @@ fun AppUpdateButton() {
                             val asset = apkAsset ?: error("O APK Release não foi encontrado nesta versão.")
                             val expectedVersionCode = buildNumber + 1L
                             val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
+                            @Suppress("DEPRECATION")
+                            val legacyVersionCode = packageInfo.versionCode.toLong()
                             val installedVersionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                                 packageInfo.longVersionCode
                             } else {
-                                @Suppress("DEPRECATION")
-                                packageInfo.versionCode.toLong()
+                                legacyVersionCode
                             }
                             if (expectedVersionCode <= installedVersionCode) {
                                 return@withContext UpdateResult.NoUpdate(
