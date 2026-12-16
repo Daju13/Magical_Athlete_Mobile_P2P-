@@ -12,6 +12,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -144,7 +146,29 @@ fun RaceTableScreen(
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         Box(Modifier.weight(1f).fillMaxHeight()) {
-            Canvas(Modifier.fillMaxSize()) {
+            Canvas(
+                Modifier.fillMaxSize().pointerInput(publicState.players, animatedPositions.toMap()) {
+                    detectTapGestures { tap ->
+                        val tapped = publicState.players.filter { it.activeRunner != null && !it.eliminated }
+                            .minByOrNull { player ->
+                                val pos = (animatedPositions[player.id] ?: player.position.toFloat()).coerceIn(0f, 30f)
+                                val center = demoTrackPosition(size.width, size.height, pos)
+                                val dx = tap.x - center.x
+                                val dy = tap.y - center.y
+                                dx * dx + dy * dy
+                            }
+                        if (tapped != null) {
+                            val pos = (animatedPositions[tapped.id] ?: tapped.position.toFloat()).coerceIn(0f, 30f)
+                            val center = demoTrackPosition(size.width, size.height, pos)
+                            val dx = tap.x - center.x
+                            val dy = tap.y - center.y
+                            if (dx * dx + dy * dy < (minOf(size.width, size.height) * 0.14f).let { it * it }) {
+                                selectedRunnerPlayerId = tapped.id
+                            }
+                        }
+                    }
+                }
+            ) {
                 val outer = 10f
                 val left = outer + 12f
                 val right = size.width - outer - 12f
@@ -489,6 +513,37 @@ fun RaceTableScreen(
             }
         }
     }
+}
+
+private fun demoTrackPosition(width: Float, height: Float, position: Float): Offset {
+    val left = width * 0.025f
+    val right = width * 0.975f
+    val top = height * 0.075f
+    val bottom = height * 0.925f
+    val boardW = right - left
+    val boardH = bottom - top
+    val bandH = boardH * 0.28f
+    val startW = boardW * 0.20f
+    val topStart = left + startW + boardW * 0.008f
+    val topCellW = (right - topStart) / 12f
+    val sideH = (boardH - bandH * 2f) / 2f
+    val bottomCellW = boardW / 15f
+    val centers = mutableListOf(Offset(left + startW * 0.5f, top + bandH * 0.5f))
+    for (i in 0 until 12) centers.add(Offset(topStart + i * topCellW + topCellW / 2f, top + bandH / 2f))
+    for (i in 0 until 2) centers.add(Offset(right - topCellW / 2f, top + bandH + i * sideH + sideH / 2f))
+    for (i in 0 until 15) {
+        val x = right - (i + 1) * bottomCellW
+        centers.add(Offset(x + bottomCellW / 2f, bottom - bandH / 2f))
+    }
+    val leftCellTop = top + bandH + 5f
+    val leftCellBottom = bottom - bandH - 5f
+    centers.add(Offset(left + topCellW / 2f, (leftCellTop + leftCellBottom) / 2f))
+    val low = position.toInt().coerceIn(0, 30)
+    val high = (low + 1).coerceAtMost(30)
+    val fraction = position - low
+    val a = centers[low]
+    val b = centers[high]
+    return Offset(a.x + (b.x - a.x) * fraction, a.y + (b.y - a.y) * fraction)
 }
 
 private fun formatRaceLog(entry: String, state: PublicGameState): String {
