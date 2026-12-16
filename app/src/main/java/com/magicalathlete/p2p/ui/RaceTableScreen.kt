@@ -26,6 +26,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -284,7 +286,7 @@ fun RaceTableScreen(
 
                         val runner = player.activeRunner!!
                         val accent = parseHexColor(runner.color)
-                        val frameSize = cellH * 0.7734f
+                        val frameSize = minOf(topCellW, bottomCellW) * 0.92f
                         val frameLeft = center.x - frameSize / 2f
                         val frameTop = center.y - frameSize / 2f
 
@@ -436,5 +438,146 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawAnimatedDie(
     }
     offsets.forEach {
         drawCircle(if (value == 1 || value == 6) Color(0xFFDC2626) else Color(0xFF0F172A), pip, Offset(center.x + it.x, center.y + it.y))
+    }
+}
+
+
+@Composable
+fun BoardDemoPreview(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    var rolling by remember { mutableStateOf(false) }
+    var dieValue by remember { mutableIntStateOf(3) }
+    var rollCount by remember { mutableIntStateOf(0) }
+    val tone = remember { ToneGenerator(AudioManager.STREAM_MUSIC, 55) }
+    val rotation by rememberInfiniteTransition(label = "demoDieSpin").animateFloat(
+        initialValue = -20f,
+        targetValue = 20f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(95, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "demoDieAngle"
+    )
+
+    DisposableEffect(tone) {
+        onDispose { tone.release() }
+    }
+    LaunchedEffect(rolling) {
+        if (rolling) {
+            repeat(14) {
+                dieValue = Random.nextInt(1, 7)
+                tone.startTone(ToneGenerator.TONE_PROP_BEEP2, 55)
+                delay(85)
+            }
+            dieValue = Random.nextInt(1, 7)
+            rolling = false
+            rollCount++
+        }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Card(
+            modifier = Modifier.fillMaxWidth(0.96f).fillMaxHeight(0.88f),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF202629)),
+            shape = RoundedCornerShape(18.dp)
+        ) {
+            Column(
+                Modifier.fillMaxSize().padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column {
+                        Text("PRÉVIA DO TABULEIRO", color = Color(0xFFFFD54F), fontWeight = FontWeight.Black, fontSize = 16.sp)
+                        Text("Corredor de demonstração • efeitos do dado", color = Color.LightGray, fontSize = 11.sp)
+                    }
+                    TextButton(onClick = onDismiss) { Text("FECHAR") }
+                }
+
+                Canvas(Modifier.weight(1f).fillMaxWidth()) {
+                    val boardLeft = size.width * 0.025f
+                    val boardRight = size.width * 0.975f
+                    val boardTop = size.height * 0.08f
+                    val boardBottom = size.height * 0.92f
+                    val boardW = boardRight - boardLeft
+                    val boardH = boardBottom - boardTop
+                    val bandH = boardH * 0.29f
+                    val topStart = boardLeft + boardW * 0.19f
+                    val topCellW = (boardRight - topStart) / 12f
+                    val bottomCellW = boardW / 15f
+                    drawRoundRect(Color(0xFF343A3B), size = size, cornerRadius = CornerRadius(22f))
+                    drawRoundRect(Color.Black, Offset(boardLeft, boardTop), Size(boardW, boardH), CornerRadius(25f))
+                    drawRoundRect(Color.White, Offset(boardLeft + 3f, boardTop + 3f), Size(boardW - 6f, boardH - 6f), CornerRadius(22f), style = Stroke(4f))
+                    val colors = listOf(
+                        Color(0xFF6650E8), Color(0xFFFFB923), Color(0xFF4D9E3F),
+                        Color(0xFF399DEB), Color(0xFFF0440B), Color(0xFFE85AD5)
+                    )
+                    val centers = mutableListOf<Offset>()
+                    val native = drawContext.canvas.nativeCanvas
+                    val labelPaint = android.graphics.Paint().apply {
+                        color = android.graphics.Color.WHITE
+                        textSize = minOf(topCellW, bandH) * 0.24f
+                        textAlign = android.graphics.Paint.Align.CENTER
+                        typeface = android.graphics.Typeface.create("sans-serif-black", android.graphics.Typeface.BOLD)
+                    }
+                    // START e 12 casas superiores
+                    drawRoundRect(Color(0xFF399DEB), Offset(boardLeft + 5f, boardTop + 5f), Size(boardW * 0.18f, bandH - 10f), CornerRadius(12f))
+                    native.drawText("START", boardLeft + boardW * 0.09f, boardTop + bandH * 0.58f, labelPaint)
+                    for (i in 0 until 12) {
+                        val x = topStart + i * topCellW
+                        drawRect(colors[i % colors.size], Offset(x + 2f, boardTop + 5f), Size(topCellW - 4f, bandH - 10f))
+                        drawRect(Color.Black, Offset(x + 2f, boardTop + 5f), Size(topCellW - 4f, bandH - 10f), style = Stroke(2f))
+                        centers.add(Offset(x + topCellW / 2f, boardTop + bandH / 2f))
+                    }
+                    // Lateral direita
+                    val sideH = (boardH - bandH * 2f) / 2f
+                    for (i in 0..1) {
+                        val y = boardTop + bandH + i * sideH
+                        drawRect(colors[(i + 2) % colors.size], Offset(boardRight - topCellW + 2f, y + 2f), Size(topCellW - 4f, sideH - 4f))
+                    }
+                    // Base com 15 casas
+                    for (i in 0 until 15) {
+                        val x = boardRight - (i + 1) * bottomCellW
+                        drawRect(colors[(i + 3) % colors.size], Offset(x + 2f, boardBottom - bandH + 5f), Size(bottomCellW - 4f, bandH - 10f))
+                        drawRect(Color.Black, Offset(x + 2f, boardBottom - bandH + 5f), Size(bottomCellW - 4f, bandH - 10f), style = Stroke(2f))
+                    }
+                    drawRoundRect(Color(0xFF65C8ED), Offset(boardLeft + 5f, boardTop + bandH + 4f), Size(topCellW - 10f, boardH - bandH * 2f - 8f), CornerRadius(16f))
+                    // Corredor ilustrativo e marcador da casa
+                    val runnerX = topStart + topCellW * 4.5f
+                    val runnerY = boardTop + bandH * 0.47f
+                    drawCircle(Color(0xFF111820), minOf(topCellW, bandH) * 0.48f, Offset(runnerX, runnerY))
+                    native.drawText("🏃", runnerX, runnerY + minOf(topCellW, bandH) * 0.28f, android.graphics.Paint().apply {
+                        textSize = minOf(topCellW, bandH) * 0.72f
+                        textAlign = android.graphics.Paint.Align.CENTER
+                    })
+                    val dieSize = minOf(size.width, size.height) * 0.22f
+                    val dieCenter = Offset(size.width * 0.52f, size.height * 0.53f)
+                    rotate(if (rolling) rotation else 0f, pivot = dieCenter) {
+                        drawAnimatedDie(dieCenter, dieSize, dieValue, rolling)
+                    }
+                }
+
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("Rolagens demonstrativas: $rollCount", color = Color.LightGray, fontSize = 11.sp)
+                    Button(
+                        onClick = { if (!rolling) rolling = true },
+                        enabled = !rolling,
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFC928))
+                    ) {
+                        Text(if (rolling) "ROLANDO..." else "🎲 TESTAR DADO", color = Color(0xFF202020), fontWeight = FontWeight.Black)
+                    }
+                }
+            }
+        }
     }
 }
