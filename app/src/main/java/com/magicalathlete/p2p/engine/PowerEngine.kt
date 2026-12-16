@@ -219,8 +219,23 @@ class PowerEngine(
             }
         }
 
-        val remainingActive = getActivePlayers()
-        if (state.raceFinishers.size >= 2 || (state.raceFinishers.size == 1 && remainingActive.isEmpty())) {
+        var remainingActive = getActivePlayers()
+        if (remainingActive.size == 1 && state.raceFinishers.size < 2) {
+            val last = remainingActive.single()
+            val rank = if (state.raceFinishers.isEmpty()) 1 else 2
+            last.finishedRank = rank
+            last.activeRunner?.let { runner ->
+                if (!last.usedRunnerIds.contains(runner.id)) last.usedRunnerIds.add(runner.id)
+                if (rank == 1 && state.previousWinnerRunners.none { it.id == runner.id }) {
+                    state.previousWinnerRunners.add(runner)
+                }
+            }
+            state.raceFinishers.add(last)
+            emitLogEvent("🏁 ${last.name} (${last.activeRunner?.name}) ficou como último corredor e recebe ${rank}º lugar!")
+            remainingActive = getActivePlayers()
+        }
+
+        if (state.raceFinishers.size >= 2 || remainingActive.isEmpty()) {
             finishRace()
             return true
         }
@@ -271,6 +286,14 @@ class PowerEngine(
 
         val finishLine = state.trackLength
         val startPos = player.position
+        val sticklerActive = getActivePlayers().any {
+            it.id != player.id && hasPower(it, "stickler")
+        }
+        // Stickler constrains every movement source, including powers and duels.
+        if (sticklerActive && delta > 0 && startPos + delta > finishLine) {
+            emitLogEvent("📏 Stickler impediu ${player.name} de ultrapassar a linha de chegada.")
+            return
+        }
         val step = if (delta > 0) 1 else -1
         val stepsCount = abs(delta)
         val isLeaptoad = hasPower(player, "leaptoad")
@@ -282,11 +305,14 @@ class PowerEngine(
             if (nextPos == player.position) break
             player.position = nextPos
 
-            if (isLeaptoad && step > 0 && player.position < finishLine) {
+            if (isLeaptoad) {
                 var skipped = 0
-                while (player.position < finishLine && getActivePlayers().any { it.id != player.id && it.position == player.position }) {
+                while (player.position in 0..finishLine &&
+                    getActivePlayers().any { it.id != player.id && it.position == player.position }) {
+                    val skippedTo = player.position + step
+                    if (skippedTo !in 0..finishLine) break
                     skipped++
-                    player.position++
+                    player.position = skippedTo
                 }
                 if (skipped > 0) {
                     emitLogEvent("🐸 Leaptoad (${player.name}) pulou $skipped casa(s) ocupada(s)!")
@@ -317,27 +343,30 @@ class PowerEngine(
 
         if (trippedByBanana) player.tripped = true
 
-        if (player.position != startPos && source != "SUCKERFISH") {
-            val suckerfishes = getPlayersInTurnOrder(player.id).filter {
-                it.id != player.id && it.position == startPos && hasPower(it, "suckerfish")
-            }
-            for (sf in suckerfishes) {
-                val diff = player.position - sf.position
-                if (diff != 0) {
-                    emitLogEvent("🐟 Suckerfish (${sf.name}) pegou carona com ${player.name} até a casa ${player.position}!")
-                    notifyPowerTriggered(sf.id, "Suckerfish")
-                    movePlayer(sf, diff, ignoreLandingTriggers = false, source = "SUCKERFISH")
-                }
-            }
-        }
-
         enforceHugeBabyRule()
         if (checkFinishers()) return
 
         if (!ignoreLandingTriggers && player.position in 1 until finishLine) {
             resolveLandingEffects(player)
             enforceHugeBabyRule()
-            checkFinishers()
+            if (checkFinishers()) return
+        }
+
+        // Suckerfish follows only after the original racer resolves arrival effects.
+        // Its arrival is simultaneous, so it does not trigger "stops together" powers.
+        if (player.position != startPos && source != "SUCKERFISH" &&
+            player.finishedRank == null && !player.eliminated) {
+            val suckerfishes = getPlayersInTurnOrder(player.id).filter {
+                it.id != player.id && it.position == startPos && hasPower(it, "suckerfish")
+            }
+            for (sf in suckerfishes) {
+                val diff = player.position - sf.position
+                if (diff != 0) {
+                    emitLogEvent("🐟 Suckerfish (${sf.name}) acompanhou ${player.name} até a casa ${player.position}!")
+                    notifyPowerTriggered(sf.id, "Suckerfish")
+                    movePlayer(sf, diff, ignoreLandingTriggers = true, source = "SUCKERFISH")
+                }
+            }
         }
     }
 
@@ -807,17 +836,6 @@ class PowerEngine(
         }
 
         val finishLine = state.trackLength
-        val sticklerActive = getActivePlayers().any { it.id != player.id && hasPower(it, "stickler") }
-        if (sticklerActive && player.position + finalMove > finishLine) {
-            val msg = "📏 Stickler! ${player.name} rolou $die ($finalMove), passou da casa 30 e não moveu!"
-            emitLogEvent(msg)
-            val overridden = if (die == 1) checkSkipperOnOne(player) else false
-            endTurnChecks(player)
-            if (state.phase == "RACING" && !overridden) advanceTurn()
-            emitBoardAnimation(mainMoveFromPositions, die, player.name, msg)
-            onBroadcastState()
-            return
-        }
 
         val headline = "🎲 ${player.name} (${player.activeRunner?.name}) rolou $die!$extraNote"
         emitLogEvent(headline)
