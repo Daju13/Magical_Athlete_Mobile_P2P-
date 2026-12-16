@@ -33,6 +33,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.magicalathlete.p2p.audio.GameAudioManager
+import com.magicalathlete.p2p.audio.GameSound
 import com.magicalathlete.p2p.model.BoardAnimationEvent
 import com.magicalathlete.p2p.model.PrivatePlayerState
 import com.magicalathlete.p2p.model.PublicGameState
@@ -49,13 +51,10 @@ fun RaceTableScreen(
     animationEvent: BoardAnimationEvent?,
     onAnimationFinished: () -> Unit,
     onRollDice: (Boolean, Boolean, Boolean) -> Unit,
-    onPromptChoice: (String) -> Unit
+    onPromptChoice: (String) -> Unit,
+    audioManager: GameAudioManager
 ) {
     val context = LocalContext.current
-    val diceTone = remember { ToneGenerator(AudioManager.STREAM_MUSIC, 55) }
-    DisposableEffect(diceTone) {
-        onDispose { diceTone.release() }
-    }
     val portraits = remember(publicState.players.map { it.activeRunner?.id }) {
         publicState.players.mapNotNull { p ->
             val id = p.activeRunner?.id ?: return@mapNotNull null
@@ -83,13 +82,14 @@ fun RaceTableScreen(
 
         if (event.dieValue != null) {
             isDieRolling = true
+            audioManager.play(GameSound.DICE_ROLL)
             repeat(14) {
                 displayedDie = Random.nextInt(1, 7)
-                diceTone.startTone(ToneGenerator.TONE_PROP_BEEP2, 55)
                 delay(85)
             }
             displayedDie = event.dieValue
             isDieRolling = false
+            audioManager.play(GameSound.DICE_RESULT)
             delay(420)
         } else {
             displayedDie = 0
@@ -106,11 +106,16 @@ fun RaceTableScreen(
                 val direction = if (distance >= 0) 1 else -1
                 for (step in 1..kotlin.math.abs(distance)) {
                     animatedPositions[id] = (start + direction * step).toFloat()
+                    audioManager.play(GameSound.RUNNER_STEP)
                     delay(185)
                 }
             }
         }
-        event.toPositions.forEach { (id, target) -> animatedPositions[id] = target.toFloat() }
+        event.toPositions.forEach { (id, target) ->
+            animatedPositions[id] = target.toFloat()
+            val start = event.fromPositions[id] ?: target
+            if (target >= 30 && start < 30) audioManager.play(GameSound.RUNNER_FINISH)
+        }
         delay(650)
         displayedDie = 0
         onAnimationFinished()
