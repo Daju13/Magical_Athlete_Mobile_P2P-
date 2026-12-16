@@ -26,6 +26,7 @@ import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
+import com.magicalathlete.p2p.audio.GameAudioManager
 import com.magicalathlete.p2p.model.PublicGameState
 import com.magicalathlete.p2p.network.WifiDirectUiState
 import org.json.JSONObject
@@ -38,6 +39,7 @@ fun LobbyConnectScreen(
     p2pState: WifiDirectUiState,
     connectionError: String?,
     networkStatus: String,
+    audioManager: GameAudioManager,
     onCreateHost: (String, String, String) -> Unit,
     onConnectViaNetwork: (String, String, String) -> Unit
 ) {
@@ -50,6 +52,7 @@ fun LobbyConnectScreen(
     var menuExpanded by remember { mutableStateOf(false) }
     var showUpdater by remember { mutableStateOf(false) }
     var showBoardPreview by remember { mutableStateOf(false) }
+    var showAudioSettings by remember { mutableStateOf(false) }
 
     val hostSsidValid = Regex("^DIRECT-[A-Za-z0-9]{2}[A-Za-z0-9_-]{0,23}$").matches(hostSsid.trim())
     val hostPassValid = hostPassphrase.length in 8..63 && hostPassphrase.all { it.code in 33..126 }
@@ -102,6 +105,13 @@ fun LobbyConnectScreen(
                         onClick = {
                             menuExpanded = false
                             showBoardPreview = true
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Configurações de áudio") },
+                        onClick = {
+                            menuExpanded = false
+                            showAudioSettings = true
                         }
                     )
                     DropdownMenuItem(
@@ -241,6 +251,10 @@ fun LobbyConnectScreen(
         BoardDemoPreview(onDismiss = { showBoardPreview = false })
     }
 
+    if (showAudioSettings) {
+        AudioSettingsDialog(audioManager, onDismiss = { showAudioSettings = false })
+    }
+
     if (showUpdater) {
         AlertDialog(
             onDismissRequest = { showUpdater = false },
@@ -254,6 +268,45 @@ fun LobbyConnectScreen(
             textContentColor = Color(0xFFCBD5E1)
         )
     }
+}
+
+
+@Composable
+private fun AudioSettingsDialog(audioManager: GameAudioManager, onDismiss: () -> Unit) {
+    var enabled by remember { mutableStateOf(audioManager.isEnabled()) }
+    var diceVolume by remember { mutableFloatStateOf(audioManager.getDiceVolume()) }
+    var movementVolume by remember { mutableFloatStateOf(audioManager.getMovementVolume()) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Configurações de áudio") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Efeitos sonoros", modifier = Modifier.weight(1f))
+                    Switch(checked = enabled, onCheckedChange = {
+                        enabled = it
+                        audioManager.setEnabled(it)
+                    })
+                }
+                Text("Volume do dado: ${(diceVolume * 100).toInt()}%")
+                Slider(value = diceVolume, onValueChange = {
+                    diceVolume = it
+                    audioManager.setDiceVolume(it)
+                })
+                Text("Volume da movimentação: ${(movementVolume * 100).toInt()}%")
+                Slider(value = movementVolume, onValueChange = {
+                    movementVolume = it
+                    audioManager.setMovementVolume(it)
+                })
+                Text("Os sons atuais são efeitos provisórios originais.", color = Color(0xFF94A3B8), fontSize = 11.sp)
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("FECHAR") } },
+        containerColor = Color(0xFF1E293B),
+        titleContentColor = Color.White,
+        textContentColor = Color(0xFFCBD5E1)
+    )
 }
 
 @Composable
