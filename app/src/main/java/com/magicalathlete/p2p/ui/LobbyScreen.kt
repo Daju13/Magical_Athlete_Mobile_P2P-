@@ -315,9 +315,11 @@ fun WaitingLobbyScreen(
     isHost: Boolean,
     groupPassphrase: String,
     networkName: String,
+    audioManager: GameAudioManager,
     onStartGame: () -> Unit,
     onBackToHome: () -> Unit
 ) {
+    var showAudioSettings by remember { mutableStateOf(false) }
     val qrBitmap = remember(networkName, groupPassphrase) {
         if (isHost && networkName.isNotBlank() && groupPassphrase.isNotBlank()) {
             createWifiQrBitmap(networkName, groupPassphrase)
@@ -328,7 +330,16 @@ fun WaitingLobbyScreen(
         modifier = Modifier.fillMaxSize().padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Text("Sala de Espera (${publicState.players.size}/5)", color = Color(0xFFF59E0B), fontSize = 22.sp, fontWeight = FontWeight.Black)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text("Sala de Espera (${publicState.players.size}/5)", color = Color(0xFFF59E0B), fontSize = 22.sp, fontWeight = FontWeight.Black)
+            TextButton(onClick = { showAudioSettings = true }) {
+                Text("ÁUDIO", color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold)
+            }
+        }
 
         if (isHost && networkName.isNotBlank()) {
             Card(
@@ -412,6 +423,10 @@ fun WaitingLobbyScreen(
         } else {
             Text("Aguardando o Host iniciar a partida...", color = Color(0xFF94A3B8), fontWeight = FontWeight.Medium, modifier = Modifier.padding(vertical = 12.dp))
         }
+    }
+
+    if (showAudioSettings) {
+        AudioSettingsDialog(audioManager, onDismiss = { showAudioSettings = false })
     }
 }
 
