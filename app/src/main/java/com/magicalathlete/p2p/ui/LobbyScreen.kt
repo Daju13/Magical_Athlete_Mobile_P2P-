@@ -65,8 +65,8 @@ fun LobbyConnectScreen(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            androidx.compose.foundation.AndroidView(
-                factory = { viewContext ->
+            androidx.compose.ui.viewinterop.AndroidView(
+                factory = { viewContext: android.content.Context ->
                     android.widget.ImageView(viewContext).apply {
                         setImageResource(com.magicalathlete.p2p.R.mipmap.ic_launcher)
                         scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
