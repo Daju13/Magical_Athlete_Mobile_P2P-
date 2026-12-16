@@ -320,7 +320,7 @@ class PowerEngine(
                 }
             }
 
-            if (step > 0 && player.position < finishLine && !isLeaptoad && i < stepsCount - 1) {
+            if (player.position in 1 until finishLine && !isLeaptoad && i < stepsCount - 1) {
                 val othersOnTile = getPlayersInTurnOrder(player.id).filter { it.id != player.id && it.position == player.position }
                 for (other in othersOnTile) {
                     if (hasPower(other, "banana")) {
