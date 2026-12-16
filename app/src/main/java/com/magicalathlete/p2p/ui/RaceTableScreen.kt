@@ -293,7 +293,7 @@ fun RaceTableScreen(
 
                         val runner = player.activeRunner!!
                         val accent = parseHexColor(runner.color)
-                        val frameSize = cellH * 0.3867f
+                        val frameSize = cellH * 0.7734f
                         val frameLeft = center.x - frameSize / 2f
                         val frameTop = center.y - frameSize / 2f
 
