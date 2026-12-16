@@ -72,6 +72,19 @@ fun RaceTableScreen(
         }.toMap()
     }
 
+    // Peões usam assets próprios com prefixo runner_. Se o arquivo ainda não existir,
+    // mantém a ilustração atual como fallback para não deixar o tabuleiro sem imagem.
+    val tokenPortraits = remember(publicState.players.map { it.activeRunner?.id }) {
+        publicState.players.mapNotNull { p ->
+            val id = p.activeRunner?.id ?: return@mapNotNull null
+            val tokenImage = runCatching {
+                context.assets.open("runners/runner_${id}.png")
+                    .use { BitmapFactory.decodeStream(it)?.asImageBitmap() }
+            }.getOrNull()
+            (tokenImage ?: portraits[id])?.let { id to it }
+        }.toMap()
+    }
+
     val animatedPositions = remember { mutableStateMapOf<String, Float>() }
     var displayedDie by remember { mutableIntStateOf(0) }
     var isDieRolling by remember { mutableStateOf(false) }
@@ -348,7 +361,7 @@ fun RaceTableScreen(
                             size = Size(frameSize + 4f, frameSize + 4f),
                             cornerRadius = CornerRadius(frameSize * 0.2f)
                         )
-                        val image = portraits[runner.id]
+                        val image = tokenPortraits[runner.id]
                         if (image != null) {
                             drawImage(
                                 image,
