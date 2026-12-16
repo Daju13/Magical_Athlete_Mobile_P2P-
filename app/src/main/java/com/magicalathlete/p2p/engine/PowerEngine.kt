@@ -21,6 +21,17 @@ class PowerEngine(
     private var scoocherDepth = 0
     private var animSeqCounter = 1L
 
+    private fun emitLogEvent(message: String) {
+        var formatted = message
+        state.players.forEach { player ->
+            val runnerName = player.activeRunner?.name ?: return@forEach
+            val escapedName = Regex.escape(player.name)
+            formatted = Regex("$escapedName(?!\\s*\\()")
+                .replace(formatted, "${player.name} (${runnerName})")
+        }
+        onLogEvent(formatted)
+    }
+
     fun resetRaceEffects() {
         state.isAnimating = false
         state.raceFinishers.clear()
@@ -73,7 +84,7 @@ class PowerEngine(
         try {
             val scoochers = getActivePlayers().filter { it.id != sourcePlayerId && hasPower(it, "scoocher") }
             for (sc in scoochers) {
-                onLogEvent("🛴 Scoocher (${sc.name}) aproveitou o poder ($powerName) e moveu 1!")
+                emitLogEvent("🛴 Scoocher (${sc.name}) aproveitou o poder ($powerName) e moveu 1!")
                 movePlayer(sc, 1, isMainMove = false, source = "SCOOCH")
             }
         } finally {
@@ -150,7 +161,7 @@ class PowerEngine(
                     val oldPos = intruder.position
                     intruder.position = max(0, intruder.position - 1)
                     if (intruder.position != oldPos) {
-                        onLogEvent("👶 Huge Baby não divide espaço! ${intruder.name} foi para a casa ${intruder.position}!")
+                        emitLogEvent("👶 Huge Baby não divide espaço! ${intruder.name} foi para a casa ${intruder.position}!")
                         notifyPowerTriggered(baby.id, "Huge Baby")
                         changed = true
                     }
@@ -189,7 +200,7 @@ class PowerEngine(
                     }
                 }
                 state.raceFinishers.add(p)
-                onLogEvent(
+                emitLogEvent(
                     if (rank == 1) "🥇 ${p.name} (${p.activeRunner?.name}) cruzou em 1º LUGAR!"
                     else "🥈 ${p.name} (${p.activeRunner?.name}) garantiu o 2º LUGAR!"
                 )
@@ -201,7 +212,7 @@ class PowerEngine(
                     if (mm != null && state.raceFinishers.size < 2) {
                         if (mm.finishedRank == null) mm.finishedRank = 2
                         state.raceFinishers.add(mm)
-                        onLogEvent("♟️ Mastermind (${mm.name}) acertou o vencedor e garantiu o 2º LUGAR!")
+                        emitLogEvent("♟️ Mastermind (${mm.name}) acertou o vencedor e garantiu o 2º LUGAR!")
                         notifyPowerTriggered(mm.id, "Mastermind")
                     }
                 }
@@ -246,7 +257,7 @@ class PowerEngine(
             }
             state.nextRaceStarterIndex = lowestIdx
         }
-        onLogEvent("🏁 Fim da Corrida ${state.raceNumber}! Pódio definido.")
+        emitLogEvent("🏁 Fim da Corrida ${state.raceNumber}! Pódio definido.")
     }
 
     fun movePlayer(
@@ -278,7 +289,7 @@ class PowerEngine(
                     player.position++
                 }
                 if (skipped > 0) {
-                    onLogEvent("🐸 Leaptoad (${player.name}) pulou $skipped casa(s) ocupada(s)!")
+                    emitLogEvent("🐸 Leaptoad (${player.name}) pulou $skipped casa(s) ocupada(s)!")
                     repeat(skipped) { notifyPowerTriggered(player.id, "Leaptoad") }
                 }
             }
@@ -288,14 +299,14 @@ class PowerEngine(
                 for (other in othersOnTile) {
                     if (hasPower(other, "banana")) {
                         trippedByBanana = true
-                        onLogEvent("🍌 ${player.name} passou pela Banana (${other.name}) e vai cair ao parar!")
+                        emitLogEvent("🍌 ${player.name} passou pela Banana (${other.name}) e vai cair ao parar!")
                         notifyPowerTriggered(other.id, "Banana")
                     }
                     if (hasPower(player, "centaur")) {
                         val before = other.position
                         other.position = max(0, other.position - 2)
                         if (other.position != before) {
-                            onLogEvent("🐴 Centaur (${player.name}) acertou ${other.name} (move -2)!")
+                            emitLogEvent("🐴 Centaur (${player.name}) acertou ${other.name} (move -2)!")
                             notifyPowerTriggered(player.id, "Centaur")
                         }
                     }
@@ -313,7 +324,7 @@ class PowerEngine(
             for (sf in suckerfishes) {
                 val diff = player.position - sf.position
                 if (diff != 0) {
-                    onLogEvent("🐟 Suckerfish (${sf.name}) pegou carona com ${player.name} até a casa ${player.position}!")
+                    emitLogEvent("🐟 Suckerfish (${sf.name}) pegou carona com ${player.name} até a casa ${player.position}!")
                     notifyPowerTriggered(sf.id, "Suckerfish")
                     movePlayer(sf, diff, ignoreLandingTriggers = false, source = "SUCKERFISH")
                 }
@@ -337,7 +348,7 @@ class PowerEngine(
         if (othersOnTile.size == 1) {
             val romantics = getPlayersInTurnOrder(player.id).filter { hasPower(it, "romantic") }
             for (rom in romantics) {
-                onLogEvent("🌹 Romantic (${rom.name}) celebrou o encontro na casa ${player.position} e moveu 2!")
+                emitLogEvent("🌹 Romantic (${rom.name}) celebrou o encontro na casa ${player.position} e moveu 2!")
                 notifyPowerTriggered(rom.id, "Romantic")
                 movePlayer(rom, 2, ignoreLandingTriggers = false, source = "ROMANTIC")
             }
@@ -346,14 +357,14 @@ class PowerEngine(
         if (hasPower(player, "baba_yaga")) {
             othersOnTile.forEach {
                 it.tripped = true
-                onLogEvent("🏚️ Baba Yaga (${player.name}) derrubou ${it.name} na casa ${player.position}!")
+                emitLogEvent("🏚️ Baba Yaga (${player.name}) derrubou ${it.name} na casa ${player.position}!")
             }
             notifyPowerTriggered(player.id, "Baba Yaga")
         }
         for (other in othersOnTile) {
             if (hasPower(other, "baba_yaga")) {
                 player.tripped = true
-                onLogEvent("🏚️ Baba Yaga (${other.name}) derrubou ${player.name} na casa ${player.position}!")
+                emitLogEvent("🏚️ Baba Yaga (${other.name}) derrubou ${player.name} na casa ${player.position}!")
                 notifyPowerTriggered(other.id, "Baba Yaga")
             }
         }
@@ -365,7 +376,7 @@ class PowerEngine(
                 val rDuelist = rollDie()
                 val rOpp = rollDie()
                 val winner = if (rDuelist >= rOpp) duelistPlayer else opponent
-                onLogEvent("⚔️ DUELO! ${duelistPlayer.name} ($rDuelist) vs ${opponent.name} ($rOpp) → ${winner.name} move 2!")
+                emitLogEvent("⚔️ DUELO! ${duelistPlayer.name} ($rDuelist) vs ${opponent.name} ($rOpp) → ${winner.name} move 2!")
                 notifyPowerTriggered(duelistPlayer.id, "Duelist")
                 movePlayer(winner, 2, ignoreLandingTriggers = false, source = "DUEL")
                 return
@@ -377,7 +388,7 @@ class PowerEngine(
             if (!hasPower(victim, "huge_baby")) {
                 victim.eliminated = true
                 state.eliminationOrder.add(victim.id)
-                onLogEvent("👄 M.O.U.T.H. (${player.name}) eliminou ${victim.name} na casa ${player.position}!")
+                emitLogEvent("👄 M.O.U.T.H. (${player.name}) eliminou ${victim.name} na casa ${player.position}!")
                 notifyPowerTriggered(player.id, "M.O.U.T.H.")
             }
         }
@@ -409,7 +420,7 @@ class PowerEngine(
 
             if (hasPower(player, "sisyphus")) {
                 player.points += 4
-                onLogEvent("🪨 Sisyphus (${player.name}) iniciou a corrida com +4 pontos!")
+                emitLogEvent("🪨 Sisyphus (${player.name}) iniciou a corrida com +4 pontos!")
                 notifyPowerTriggered(player.id, "Sisyphus")
             }
 
@@ -453,7 +464,7 @@ class PowerEngine(
 
         if (player.tripped) {
             player.tripped = false
-            onLogEvent("💫 ${player.name} (${player.activeRunner?.name}) levantou-se e pulou o movimento.")
+            emitLogEvent("💫 ${player.name} (${player.activeRunner?.name}) levantou-se e pulou o movimento.")
             endTurnChecks(player)
             advanceTurn()
             onBroadcastState()
@@ -463,7 +474,7 @@ class PowerEngine(
         if (hasPower(player, "hare")) {
             val leaders = getLeaders()
             if (leaders.size == 1 && leaders.first().id == player.id) {
-                onLogEvent("🐇 Hare (${player.name}) está sozinho na liderança e tirou um cochilo!")
+                emitLogEvent("🐇 Hare (${player.name}) está sozinho na liderança e tirou um cochilo!")
                 notifyPowerTriggered(player.id, "Hare")
                 endTurnChecks(player)
                 advanceTurn()
@@ -476,7 +487,7 @@ class PowerEngine(
             val last = getLastPlacePlayers()
             if (last.size == 1 && last.first().id == player.id) {
                 player.points += 1
-                onLogEvent("🥺 Lovable Loser (${player.name}) estava sozinho em último e ganhou +1 ponto!")
+                emitLogEvent("🥺 Lovable Loser (${player.name}) estava sozinho em último e ganhou +1 ponto!")
                 notifyPowerTriggered(player.id, "Lovable Loser")
             }
         }
@@ -496,7 +507,7 @@ class PowerEngine(
             }
             if (pulled) {
                 val msg = "🥳 Party Animal (${player.name}) puxou todos 1 casa em sua direção!"
-                onLogEvent(msg)
+                emitLogEvent(msg)
                 notifyPowerTriggered(player.id, "Party Animal")
                 emitBoardAnimation(fromPos, null, player.name, msg)
             }
@@ -609,7 +620,7 @@ class PowerEngine(
                 note += " 🟢(-1 Gunk)"
             }
             val msg = "🦵 Legs (${player.name}) trotando moveu $jogMove casas!$note"
-            onLogEvent(msg)
+            emitLogEvent(msg)
             notifyPowerTriggered(player.id, "Legs")
             movePlayer(player, jogMove, isMainMove = true, source = "LEGS_JOG")
             endTurnChecks(player)
@@ -625,7 +636,7 @@ class PowerEngine(
             player.rerollsLeft--
             val dicemongers = getPlayersInTurnOrder(player.id).filter { it.id != player.id && hasPower(it, "dicemonger") }
             for (dm in dicemongers) {
-                onLogEvent("🎲 Dicemonger (${dm.name}) ganhou +1 casa pela rerrolagem de ${player.name}!")
+                emitLogEvent("🎲 Dicemonger (${dm.name}) ganhou +1 casa pela rerrolagem de ${player.name}!")
                 notifyPowerTriggered(dm.id, "Dicemonger")
                 movePlayer(dm, 1, ignoreLandingTriggers = true, source = "DICEMONGER")
             }
@@ -666,7 +677,7 @@ class PowerEngine(
         if (hasPower(player, "sisyphus") && die == 6) {
             player.points = max(0, player.points - 1)
             val msg = "🪨 Sisyphus (${player.name}) rolou 6 e voltou ao Start (-1 pt)!"
-            onLogEvent(msg)
+            emitLogEvent(msg)
             notifyPowerTriggered(player.id, "Sisyphus")
             warpPlayer(player, 0, "SISYPHUS")
             endTurnChecks(player)
@@ -679,7 +690,7 @@ class PowerEngine(
         if (die == 6) {
             val lackeys = getPlayersInTurnOrder(player.id).filter { it.id != player.id && hasPower(it, "lackey") }
             for (lk in lackeys) {
-                onLogEvent("🧢 Lackey (${lk.name}) viu o 6 de ${player.name} e moveu 2 antes!")
+                emitLogEvent("🧢 Lackey (${lk.name}) viu o 6 de ${player.name} e moveu 2 antes!")
                 notifyPowerTriggered(lk.id, "Lackey")
                 movePlayer(lk, 2, ignoreLandingTriggers = true, source = "LACKEY")
             }
@@ -689,7 +700,7 @@ class PowerEngine(
             val inchworms = getPlayersInTurnOrder(player.id).filter { it.id != player.id && hasPower(it, "inchworm") }
             if (inchworms.isNotEmpty()) {
                 val msg = "🐛 ${player.name} rolou 1, mas Inchworm cancelou e avançou!"
-                onLogEvent(msg)
+                emitLogEvent(msg)
                 for (iw in inchworms) {
                     notifyPowerTriggered(iw.id, "Inchworm")
                     movePlayer(iw, 1, ignoreLandingTriggers = true, source = "INCHWORM")
@@ -753,7 +764,7 @@ class PowerEngine(
         val sticklerActive = getActivePlayers().any { it.id != player.id && hasPower(it, "stickler") }
         if (sticklerActive && player.position + finalMove > finishLine) {
             val msg = "📏 Stickler! ${player.name} rolou $die ($finalMove), passou da casa 30 e não moveu!"
-            onLogEvent(msg)
+            emitLogEvent(msg)
             val overridden = if (die == 1) checkSkipperOnOne(player) else false
             endTurnChecks(player)
             if (state.phase == "RACING" && !overridden) advanceTurn()
@@ -763,7 +774,7 @@ class PowerEngine(
         }
 
         val headline = "🎲 ${player.name} (${player.activeRunner?.name}) rolou $die!$extraNote"
-        onLogEvent(headline)
+        emitLogEvent(headline)
 
         if (finalMove > 0) {
             movePlayer(player, finalMove, isMainMove = true, source = "DICE")
@@ -778,7 +789,7 @@ class PowerEngine(
 
         if (state.phase == "RACING") {
             if (grantExtraTurn && player.finishedRank == null && !player.eliminated) {
-                onLogEvent("🧠 Genius (${player.name}) iniciou seu turno extra!")
+                emitLogEvent("🧠 Genius (${player.name}) iniciou seu turno extra!")
                 startTurn(player.id)
             } else if (!turnOverridden) {
                 advanceTurn()
@@ -795,7 +806,7 @@ class PowerEngine(
         } ?: return false
         val skipperIdx = state.players.indexOfFirst { it.id == skipper.id }
         if (skipperIdx != -1) {
-            onLogEvent("⏭️ Skipper (${skipper.name}) aproveitou o 1 de ${rollerPlayer.name} e vai jogar agora!")
+            emitLogEvent("⏭️ Skipper (${skipper.name}) aproveitou o 1 de ${rollerPlayer.name} e vai jogar agora!")
             notifyPowerTriggered(skipper.id, "Skipper")
             state.currentTurnIndex = skipperIdx
             state.currentTurnPlayerId = skipper.id
@@ -811,7 +822,7 @@ class PowerEngine(
         if (dist <= 1) {
             val hecklers = getPlayersInTurnOrder(player.id).filter { it.id != player.id && hasPower(it, "heckler") }
             for (h in hecklers) {
-                onLogEvent("🗣️ Heckler (${h.name}) riu de ${player.name} e moveu 2!")
+                emitLogEvent("🗣️ Heckler (${h.name}) riu de ${player.name} e moveu 2!")
                 notifyPowerTriggered(h.id, "Heckler")
                 movePlayer(h, 2, ignoreLandingTriggers = true, source = "HECKLER")
             }
@@ -841,7 +852,7 @@ class PowerEngine(
                 val runnerObj = RunnersPool.getById(choiceId.removePrefix("EGG_"))
                 if (runnerObj != null) {
                     player.effectiveRunnerId = runnerObj.id
-                    onLogEvent("🥚 Egg (${player.name}) assumiu os poderes de ${runnerObj.name}!")
+                    emitLogEvent("🥚 Egg (${player.name}) assumiu os poderes de ${runnerObj.name}!")
                     notifyPowerTriggered(player.id, "Egg")
                 }
                 startTurn(player.id)
@@ -851,7 +862,7 @@ class PowerEngine(
                 val runnerObj = RunnersPool.getById(choiceId.removePrefix("TWIN_"))
                 if (runnerObj != null) {
                     player.effectiveRunnerId = runnerObj.id
-                    onLogEvent("👯 Twin (${player.name}) assumiu os poderes de ${runnerObj.name}!")
+                    emitLogEvent("👯 Twin (${player.name}) assumiu os poderes de ${runnerObj.name}!")
                     notifyPowerTriggered(player.id, "Twin")
                 }
                 startTurn(player.id)
@@ -861,7 +872,7 @@ class PowerEngine(
                 val target = getPlayer(choiceId.removePrefix("MM_"))
                 if (target != null) {
                     player.mastermindTargetId = target.id
-                    onLogEvent("♟️ Mastermind (${player.name}) previu que ${target.name} vencerá!")
+                    emitLogEvent("♟️ Mastermind (${player.name}) previu que ${target.name} vencerá!")
                 }
                 startTurn(player.id)
                 return
@@ -874,7 +885,7 @@ class PowerEngine(
             choiceId == "CHEER_YES" -> {
                 val lastPlayers = getLastPlacePlayers()
                 val msg = "📣 Cheerleader (${player.name}) incentivou os últimos (+2) e avançou +1!"
-                onLogEvent(msg)
+                emitLogEvent(msg)
                 notifyPowerTriggered(player.id, "Cheerleader")
                 lastPlayers.forEach { movePlayer(it, 2, ignoreLandingTriggers = true, source = "CHEER") }
                 movePlayer(player, 1, ignoreLandingTriggers = true, source = "CHEER_SELF")
@@ -884,7 +895,7 @@ class PowerEngine(
                 val target = getPlayer(choiceId.removePrefix("HYP_"))
                 if (target != null) {
                     val msg = "🌀 Hypnotist (${player.name}) puxou ${target.name} para a casa ${player.position}!"
-                    onLogEvent(msg)
+                    emitLogEvent(msg)
                     notifyPowerTriggered(player.id, "Hypnotist")
                     warpPlayer(target, player.position, "HYPNOTIST")
                     emitBoardAnimation(fromPos, null, player.name, msg)
@@ -897,7 +908,7 @@ class PowerEngine(
                     player.position = target.position
                     target.position = myPos
                     val msg = "🔄 Flip Flop (${player.name}) trocou de casa com ${target.name}!"
-                    onLogEvent(msg)
+                    emitLogEvent(msg)
                     notifyPowerTriggered(player.id, "Flip Flop")
                     enforceHugeBabyRule()
                     checkFinishers()
@@ -909,7 +920,7 @@ class PowerEngine(
             choiceId.startsWith("TW_") -> {
                 val tile = choiceId.removePrefix("TW_").toIntOrNull() ?: 0
                 val msg = "🕯️ Third Wheel (${player.name}) foi para a casa $tile!"
-                onLogEvent(msg)
+                emitLogEvent(msg)
                 notifyPowerTriggered(player.id, "Third Wheel")
                 warpPlayer(player, tile, "THIRD_WHEEL")
                 emitBoardAnimation(fromPos, null, player.name, msg)
@@ -917,7 +928,7 @@ class PowerEngine(
             choiceId.startsWith("GENIUS_") -> {
                 val num = choiceId.removePrefix("GENIUS_").toIntOrNull() ?: 1
                 player.predictedRoll = num
-                onLogEvent("🧠 Genius (${player.name}) previu o número $num!")
+                emitLogEvent("🧠 Genius (${player.name}) previu o número $num!")
             }
         }
         onBroadcastState()
