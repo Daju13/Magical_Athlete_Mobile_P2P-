@@ -39,8 +39,7 @@ fun LobbyConnectScreen(
     connectionError: String?,
     networkStatus: String,
     onCreateHost: (String, String, String) -> Unit,
-    onConnectViaNetwork: (String, String, String) -> Unit,
-    onCopyDiagnostics: () -> Unit
+    onConnectViaNetwork: (String, String, String) -> Unit
 ) {
     val context = LocalContext.current
     var playerName by remember { mutableStateOf("") }
@@ -48,6 +47,8 @@ fun LobbyConnectScreen(
     var hostPassphrase by remember { mutableStateOf(randomCode(12)) }
     var clientSsid by remember { mutableStateOf("") }
     var clientPassphrase by remember { mutableStateOf("") }
+    var menuExpanded by remember { mutableStateOf(false) }
+    var showUpdater by remember { mutableStateOf(false) }
 
     val hostSsidValid = Regex("^DIRECT-[A-Za-z0-9]{2}[A-Za-z0-9_-]{0,23}$").matches(hostSsid.trim())
     val hostPassValid = hostPassphrase.length in 8..63 && hostPassphrase.all { it.code in 33..126 }
@@ -57,22 +58,114 @@ fun LobbyConnectScreen(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(20.dp),
+            .padding(horizontal = 20.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Spacer(Modifier.height(8.dp))
-        Text("MAGICAL ATHLETE", color = Color(0xFFF59E0B), fontSize = 26.sp, fontWeight = FontWeight.Black)
-        Text("Modo P2P • Wi-Fi Direct (Sem PC e sem TV)", color = Color(0xFF94A3B8), fontSize = 13.sp)
-
-        AppUpdateButton()
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Image(
+                painter = androidx.compose.ui.res.painterResource(id = com.magicalathlete.p2p.R.mipmap.ic_launcher),
+                contentDescription = "Ícone do Magical Athlete",
+                modifier = Modifier.size(42.dp),
+                contentScale = ContentScale.Fit
+            )
+            Spacer(Modifier.width(10.dp))
+            Text(
+                "Magical Athlete",
+                color = Color(0xFFF59E0B),
+                fontSize = 23.sp,
+                fontWeight = FontWeight.Black,
+                modifier = Modifier.weight(1f)
+            )
+            Box {
+                IconButton(onClick = { menuExpanded = true }) {
+                    Icon(
+                        imageVector = androidx.compose.material.icons.Icons.Default.MoreVert,
+                        contentDescription = "Mais opções",
+                        tint = Color(0xFFCBD5E1)
+                    )
+                }
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false }
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Atualizar aplicativo") },
+                        onClick = {
+                            menuExpanded = false
+                            showUpdater = true
+                        }
+                    )
+                }
+            }
+        }
 
         OutlinedTextField(
             value = playerName,
             onValueChange = { playerName = it },
-            label = { Text("Seu Nome / Apelido") },
+            label = { Text("Nome / apelido") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
+
+        OutlinedButton(
+            onClick = {
+                GmsBarcodeScanning.getClient(context).startScan()
+                    .addOnSuccessListener { barcode ->
+                        val raw = barcode.rawValue.orEmpty()
+                        val data = runCatching { JSONObject(raw) }.getOrNull()
+                        val valid = data != null &&
+                            data.optString("type") == WIFI_QR_TYPE &&
+                            data.optInt("version", 0) == 1 &&
+                            data.optString("ssid").isNotBlank() &&
+                            data.optString("password").length in 8..63
+                        if (valid && data != null) {
+                            clientSsid = data.optString("ssid")
+                            clientPassphrase = data.optString("password")
+                            Toast.makeText(context, "Dados do Host preenchidos pelo QR Code.", Toast.LENGTH_SHORT).show()
+                        } else {
+                            Toast.makeText(context, "QR Code inválido. Digite SSID e senha manualmente.", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                    .addOnFailureListener {
+                        Toast.makeText(context, "Não foi possível abrir o leitor. Use o preenchimento manual.", Toast.LENGTH_LONG).show()
+                    }
+            },
+            border = BorderStroke(1.dp, Color(0xFF4ADE80)),
+            modifier = Modifier.fillMaxWidth().height(48.dp),
+            shape = RoundedCornerShape(12.dp)
+        ) {
+            Text("ESCANEAR QR CODE DO HOST", color = Color(0xFF4ADE80), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+        }
+
+        OutlinedTextField(
+            value = clientSsid,
+            onValueChange = { clientSsid = it },
+            label = { Text("SSID da rede") },
+            placeholder = { Text("DIRECT-MA-...") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        OutlinedTextField(
+            value = clientPassphrase,
+            onValueChange = { clientPassphrase = it },
+            label = { Text("Senha da rede") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Button(
+            onClick = { onConnectViaNetwork(clientSsid.trim(), clientPassphrase, playerName.trim()) },
+            enabled = nameValid && clientSsid.trim().isNotEmpty() && clientPassphrase.length in 8..63,
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF22C55E)),
+            modifier = Modifier.fillMaxWidth().height(50.dp),
+            shape = RoundedCornerShape(12.dp)
+        ) {
+            Text("SOLICITAR CONEXÃO AO HOST", color = Color(0xFF0F172A), fontWeight = FontWeight.Black, fontSize = 13.sp)
+        }
 
         Card(
             colors = CardDefaults.cardColors(containerColor = Color(0xFF1E293B)),
@@ -80,20 +173,11 @@ fun LobbyConnectScreen(
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Status Wi-Fi Direct", color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                Text("STATUS DA CONEXÃO", color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 Text(p2pState.statusMessage, color = Color(0xFFE2E8F0), fontSize = 13.sp)
                 if (networkStatus.isNotBlank()) Text(networkStatus, color = Color(0xFF7DD3FC), fontSize = 12.sp)
                 if (!connectionError.isNullOrBlank()) Text(connectionError, color = Color(0xFFFCA5A5), fontSize = 12.sp)
             }
-        }
-
-        OutlinedButton(
-            onClick = onCopyDiagnostics,
-            border = BorderStroke(1.dp, Color(0xFFA78BFA)),
-            modifier = Modifier.fillMaxWidth().height(42.dp),
-            shape = RoundedCornerShape(12.dp)
-        ) {
-            Text("COPIAR RELATÓRIO DE DIAGNÓSTICO", color = Color(0xFFA78BFA), fontWeight = FontWeight.Bold, fontSize = 12.sp)
         }
 
         Card(
@@ -102,9 +186,9 @@ fun LobbyConnectScreen(
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("CRIAR SALA • CONFIGURAÇÃO DO HOST", color = Color(0xFFF59E0B), fontWeight = FontWeight.Black, fontSize = 14.sp)
+                Text("CRIAR SALA • HOST", color = Color(0xFFF59E0B), fontWeight = FontWeight.Black, fontSize = 14.sp)
                 Text(
-                    "Defina um nome curto para a rede e uma senha. O SSID precisa começar com DIRECT-XY, conforme a regra do Wi-Fi Direct.",
+                    "Use esta opção para criar uma sala neste celular. Os outros jogadores entram pelo QR Code ou pelos dados da rede.",
                     color = Color(0xFFCBD5E1),
                     fontSize = 12.sp
                 )
@@ -131,69 +215,27 @@ fun LobbyConnectScreen(
                     modifier = Modifier.fillMaxWidth().height(50.dp),
                     shape = RoundedCornerShape(12.dp)
                 ) {
-                    Text("CRIAR SALA (ESTE CELULAR É O HOST)", color = Color(0xFF0F172A), fontWeight = FontWeight.Black, fontSize = 13.sp)
+                    Text("CRIAR SALA NESTE CELULAR", color = Color(0xFF0F172A), fontWeight = FontWeight.Black, fontSize = 13.sp)
                 }
                 if (!hostPassValid) {
                     Text("A senha deve conter de 8 a 63 caracteres ASCII imprimíveis.", color = Color(0xFFFCA5A5), fontSize = 11.sp)
                 }
             }
         }
+    }
 
-        Text("ENTRAR NA SALA", color = Color(0xFF4ADE80), fontWeight = FontWeight.Bold, fontSize = 13.sp)
-        OutlinedButton(
-            onClick = {
-                GmsBarcodeScanning.getClient(context).startScan()
-                    .addOnSuccessListener { barcode ->
-                        val raw = barcode.rawValue.orEmpty()
-                        val data = runCatching { JSONObject(raw) }.getOrNull()
-                        val valid = data != null &&
-                            data.optString("type") == WIFI_QR_TYPE &&
-                            data.optInt("version", 0) == 1 &&
-                            data.optString("ssid").isNotBlank() &&
-                            data.optString("password").length in 8..63
-                        if (valid && data != null) {
-                            clientSsid = data.optString("ssid")
-                            clientPassphrase = data.optString("password")
-                            Toast.makeText(context, "Dados da sala preenchidos pelo QR Code.", Toast.LENGTH_SHORT).show()
-                        } else {
-                            Toast.makeText(context, "QR Code inválido. Digite SSID e senha manualmente.", Toast.LENGTH_LONG).show()
-                        }
-                    }
-                    .addOnFailureListener {
-                        Toast.makeText(context, "Não foi possível abrir o leitor. Use o preenchimento manual.", Toast.LENGTH_LONG).show()
-                    }
+    if (showUpdater) {
+        AlertDialog(
+            onDismissRequest = { showUpdater = false },
+            title = { Text("Atualizar aplicativo") },
+            text = { Column { AppUpdateButton() } },
+            confirmButton = {
+                TextButton(onClick = { showUpdater = false }) { Text("FECHAR") }
             },
-            border = BorderStroke(1.dp, Color(0xFF4ADE80)),
-            modifier = Modifier.fillMaxWidth().height(48.dp),
-            shape = RoundedCornerShape(12.dp)
-        ) {
-            Text("ESCANEAR QR CODE DO HOST", color = Color(0xFF4ADE80), fontWeight = FontWeight.Bold, fontSize = 12.sp)
-        }
-        Text("Se o leitor não estiver disponível ou o QR não funcionar, preencha os dados abaixo.", color = Color(0xFF94A3B8), fontSize = 12.sp)
-        OutlinedTextField(
-            value = clientSsid,
-            onValueChange = { clientSsid = it },
-            label = { Text("Rede / SSID informado pelo Host") },
-            placeholder = { Text("DIRECT-MA-...") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
+            containerColor = Color(0xFF1E293B),
+            titleContentColor = Color.White,
+            textContentColor = Color(0xFFCBD5E1)
         )
-        OutlinedTextField(
-            value = clientPassphrase,
-            onValueChange = { clientPassphrase = it },
-            label = { Text("Senha da rede do Host") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-        OutlinedButton(
-            onClick = { onConnectViaNetwork(clientSsid.trim(), clientPassphrase, playerName.trim()) },
-            enabled = nameValid && clientSsid.trim().isNotEmpty() && clientPassphrase.isNotEmpty(),
-            border = BorderStroke(1.dp, Color(0xFF4ADE80)),
-            modifier = Modifier.fillMaxWidth().height(48.dp),
-            shape = RoundedCornerShape(12.dp)
-        ) {
-            Text("SOLICITAR CONEXÃO À REDE DO HOST", color = Color(0xFF4ADE80), fontWeight = FontWeight.Bold, fontSize = 12.sp)
-        }
     }
 }
 
