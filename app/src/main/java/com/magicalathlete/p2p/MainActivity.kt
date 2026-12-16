@@ -182,7 +182,7 @@ fun AppRoot() {
             )
         } else {
             Column(modifier = Modifier.fillMaxSize()) {
-                if (playerState.phase != "RACING") {
+                if (playerState.phase != "RACING" && activeAnimation == null) {
                     TopHudBar(
                         phase = playerState.phase,
                         raceNumber = playerState.raceNumber,
@@ -223,32 +223,39 @@ fun AppRoot() {
                             repository.sendMessage("""{"type":"SELECT_LINEUP","runnerId":"$runnerId"}""")
                         }
                     )
-                    "RACING" -> RaceTableScreen(
-                        playerState = playerState,
-                        publicState = publicState,
-                        animationEvent = activeAnimation,
-                        onAnimationFinished = { repository.clearAnimationAndAck() },
-                        onRollDice = { isReroll, doubleRocket, jogLegs ->
-                            repository.sendMessage(
-                                """{"type":"ROLL_DICE","isReroll":$isReroll,"doubleRocket":$doubleRocket,"jogLegs":$jogLegs}"""
+                    "RACING", "FINISHED", "GAME_OVER" -> {
+                        if (playerState.phase == "RACING" || activeAnimation != null) {
+                            // Keep the modern race board mounted until the final move animation
+                            // has completed, even if the server has already advanced the phase.
+                            RaceTableScreen(
+                                playerState = playerState,
+                                publicState = publicState,
+                                animationEvent = activeAnimation,
+                                onAnimationFinished = { repository.clearAnimationAndAck() },
+                                onRollDice = { isReroll, doubleRocket, jogLegs ->
+                                    repository.sendMessage(
+                                        """{"type":"ROLL_DICE","isReroll":$isReroll,"doubleRocket":$doubleRocket,"jogLegs":$jogLegs}"""
+                                    )
+                                },
+                                onPromptChoice = { choiceId ->
+                                    repository.sendMessage("""{"type":"PROMPT_RESPONSE","choiceId":"$choiceId"}""")
+                                }
                             )
-                        },
-                        onPromptChoice = { choiceId ->
-                            repository.sendMessage("""{"type":"PROMPT_RESPONSE","choiceId":"$choiceId"}""")
+                        } else {
+                            PodiumScreen(
+                                publicState = publicState,
+                                isHost = connState.isHost,
+                                onNextRace = { repository.sendMessage("""{"type":"NEXT_RACE"}""") },
+                                onResetLobby = { repository.sendMessage("""{"type":"RESET_LOBBY"}""") }
+                            )
                         }
-                    )
-                    "FINISHED", "GAME_OVER" -> PodiumScreen(
-                        publicState = publicState,
-                        isHost = connState.isHost,
-                        onNextRace = { repository.sendMessage("""{"type":"NEXT_RACE"}""") },
-                        onResetLobby = { repository.sendMessage("""{"type":"RESET_LOBBY"}""") }
-                    )
+                    }
                 }
             }
         }
 
         val currentAnim = activeAnimation
-        if (connState.isConnected && playerState.phase != "RACING" && (currentAnim != null || showBoardManually)) {
+        if (connState.isConnected && playerState.phase != "RACING" && currentAnim == null && showBoardManually) {
             MildMileBoardOverlay(
                 publicState = publicState,
                 animationEvent = currentAnim,
