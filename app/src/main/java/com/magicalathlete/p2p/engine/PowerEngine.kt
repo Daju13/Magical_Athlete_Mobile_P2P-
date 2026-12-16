@@ -369,22 +369,42 @@ class PowerEngine(
             }
         }
 
-        for (other in othersOnTile) {
-            if (hasPower(player, "duelist") || hasPower(other, "duelist")) {
-                val duelistPlayer = if (hasPower(player, "duelist")) player else other
-                val opponent = if (duelistPlayer.id == player.id) other else player
-                val rDuelist = rollDie()
-                val rOpp = rollDie()
-                val winner = if (rDuelist >= rOpp) duelistPlayer else opponent
-                emitLogEvent("⚔️ DUELO! ${duelistPlayer.name} ($rDuelist) vs ${opponent.name} ($rOpp) → ${winner.name} move 2!")
-                notifyPowerTriggered(duelistPlayer.id, "Duelist")
-                movePlayer(winner, 2, ignoreLandingTriggers = false, source = "DUEL")
-                return
-            }
+        // Duelist may duel more than once while multiple racers still share its space.
+        // Resolve each duel fully before checking the next opponent.
+        var duelCount = 0
+        while (duelCount < state.players.size * 2) {
+            val duelistPlayer = when {
+                hasPower(player, "duelist") -> player
+                else -> getActivePlayers().firstOrNull {
+                    it.id != player.id && it.position == player.position && hasPower(it, "duelist")
+                }
+            } ?: break
+
+            val opponent = getActivePlayers().firstOrNull {
+                it.id != duelistPlayer.id && it.position == duelistPlayer.position
+            } ?: break
+
+            val rDuelist = rollDie()
+            val rOpp = rollDie()
+            val winner = if (rDuelist >= rOpp) duelistPlayer else opponent
+            emitLogEvent("⚔️ DUELO! ${duelistPlayer.name} ($rDuelist) vs ${opponent.name} ($rOpp) → ${winner.name} move 2!")
+            notifyPowerTriggered(duelistPlayer.id, "Duelist")
+            val previousWinnerPosition = winner.position
+            movePlayer(winner, 2, ignoreLandingTriggers = false, source = "DUEL")
+            duelCount++
+
+            // If the winner could not leave the shared space, stop to avoid a repeated duel
+            // with no intervening movement (for example, at a blocked track boundary).
+            if (winner.position == previousWinnerPosition || state.phase != "RACING") break
+            if (duelistPlayer.finishedRank != null || duelistPlayer.eliminated) break
+            if (getActivePlayers().none { it.id != duelistPlayer.id && it.position == duelistPlayer.position }) break
         }
 
-        if (hasPower(player, "mouth") && othersOnTile.size == 1) {
-            val victim = othersOnTile.first()
+        val remainingOnTile = getActivePlayers().filter {
+            it.id != player.id && it.position == player.position
+        }
+        if (hasPower(player, "mouth") && remainingOnTile.size == 1) {
+            val victim = remainingOnTile.first()
             if (!hasPower(victim, "huge_baby")) {
                 victim.eliminated = true
                 state.eliminationOrder.add(victim.id)
@@ -494,21 +514,31 @@ class PowerEngine(
 
         if (hasPower(player, "party_animal")) {
             val fromPos = snapshotPositions()
-            val others = getPlayersInTurnOrder(player.id).filter { it.id != player.id }
-            var pulled = false
-            for (o in others) {
-                if (o.position < player.position) {
-                    movePlayer(o, 1, ignoreLandingTriggers = true, source = "PARTY_PULL")
-                    pulled = true
-                } else if (o.position > player.position) {
-                    movePlayer(o, -1, ignoreLandingTriggers = true, source = "PARTY_PULL")
-                    pulled = true
+            val partyPosition = player.position
+            // Determine every direction from the same pre-move snapshot. This avoids
+            // later racers being evaluated against positions changed earlier in the loop.
+            val pullPlan = getPlayersInTurnOrder(player.id)
+                .filter { it.id != player.id }
+                .mapNotNull { other ->
+                    val delta = when {
+                        other.position < partyPosition -> 1
+                        other.position > partyPosition -> -1
+                        else -> 0 // Already sharing Party Animal's space.
+                    }
+                    if (delta == 0) null else other to delta
                 }
+
+            for ((other, delta) in pullPlan) {
+                if (other.eliminated || other.finishedRank != null) continue
+                movePlayer(other, delta, ignoreLandingTriggers = true, source = "PARTY_PULL")
             }
-            if (pulled) {
-                val msg = "🥳 Party Animal (${player.name}) puxou todos 1 casa em sua direção!"
+
+            if (pullPlan.isNotEmpty()) {
+                val msg = "🥳 Party Animal (${player.name}) moveu ${pullPlan.size} corredor(es) 1 casa em sua direção!"
                 emitLogEvent(msg)
                 notifyPowerTriggered(player.id, "Party Animal")
+                enforceHugeBabyRule()
+                checkFinishers()
                 emitBoardAnimation(fromPos, null, player.name, msg)
             }
         }
@@ -667,6 +697,31 @@ class PowerEngine(
         var finalMove = die
         var extraNote = ""
         var grantExtraTurn = false
+        var mainMoveFromPositions = fromPos
+
+        // Lackey reacts to the rolled die, before the roller's move or replacement effect.
+        // In particular, this must happen before Sisyphus handles a rolled 6.
+        if (die == 6) {
+            val lackeyStart = snapshotPositions()
+            val lackeys = getPlayersInTurnOrder(player.id).filter {
+                it.id != player.id && hasPower(it, "lackey")
+            }
+            for (lk in lackeys) {
+                val msg = "🧢 Lackey (${lk.name}) viu o 6 de ${player.name} e moveu 2 antes!"
+                emitLogEvent(msg)
+                notifyPowerTriggered(lk.id, "Lackey")
+                movePlayer(lk, 2, ignoreLandingTriggers = false, source = "LACKEY")
+                if (state.phase != "RACING") break
+            }
+            if (lackeys.isNotEmpty()) {
+                emitBoardAnimation(lackeyStart, null, player.name, "🧢 Lackey moveu antes de ${player.name}!")
+                mainMoveFromPositions = snapshotPositions()
+            }
+            if (state.phase != "RACING") {
+                onBroadcastState()
+                return
+            }
+        }
 
         if (hasPower(player, "genius") && player.predictedRoll == die) {
             grantExtraTurn = true
@@ -682,18 +737,9 @@ class PowerEngine(
             warpPlayer(player, 0, "SISYPHUS")
             endTurnChecks(player)
             if (state.phase == "RACING") advanceTurn()
-            emitBoardAnimation(fromPos, die, player.name, msg)
+            emitBoardAnimation(mainMoveFromPositions, die, player.name, msg)
             onBroadcastState()
             return
-        }
-
-        if (die == 6) {
-            val lackeys = getPlayersInTurnOrder(player.id).filter { it.id != player.id && hasPower(it, "lackey") }
-            for (lk in lackeys) {
-                emitLogEvent("🧢 Lackey (${lk.name}) viu o 6 de ${player.name} e moveu 2 antes!")
-                notifyPowerTriggered(lk.id, "Lackey")
-                movePlayer(lk, 2, ignoreLandingTriggers = true, source = "LACKEY")
-            }
         }
 
         if (die == 1) {
@@ -708,7 +754,7 @@ class PowerEngine(
                 val overridden = checkSkipperOnOne(player)
                 endTurnChecks(player)
                 if (state.phase == "RACING" && !overridden) advanceTurn()
-                emitBoardAnimation(fromPos, die, player.name, msg)
+                emitBoardAnimation(mainMoveFromPositions, die, player.name, msg)
                 onBroadcastState()
                 return
             }
@@ -768,7 +814,7 @@ class PowerEngine(
             val overridden = if (die == 1) checkSkipperOnOne(player) else false
             endTurnChecks(player)
             if (state.phase == "RACING" && !overridden) advanceTurn()
-            emitBoardAnimation(fromPos, die, player.name, msg)
+            emitBoardAnimation(mainMoveFromPositions, die, player.name, msg)
             onBroadcastState()
             return
         }
@@ -796,7 +842,7 @@ class PowerEngine(
             }
         }
 
-        emitBoardAnimation(fromPos, die, player.name, headline)
+        emitBoardAnimation(mainMoveFromPositions, die, player.name, headline)
         onBroadcastState()
     }
 
