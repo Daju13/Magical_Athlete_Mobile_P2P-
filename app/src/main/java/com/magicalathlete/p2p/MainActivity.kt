@@ -3,10 +3,8 @@ package com.magicalathlete.p2p
 import android.Manifest
 import android.app.Activity
 import android.content.pm.ActivityInfo
-import android.content.Intent
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -176,10 +174,6 @@ fun AppRoot() {
                 onCopyDiagnostics = {
                     val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as ClipboardManager
                     clipboard.setPrimaryClip(ClipData.newPlainText("Diagnóstico Wi-Fi Direct", wifiDirect.getDiagnosticReport()))
-                },
-                onOpenUpdates = {
-                    val updatesUri = Uri.parse("https://github.com/Daju13/Magical_Athlete_Mobile_P2P-/releases/latest")
-                    context.startActivity(Intent(Intent.ACTION_VIEW, updatesUri))
                 }
             )
         } else {
