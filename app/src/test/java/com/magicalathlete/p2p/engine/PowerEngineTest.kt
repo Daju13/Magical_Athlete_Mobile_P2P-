@@ -188,4 +188,100 @@ class PowerEngineTest {
         assertEquals(0, state.players.first().position)
         assertEquals(3, state.players.first().points)
     }
+    @Test
+    fun leaptoadSkipsOccupiedSpacesWhenMovingBackward() {
+        val leaptoad = racer("leaptoad", "leaptoad", 10)
+        val blocker = racer("blocker", "legs", 9)
+        val state = ServerGameState(
+            phase = "RACING",
+            currentTurnIndex = 0,
+            currentTurnPlayerId = leaptoad.id,
+            players = mutableListOf(leaptoad, blocker)
+        )
+        val engine = PowerEngine(state, {}, {}, {}, rollDie = { 3 })
+
+        engine.movePlayer(leaptoad, -2, ignoreLandingTriggers = true)
+
+        assertEquals(7, leaptoad.position)
+    }
+
+    @Test
+    fun sticklerPreventsOvershootForPowerMovementToo() {
+        val moving = racer("moving", "legs", 28)
+        val stickler = racer("stickler", "stickler", 5)
+        val state = ServerGameState(
+            phase = "RACING",
+            currentTurnIndex = 0,
+            currentTurnPlayerId = moving.id,
+            players = mutableListOf(moving, stickler)
+        )
+        val engine = PowerEngine(state, {}, {}, {}, rollDie = { 3 })
+
+        engine.movePlayer(moving, 5, source = "DUEL")
+
+        assertEquals(28, moving.position)
+        assertEquals(null, moving.finishedRank)
+    }
+
+    @Test
+    fun onlyRemainingRacerWinsRaceImmediately() {
+        val eliminated = racer("eliminated", "legs", 12).apply { this.eliminated = true }
+        val survivor = racer("survivor", "hare", 8)
+        val state = ServerGameState(
+            phase = "RACING",
+            players = mutableListOf(eliminated, survivor)
+        )
+        val engine = PowerEngine(state, {}, {}, {}, rollDie = { 2 })
+
+        val ended = engine.checkFinishers()
+
+        assertEquals(true, ended)
+        assertEquals("FINISHED", state.phase)
+        assertEquals(1, survivor.finishedRank)
+        assertEquals(survivor.id, state.raceFinishers.single().id)
+    }
+
+    @Test
+    fun suckerfishFollowsAfterOriginalRacerCompletesItsMove() {
+        val suckerfish = racer("suckerfish", "suckerfish", 6)
+        val moving = racer("moving", "legs", 6)
+        val other = racer("other", "hare", 20)
+        val state = ServerGameState(
+            phase = "RACING",
+            currentTurnIndex = 1,
+            currentTurnPlayerId = moving.id,
+            players = mutableListOf(suckerfish, moving, other)
+        )
+        val engine = PowerEngine(state, {}, {}, {}, rollDie = { 2 })
+
+        engine.movePlayer(moving, 3)
+
+        assertEquals(9, moving.position)
+        assertEquals(9, suckerfish.position)
+    }
+
+    @Test
+    fun duelistCanResolveSuccessiveDuelsWhenOpponentsRemainOnItsSpace() {
+        val duelist = racer("duelist", "duelist", 5)
+        val firstOpponent = racer("first", "legs", 4)
+        val secondOpponent = racer("second", "hare", 5)
+        val state = ServerGameState(
+            phase = "RACING",
+            currentTurnIndex = 1,
+            currentTurnPlayerId = firstOpponent.id,
+            players = mutableListOf(duelist, firstOpponent, secondOpponent)
+        )
+        val rolls = listOf(1, 6, 1, 6).iterator()
+        val engine = PowerEngine(
+            state, {}, {}, {},
+            rollDie = { check(rolls.hasNext()); rolls.next() }
+        )
+
+        engine.movePlayer(firstOpponent, 1)
+
+        assertEquals(5, duelist.position)
+        assertEquals(7, firstOpponent.position)
+        assertEquals(7, secondOpponent.position)
+    }
+
 }
