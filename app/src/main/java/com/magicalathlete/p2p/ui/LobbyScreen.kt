@@ -327,15 +327,18 @@ fun WaitingLobbyScreen(
     }
 
     Column(
-        modifier = Modifier.fillMaxSize().padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text("Sala de Espera (${publicState.players.size}/5)", color = Color(0xFFF59E0B), fontSize = 22.sp, fontWeight = FontWeight.Black)
+            Text("Sala de Espera (${publicState.players.size}/5)", color = Color(0xFFF59E0B), fontSize = 18.sp, fontWeight = FontWeight.Black)
             TextButton(onClick = { showAudioSettings = true }) {
                 Text("ÁUDIO", color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold)
             }
@@ -356,7 +359,7 @@ fun WaitingLobbyScreen(
                         Image(
                             bitmap = qrBitmap.asImageBitmap(),
                             contentDescription = "QR Code com SSID e senha da sala",
-                            modifier = Modifier.size(144.dp),
+                            modifier = Modifier.size(112.dp),
                             contentScale = ContentScale.Fit
                         )
                     }
@@ -371,7 +374,7 @@ fun WaitingLobbyScreen(
         }
 
         LazyColumn(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             items(publicState.players) { player ->
@@ -381,7 +384,7 @@ fun WaitingLobbyScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                        modifier = Modifier.fillMaxWidth().padding(10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
