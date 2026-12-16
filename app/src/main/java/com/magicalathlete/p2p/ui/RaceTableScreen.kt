@@ -10,6 +10,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -69,6 +70,7 @@ fun RaceTableScreen(
     var displayedDie by remember { mutableIntStateOf(0) }
     var isDieRolling by remember { mutableStateOf(false) }
     var doubleRocket by remember { mutableStateOf(false) }
+    var selectedRunnerPlayerId by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(publicState.players.map { it.id to it.position }, animationEvent?.seqId) {
         if (animationEvent == null) {
@@ -406,9 +408,27 @@ fun RaceTableScreen(
                 Divider(color = Color.DarkGray)
                 Text("JOGADORES", color = Color(0xFF8ED7F5), fontWeight = FontWeight.Bold, fontSize = 10.sp)
                 publicState.players.forEach { p ->
-                    Text(p.activeRunner?.name ?: p.name, color = Color.White, fontSize = 10.sp, maxLines = 1)
-                    val pos = (animatedPositions[p.id] ?: p.position.toFloat()).roundToInt()
-                    Text(if (p.eliminated) "Eliminado" else "Casa $pos • ${p.points} pts", color = Color.LightGray, fontSize = 9.sp)
+                    Row(
+                        Modifier.fillMaxWidth().clickable { selectedRunnerPlayerId = p.id }.padding(vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        val runnerImage = portraits[p.activeRunner?.id]
+                        if (runnerImage != null) {
+                            androidx.compose.foundation.Image(
+                                bitmap = runnerImage,
+                                contentDescription = p.activeRunner?.name,
+                                modifier = Modifier.size(30.dp)
+                            )
+                        } else Text(p.activeRunner?.icon ?: "🏃", fontSize = 20.sp)
+                        Column(Modifier.weight(1f)) {
+                            Text("${p.name} (${p.activeRunner?.name ?: "Sem corredor"})",
+                                color = Color.White, fontSize = 9.sp, maxLines = 2)
+                            val pos = (animatedPositions[p.id] ?: p.position.toFloat()).roundToInt()
+                            Text(if (p.eliminated) "Eliminado" else "Casa $pos • ${p.points} pts",
+                                color = Color.LightGray, fontSize = 8.sp)
+                        }
+                    }
                 }
                 Divider(color = Color.DarkGray)
                 Text("EVENTOS", color = Color(0xFFFFD54F), fontWeight = FontWeight.Bold, fontSize = 10.sp)
@@ -418,6 +438,69 @@ fun RaceTableScreen(
             }
         }
     }
+
+    val selectedPlayer = publicState.players.firstOrNull { it.id == selectedRunnerPlayerId }
+    if (selectedPlayer != null) {
+        Dialog(onDismissRequest = { selectedRunnerPlayerId = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Card(
+                Modifier.fillMaxWidth(0.94f).fillMaxHeight(0.88f),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF111820)),
+                shape = RoundedCornerShape(18.dp)
+            ) {
+                Column(Modifier.fillMaxSize().padding(12.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("CORREDORES", color = Color(0xFFFFD54F), fontWeight = FontWeight.Black)
+                        TextButton(onClick = { selectedRunnerPlayerId = null }) { Text("FECHAR") }
+                    }
+                    androidx.compose.foundation.lazy.LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(publicState.players.size) { index ->
+                            val racer = publicState.players[index]
+                            val runner = racer.activeRunner
+                            Card(colors = CardDefaults.cardColors(containerColor = Color.White),
+                                border = androidx.compose.foundation.BorderStroke(2.dp,
+                                    runner?.let { parseHexColor(it.color) } ?: Color.Gray)) {
+                                Row(Modifier.fillMaxWidth().padding(9.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically) {
+                                    val image = runner?.let { portraits[it.id] }
+                                    if (image != null) {
+                                        androidx.compose.foundation.Image(image, runner.name,
+                                            Modifier.size(76.dp))
+                                    } else Text(runner?.icon ?: "🏃", fontSize = 38.sp)
+                                    Column(Modifier.weight(1f)) {
+                                        Text("${racer.name} (${runner?.name ?: "Sem corredor"})",
+                                            color = Color.Black, fontWeight = FontWeight.Black)
+                                        Text(runner?.powerTitle ?: "Habilidade indisponível",
+                                            color = runner?.let { parseHexColor(it.color) } ?: Color.DarkGray,
+                                            fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                        Text(runner?.ability ?: "Este jogador ainda não selecionou um corredor.",
+                                            color = Color(0xFF222222), fontSize = 11.sp, lineHeight = 14.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun formatRaceLog(entry: String, state: PublicGameState): String {
+    var formatted = entry
+    state.players.forEach { player ->
+        val runnerName = player.activeRunner?.name ?: return@forEach
+        val label = "${player.name} (${runnerName})"
+        formatted = formatted.replace("${player.name} (${runnerName})", label)
+        if (!formatted.contains(label)) {
+            formatted = formatted.replace(player.name, label)
+        }
+    }
+    return formatted
 }
 
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawAnimatedDie(
