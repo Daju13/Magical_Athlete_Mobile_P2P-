@@ -3,8 +3,6 @@ package com.magicalathlete.p2p
 import android.Manifest
 import android.app.Activity
 import android.content.pm.ActivityInfo
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -170,10 +168,6 @@ fun AppRoot() {
                             socketFactory = network.socketFactory
                         )
                     }
-                },
-                onCopyDiagnostics = {
-                    val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    clipboard.setPrimaryClip(ClipData.newPlainText("Diagnóstico Wi-Fi Direct", wifiDirect.getDiagnosticReport()))
                 }
             )
         } else {
