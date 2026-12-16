@@ -49,6 +49,7 @@ fun LobbyConnectScreen(
     var clientPassphrase by remember { mutableStateOf("") }
     var menuExpanded by remember { mutableStateOf(false) }
     var showUpdater by remember { mutableStateOf(false) }
+    var showBoardPreview by remember { mutableStateOf(false) }
 
     val hostSsidValid = Regex("^DIRECT-[A-Za-z0-9]{2}[A-Za-z0-9_-]{0,23}$").matches(hostSsid.trim())
     val hostPassValid = hostPassphrase.length in 8..63 && hostPassphrase.all { it.code in 33..126 }
@@ -96,6 +97,13 @@ fun LobbyConnectScreen(
                     expanded = menuExpanded,
                     onDismissRequest = { menuExpanded = false }
                 ) {
+                    DropdownMenuItem(
+                        text = { Text("Mostrar tabuleiro e dado (prévia)") },
+                        onClick = {
+                            menuExpanded = false
+                            showBoardPreview = true
+                        }
+                    )
                     DropdownMenuItem(
                         text = { Text("Atualizar aplicativo") },
                         onClick = {
@@ -227,6 +235,10 @@ fun LobbyConnectScreen(
                 }
             }
         }
+    }
+
+    if (showBoardPreview) {
+        BoardDemoPreview(onDismiss = { showBoardPreview = false })
     }
 
     if (showUpdater) {
