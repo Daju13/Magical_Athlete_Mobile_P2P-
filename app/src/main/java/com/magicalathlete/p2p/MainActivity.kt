@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.magicalathlete.p2p.audio.GameAudioManager
 import com.magicalathlete.p2p.network.*
 import com.magicalathlete.p2p.ui.*
 
@@ -62,6 +63,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun AppRoot() {
     val context = LocalContext.current
+    val audioManager = remember { GameAudioManager(context) }
+    DisposableEffect(audioManager) { onDispose { audioManager.release() } }
     val wifiDirect = remember { WifiDirectManager(context) }
     val repository = remember { GameClientRepository(context) }
     val wifiNetworkConnector = remember { WifiNetworkConnector(context) { event -> wifiDirect.logTransportDiagnostic(event) } }
@@ -152,6 +155,7 @@ fun AppRoot() {
                 p2pState = p2pState,
                 connectionError = connState.error,
                 networkStatus = wifiNetworkState.statusMessage,
+                audioManager = audioManager,
                 onCreateHost = { playerName, ssid, passphrase ->
                     repository.disconnect()
                     wifiNetworkConnector.disconnect()
@@ -231,7 +235,8 @@ fun AppRoot() {
                                 },
                                 onPromptChoice = { choiceId ->
                                     repository.sendMessage("""{"type":"PROMPT_RESPONSE","choiceId":"$choiceId"}""")
-                                }
+                                },
+                                audioManager = audioManager
                             )
                         } else {
                             PodiumScreen(
