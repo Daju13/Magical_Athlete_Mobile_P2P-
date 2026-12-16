@@ -81,10 +81,11 @@ fun LobbyConnectScreen(
             )
             Box {
                 IconButton(onClick = { menuExpanded = true }) {
-                    Icon(
-                        imageVector = androidx.compose.material.icons.Icons.Default.MoreVert,
-                        contentDescription = "Mais opções",
-                        tint = Color(0xFFCBD5E1)
+                    Text(
+                        text = "⋮",
+                        color = Color(0xFFCBD5E1),
+                        fontSize = 28.sp,
+                        fontWeight = FontWeight.Black
                     )
                 }
                 DropdownMenu(
