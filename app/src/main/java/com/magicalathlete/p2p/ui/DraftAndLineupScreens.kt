@@ -4,8 +4,9 @@ import android.graphics.BitmapFactory
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -60,9 +61,11 @@ fun DraftScreen(
             )
         }
 
-        LazyColumn(
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             items(publicState.draftPool, key = { it.id }) { runner ->
                 RunnerCardItem(
@@ -105,9 +108,11 @@ fun LineupSelectScreen(
             fontSize = 13.sp
         )
 
-        LazyColumn(
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             items(playerState.roster, key = { it.id }) { runner ->
                 val isUsed = playerState.usedRunnerIds.contains(runner.id)
@@ -160,56 +165,47 @@ fun RunnerCardItem(
         runCatching { context.assets.open("runners/${runner.id}.png").use { BitmapFactory.decodeStream(it)?.asImageBitmap() } }.getOrNull()
     }
     Card(
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF1E293B)),
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.5f)),
-        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF101820)),
+        border = BorderStroke(3.dp, accent),
+        shape = RoundedCornerShape(20.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            if (portrait != null) {
-                Image(bitmap = portrait, contentDescription = runner.name, modifier = Modifier.size(64.dp), contentScale = ContentScale.Fit)
-            } else {
-                Text(text = runner.icon, fontSize = 28.sp)
+        Column(Modifier.fillMaxWidth().padding(5.dp)) {
+            Box(
+                Modifier.fillMaxWidth().height(148.dp)
+                    .background(accent.copy(alpha = 0.18f), RoundedCornerShape(topStart = 15.dp, topEnd = 15.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                if (portrait != null) {
+                    Image(bitmap = portrait, contentDescription = runner.name,
+                        modifier = Modifier.fillMaxSize().padding(7.dp), contentScale = ContentScale.Fit)
+                } else Text(runner.icon, fontSize = 54.sp)
             }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = runner.name,
-                    color = accent,
-                    fontWeight = FontWeight.Black,
-                    fontSize = 16.sp
-                )
-                Text(
-                    text = runner.powerTitle,
-                    color = Color(0xFFF8FAFC),
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 11.sp
-                )
-                Text(
-                    text = runner.ability,
-                    color = Color(0xFFCBD5E1),
-                    fontSize = 12.sp,
-                    lineHeight = 16.sp
-                )
-            }
-            if (actionLabel != null) {
-                Button(
-                    onClick = onClick,
-                    enabled = enabled,
-                    colors = ButtonDefaults.buttonColors(containerColor = accent),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+            Surface(
+                color = Color.White,
+                shape = RoundedCornerShape(bottomStart = 15.dp, bottomEnd = 15.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 9.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    Text(
-                        text = actionLabel,
-                        color = Color(0xFF0F172A),
-                        fontWeight = FontWeight.Black,
-                        fontSize = 12.sp
-                    )
+                    Text(runner.name, color = Color.Black, fontWeight = FontWeight.Black, fontSize = 18.sp)
+                    Text(runner.powerTitle, color = accent, fontWeight = FontWeight.Black, fontSize = 11.sp)
+                    Text(runner.ability, color = Color(0xFF202020), fontSize = 11.sp, lineHeight = 14.sp,
+                        minLines = 3)
+                    if (actionLabel != null) {
+                        Button(
+                            onClick = onClick,
+                            enabled = enabled,
+                            colors = ButtonDefaults.buttonColors(containerColor = accent),
+                            modifier = Modifier.fillMaxWidth(),
+                            contentPadding = PaddingValues(vertical = 7.dp)
+                        ) {
+                            Text(actionLabel.uppercase(), color = Color(0xFF101010),
+                                fontWeight = FontWeight.Black, fontSize = 11.sp)
+                        }
+                    }
                 }
             }
         }
