@@ -172,18 +172,18 @@ fun LobbyConnectScreen(
             Text("SOLICITAR CONEXÃO AO HOST", color = Color(0xFF0F172A), fontWeight = FontWeight.Black, fontSize = 13.sp)
         }
 
-        Card(
+        /*Card(
             colors = CardDefaults.cardColors(containerColor = Color(0xFF1E293B)),
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier.fillMaxWidth()
-        ) //{
-            //Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                //Text("STATUS DA CONEXÃO", color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                //Text(p2pState.statusMessage, color = Color(0xFFE2E8F0), fontSize = 13.sp)
-                //if (networkStatus.isNotBlank()) Text(networkStatus, color = Color(0xFF7DD3FC), fontSize = 12.sp)
-                //if (!connectionError.isNullOrBlank()) Text(connectionError, color = Color(0xFFFCA5A5), fontSize = 12.sp)
-            //}
-        }
+        ) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("STATUS DA CONEXÃO", color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                Text(p2pState.statusMessage, color = Color(0xFFE2E8F0), fontSize = 13.sp)
+                if (networkStatus.isNotBlank()) Text(networkStatus, color = Color(0xFF7DD3FC), fontSize = 12.sp)
+                if (!connectionError.isNullOrBlank()) Text(connectionError, color = Color(0xFFFCA5A5), fontSize = 12.sp)
+            }
+        }*/
 
         Card(
             colors = CardDefaults.cardColors(containerColor = Color(0xFF1E293B)),
