@@ -40,8 +40,7 @@ fun LobbyConnectScreen(
     networkStatus: String,
     onCreateHost: (String, String, String) -> Unit,
     onConnectViaNetwork: (String, String, String) -> Unit,
-    onCopyDiagnostics: () -> Unit,
-    onOpenUpdates: () -> Unit
+    onCopyDiagnostics: () -> Unit
 ) {
     val context = LocalContext.current
     var playerName by remember { mutableStateOf("") }
@@ -65,14 +64,7 @@ fun LobbyConnectScreen(
         Text("MAGICAL ATHLETE", color = Color(0xFFF59E0B), fontSize = 26.sp, fontWeight = FontWeight.Black)
         Text("Modo P2P • Wi-Fi Direct (Sem PC e sem TV)", color = Color(0xFF94A3B8), fontSize = 13.sp)
 
-        OutlinedButton(
-            onClick = onOpenUpdates,
-            border = BorderStroke(1.5.dp, Color(0xFF4ADE80)),
-            modifier = Modifier.fillMaxWidth().height(44.dp),
-            shape = RoundedCornerShape(12.dp)
-        ) {
-            Text("ATUALIZAR APLICATIVO", color = Color(0xFF4ADE80), fontWeight = FontWeight.Bold, fontSize = 13.sp)
-        }
+        AppUpdateButton()
 
         OutlinedTextField(
             value = playerName,
