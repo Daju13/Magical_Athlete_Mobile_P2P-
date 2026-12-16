@@ -65,11 +65,15 @@ fun LobbyConnectScreen(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Image(
-                painter = androidx.compose.ui.res.painterResource(id = com.magicalathlete.p2p.R.mipmap.ic_launcher),
-                contentDescription = "Ícone do Magical Athlete",
-                modifier = Modifier.size(42.dp),
-                contentScale = ContentScale.Fit
+            androidx.compose.foundation.AndroidView(
+                factory = { viewContext ->
+                    android.widget.ImageView(viewContext).apply {
+                        setImageResource(com.magicalathlete.p2p.R.mipmap.ic_launcher)
+                        scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                        contentDescription = "Ícone do Magical Athlete"
+                    }
+                },
+                modifier = Modifier.size(42.dp)
             )
             Spacer(Modifier.width(10.dp))
             Text(
