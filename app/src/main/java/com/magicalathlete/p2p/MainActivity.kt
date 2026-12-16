@@ -197,6 +197,7 @@ fun AppRoot() {
                         isHost = connState.isHost,
                         groupPassphrase = p2pState.passphrase,
                         networkName = p2pState.networkName,
+                        audioManager = audioManager,
                         onStartGame = { repository.sendMessage("""{"type":"START_GAME"}""") },
                         onBackToHome = {
                             repository.disconnect()
