@@ -152,16 +152,7 @@ fun RaceTableScreen(
                     cornerRadius = CornerRadius(20f), style = Stroke(4f)
                 )
 
-                // Tabuleiro vetorial inspirado na composição oficial de Mild Mile:
-                // pista retangular colorida, ilustração central e pódio lateral.
-                val trackCenters = mutableListOf<Offset>()
                 val native = drawContext.canvas.nativeCanvas
-                val trackLeft = left + 18f
-                val trackRight = right - 18f
-                val trackTop = top + 14f
-                val trackBottom = bottom - 14f
-                val trackW = trackRight - trackLeft
-                val trackH = trackBottom - trackTop
 
                 // Percurso conforme o desenho de referência:
                 // START separado, 12 casas no topo, 2 na direita,
