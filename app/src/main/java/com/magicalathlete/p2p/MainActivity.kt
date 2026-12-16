@@ -106,8 +106,10 @@ fun AppRoot() {
         (context as? MainActivity)?.setRaceImmersiveMode(
             connState.isConnected && raceBoardVisible
         )
+        // A tela inicial de conexão fica em retrato. Depois de entrar na sala,
+        // lobby de espera, draft, escalação, corrida e pódio usam paisagem.
         (context as? Activity)?.requestedOrientation =
-            if (connState.isConnected && playerState.phase in setOf("RACING", "FINISHED", "GAME_OVER")) {
+            if (connState.isConnected) {
                 ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
             } else {
                 ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
