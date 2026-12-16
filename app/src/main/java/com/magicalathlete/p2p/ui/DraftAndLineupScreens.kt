@@ -36,13 +36,13 @@ fun DraftScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            .padding(horizontal = 9.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Text(
             text = "Draft • Rodada ${publicState.draftRound}/4",
             color = Color(0xFFF59E0B),
-            fontSize = 20.sp,
+            fontSize = 15.sp,
             fontWeight = FontWeight.Black
         )
 
@@ -58,15 +58,16 @@ fun DraftScreen(
                     "Aguardando ${activePicker?.name ?: "outro jogador"} escolher...",
                 color = if (playerState.isMyDraftTurn) Color(0xFF86EFAC) else Color(0xFFCBD5E1),
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(12.dp)
+                fontSize = 12.sp,
+                modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp)
             )
         }
 
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(7.dp),
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             items(publicState.draftPool, key = { it.id }) { runner ->
                 RunnerCardItem(
@@ -106,7 +107,7 @@ fun LineupSelectScreen(
             else
                 "Escolha 1 corredor disponível da sua equipe para correr agora:",
             color = Color(0xFFCBD5E1),
-            fontSize = 13.sp
+            fontSize = 11.sp
         )
 
         LazyVerticalGrid(
