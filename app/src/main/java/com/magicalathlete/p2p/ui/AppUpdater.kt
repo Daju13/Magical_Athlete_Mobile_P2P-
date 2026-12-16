@@ -107,16 +107,6 @@ fun AppUpdateButton() {
                             val buildNumber = Regex("^build-(\\d+)$").matchEntire(tag)
                                 ?.groupValues?.get(1)?.toLongOrNull()
                                 ?: error("Tag de Release inválida: $tag")
-                            val assets = json.optJSONArray("assets") ?: error("A Release não possui APK.")
-                            var apkAsset: JSONObject? = null
-                            for (index in 0 until assets.length()) {
-                                val asset = assets.getJSONObject(index)
-                                if (asset.optString("name") == "app-release.apk") {
-                                    apkAsset = asset
-                                    break
-                                }
-                            }
-                            val asset = apkAsset ?: error("O APK Release não foi encontrado nesta versão.")
                             val expectedVersionCode = buildNumber + 1L
                             val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
                             @Suppress("DEPRECATION")
@@ -131,6 +121,16 @@ fun AppUpdateButton() {
                                     "Você já está na versão mais recente (Build $buildNumber)."
                                 )
                             }
+                            val assets = json.optJSONArray("assets") ?: error("A Release não possui APK.")
+                            var apkAsset: JSONObject? = null
+                            for (index in 0 until assets.length()) {
+                                val asset = assets.getJSONObject(index)
+                                if (asset.optString("name") == "app-release.apk") {
+                                    apkAsset = asset
+                                    break
+                                }
+                            }
+                            val asset = apkAsset ?: error("O APK Release assinado não foi encontrado. Esta versão pode ainda não ter um pacote estável.")
                             val downloadUrl = asset.optString("browser_download_url")
                             if (!downloadUrl.startsWith("https://")) error("URL de download insegura.")
                             val digest = asset.optString("digest").takeIf { it.startsWith("sha256:") }
