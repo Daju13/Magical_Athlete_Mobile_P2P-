@@ -82,7 +82,7 @@ fun LobbyConnectScreen(
                 modifier = Modifier.size(42.dp)
             )
             Spacer(Modifier.width(10.dp))
-            Text(
+            MagicalText(
                 "Magical Athlete",
                 color = MagicalPalette.Yellow,
                 fontSize = 23.sp,
@@ -91,7 +91,7 @@ fun LobbyConnectScreen(
             )
             Box {
                 IconButton(onClick = { menuExpanded = true }) {
-                    Text(
+                    MagicalText(
                         text = "⋮",
                         color = Color(0xFFCBD5E1),
                         fontSize = 28.sp,
@@ -103,21 +103,21 @@ fun LobbyConnectScreen(
                     onDismissRequest = { menuExpanded = false }
                 ) {
                     DropdownMenuItem(
-                        text = { Text("Mostrar tabuleiro e dado (prévia)") },
+                        text = { MagicalText("Mostrar tabuleiro e dado (prévia)") },
                         onClick = {
                             menuExpanded = false
                             showBoardPreview = true
                         }
                     )
                     DropdownMenuItem(
-                        text = { Text("Configurações de áudio") },
+                        text = { MagicalText("Configurações de áudio") },
                         onClick = {
                             menuExpanded = false
                             showAudioSettings = true
                         }
                     )
                     DropdownMenuItem(
-                        text = { Text("Atualizar aplicativo") },
+                        text = { MagicalText("Atualizar aplicativo") },
                         onClick = {
                             menuExpanded = false
                             showUpdater = true
@@ -130,7 +130,7 @@ fun LobbyConnectScreen(
         OutlinedTextField(
             value = playerName,
             onValueChange = { playerName = it },
-            label = { Text("Nome / apelido") },
+            label = { MagicalText("Nome / apelido") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
@@ -162,14 +162,14 @@ fun LobbyConnectScreen(
             modifier = Modifier.fillMaxWidth().height(48.dp),
             shape = RoundedCornerShape(12.dp)
         ) {
-            Text("ESCANEAR QR CODE DO HOST", color = MagicalPalette.Green, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            MagicalText("ESCANEAR QR CODE DO HOST", color = MagicalPalette.Green, fontWeight = FontWeight.Bold, fontSize = 12.sp)
         }
 
         OutlinedTextField(
             value = clientSsid,
             onValueChange = { clientSsid = it },
-            label = { Text("SSID da rede") },
-            placeholder = { Text("DIRECT-MA-...") },
+            label = { MagicalText("SSID da rede") },
+            placeholder = { MagicalText("DIRECT-MA-...") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
@@ -177,7 +177,7 @@ fun LobbyConnectScreen(
         OutlinedTextField(
             value = clientPassphrase,
             onValueChange = { clientPassphrase = it },
-            label = { Text("Senha da rede") },
+            label = { MagicalText("Senha da rede") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
@@ -189,7 +189,7 @@ fun LobbyConnectScreen(
             modifier = Modifier.fillMaxWidth().height(50.dp),
             shape = RoundedCornerShape(12.dp)
         ) {
-            Text("SOLICITAR CONEXÃO AO HOST", color = MagicalPalette.Ink, fontWeight = FontWeight.Black, fontSize = 13.sp)
+            MagicalText("SOLICITAR CONEXÃO AO HOST", color = MagicalPalette.Ink, fontWeight = FontWeight.Black, fontSize = 13.sp)
         }
 
         /*Card(
@@ -198,10 +198,10 @@ fun LobbyConnectScreen(
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("STATUS DA CONEXÃO", color = MagicalPalette.Blue, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                Text(p2pState.statusMessage, color = Color(0xFFE2E8F0), fontSize = 13.sp)
-                if (networkStatus.isNotBlank()) Text(networkStatus, color = Color(0xFF7DD3FC), fontSize = 12.sp)
-                if (!connectionError.isNullOrBlank()) Text(connectionError, color = Color(0xFFFCA5A5), fontSize = 12.sp)
+                MagicalText("STATUS DA CONEXÃO", color = MagicalPalette.Blue, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                MagicalText(p2pState.statusMessage, color = Color(0xFFE2E8F0), fontSize = 13.sp)
+                if (networkStatus.isNotBlank()) MagicalText(networkStatus, color = Color(0xFF7DD3FC), fontSize = 12.sp)
+                if (!connectionError.isNullOrBlank()) MagicalText(connectionError, color = Color(0xFFFCA5A5), fontSize = 12.sp)
             }
         }*/
 
@@ -212,8 +212,8 @@ fun LobbyConnectScreen(
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("CRIAR SALA • HOST", color = MagicalPalette.Purple, fontWeight = FontWeight.Black, fontSize = 14.sp)
-                Text(
+                MagicalText("CRIAR SALA • HOST", color = MagicalPalette.Purple, fontWeight = FontWeight.Black, fontSize = 14.sp)
+                MagicalText(
                     "Use esta opção para criar uma sala neste celular. Os outros jogadores entram pelo QR Code ou pelos dados da rede.",
                     color = Color(0xFF252525),
                     fontSize = 12.sp
@@ -221,8 +221,8 @@ fun LobbyConnectScreen(
                 OutlinedTextField(
                     value = hostSsid,
                     onValueChange = { hostSsid = it },
-                    label = { Text("SSID da sala") },
-                    supportingText = { Text(if (hostSsidValid) "${hostSsid.length}/32 caracteres" else "Formato inválido. Exemplo: DIRECT-MA-JOGO") },
+                    label = { MagicalText("SSID da sala") },
+                    supportingText = { MagicalText(if (hostSsidValid) "${hostSsid.length}/32 caracteres" else "Formato inválido. Exemplo: DIRECT-MA-JOGO") },
                     isError = !hostSsidValid,
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
@@ -241,7 +241,7 @@ fun LobbyConnectScreen(
                 OutlinedTextField(
                     value = hostPassphrase,
                     onValueChange = { hostPassphrase = it },
-                    label = { Text("Senha da rede (8 a 63 caracteres)") },
+                    label = { MagicalText("Senha da rede (8 a 63 caracteres)") },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = MagicalPalette.Ink,
@@ -261,10 +261,10 @@ fun LobbyConnectScreen(
                     modifier = Modifier.fillMaxWidth().height(50.dp),
                     shape = RoundedCornerShape(12.dp)
                 ) {
-                    Text("CRIAR SALA NESTE CELULAR", color = MagicalPalette.Ink, fontWeight = FontWeight.Black, fontSize = 13.sp)
+                    MagicalText("CRIAR SALA NESTE CELULAR", color = MagicalPalette.Ink, fontWeight = FontWeight.Black, fontSize = 13.sp)
                 }
                 if (!hostPassValid) {
-                    Text("A senha deve conter de 8 a 63 caracteres ASCII imprimíveis.", color = Color(0xFFFCA5A5), fontSize = 11.sp)
+                    MagicalText("A senha deve conter de 8 a 63 caracteres ASCII imprimíveis.", color = Color(0xFFFCA5A5), fontSize = 11.sp)
                 }
             }
         }
@@ -281,10 +281,10 @@ fun LobbyConnectScreen(
     if (showUpdater) {
         AlertDialog(
             onDismissRequest = { showUpdater = false },
-            title = { Text("Atualizar aplicativo") },
+            title = { MagicalText("Atualizar aplicativo") },
             text = { Column { AppUpdateButton() } },
             confirmButton = {
-                TextButton(onClick = { showUpdater = false }) { Text("FECHAR") }
+                TextButton(onClick = { showUpdater = false }) { MagicalText("FECHAR") }
             },
             containerColor = MagicalPalette.Panel,
             titleContentColor = Color.White,
@@ -302,30 +302,30 @@ private fun AudioSettingsDialog(audioManager: GameAudioManager, onDismiss: () ->
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Configurações de áudio") },
+        title = { MagicalText("Configurações de áudio") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Efeitos sonoros", modifier = Modifier.weight(1f))
+                    MagicalText("Efeitos sonoros", modifier = Modifier.weight(1f))
                     Switch(checked = enabled, onCheckedChange = {
                         enabled = it
                         audioManager.setEnabled(it)
                     })
                 }
-                Text("Volume do dado: ${(diceVolume * 100).toInt()}%")
+                MagicalText("Volume do dado: ${(diceVolume * 100).toInt()}%")
                 Slider(value = diceVolume, onValueChange = {
                     diceVolume = it
                     audioManager.setDiceVolume(it)
                 })
-                Text("Volume da movimentação: ${(movementVolume * 100).toInt()}%")
+                MagicalText("Volume da movimentação: ${(movementVolume * 100).toInt()}%")
                 Slider(value = movementVolume, onValueChange = {
                     movementVolume = it
                     audioManager.setMovementVolume(it)
                 })
-                Text("Os sons atuais são efeitos provisórios originais.", color = Color(0xFF94A3B8), fontSize = 11.sp)
+                MagicalText("Os sons atuais são efeitos provisórios originais.", color = Color(0xFF94A3B8), fontSize = 11.sp)
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("FECHAR") } },
+        confirmButton = { TextButton(onClick = onDismiss) { MagicalText("FECHAR") } },
         containerColor = MagicalPalette.Panel,
         titleContentColor = Color.White,
         textContentColor = Color(0xFFCBD5E1)
@@ -357,16 +357,16 @@ fun WaitingLobbyScreen(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("MAGICAL ATHLETE", color = MagicalPalette.Yellow, fontSize = 21.sp,
+                MagicalText("MAGICAL ATHLETE", color = MagicalPalette.Yellow, fontSize = 21.sp,
                     fontWeight = FontWeight.Black)
                 Surface(color = MagicalPalette.Paper, shape = RoundedCornerShape(12.dp),
                     border = BorderStroke(3.dp, Color.Black)) {
-                    Text("SALA DE ESPERA", color = MagicalPalette.Ink, fontSize = 19.sp,
+                    MagicalText("SALA DE ESPERA", color = MagicalPalette.Ink, fontSize = 19.sp,
                         fontWeight = FontWeight.Black, modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp))
                 }
             }
             TextButton(onClick = { showAudioSettings = true }) {
-                Text("♪ ÁUDIO", color = MagicalPalette.Blue, fontWeight = FontWeight.Black)
+                MagicalText("♪ ÁUDIO", color = MagicalPalette.Blue, fontWeight = FontWeight.Black)
             }
         }
 
@@ -374,7 +374,7 @@ fun WaitingLobbyScreen(
             border = BorderStroke(3.dp, Color.Black), modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("${players.size} DE 5 COMPETIDORES", color = MagicalPalette.Ink,
+                MagicalText("${players.size} DE 5 COMPETIDORES", color = MagicalPalette.Ink,
                     fontWeight = FontWeight.Black, fontSize = 17.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                     repeat(5) { index ->
@@ -402,7 +402,7 @@ fun WaitingLobbyScreen(
                         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                             Surface(color = accent, modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(topStart = 13.dp, topEnd = 13.dp)) {
-                                Text(when {
+                                MagicalText(when {
                                     player == null -> "VAGA ${index + 1}"
                                     player.isHost -> "HOST"
                                     else -> "JOGADOR ${index + 1}"
@@ -415,18 +415,18 @@ fun WaitingLobbyScreen(
                                 Surface(color = Color.White, shape = RoundedCornerShape(50),
                                     border = BorderStroke(3.dp, Color.Black), modifier = Modifier.size(56.dp)) {
                                     Box(contentAlignment = Alignment.Center) {
-                                        Text("${player.name.firstOrNull()?.uppercaseChar() ?: '?'}",
+                                        MagicalText("${player.name.firstOrNull()?.uppercaseChar() ?: '?'}",
                                             color = MagicalPalette.Purple, fontSize = 27.sp, fontWeight = FontWeight.Black)
                                     }
                                 }
-                                Text(player.name, color = MagicalPalette.Ink, fontWeight = FontWeight.Black,
+                                MagicalText(player.name, color = MagicalPalette.Ink, fontWeight = FontWeight.Black,
                                     fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                     maxLines = 2, modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp))
-                                Text(if (player.isHost) "CRIADOR DA SALA" else "CONECTADO",
+                                MagicalText(if (player.isHost) "CRIADOR DA SALA" else "CONECTADO",
                                     color = MagicalPalette.Green, fontSize = 9.sp, fontWeight = FontWeight.Black)
                             } else {
-                                Text("+", color = Color(0xFF718096), fontSize = 42.sp, fontWeight = FontWeight.Black)
-                                Text("AGUARDANDO\nJOGADOR...", color = Color(0xFF475569),
+                                MagicalText("+", color = Color(0xFF718096), fontSize = 42.sp, fontWeight = FontWeight.Black)
+                                MagicalText("AGUARDANDO\nJOGADOR...", color = Color(0xFF475569),
                                     fontSize = 10.sp, fontWeight = FontWeight.Bold,
                                     textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                             }
@@ -443,16 +443,16 @@ fun WaitingLobbyScreen(
                     Column(Modifier.fillMaxSize().padding(8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.SpaceEvenly) {
-                        Text("CONVITE PARA A CORRIDA", color = MagicalPalette.Ink,
+                        MagicalText("CONVITE PARA A CORRIDA", color = MagicalPalette.Ink,
                             fontSize = 12.sp, fontWeight = FontWeight.Black,
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                         if (qrBitmap != null) Image(bitmap = qrBitmap.asImageBitmap(),
                             contentDescription = "QR Code com SSID e senha da sala",
                             modifier = Modifier.size(112.dp), contentScale = ContentScale.Fit)
-                        Text("REDE DA SALA", color = MagicalPalette.Purple, fontWeight = FontWeight.Black, fontSize = 11.sp)
-                        Text(networkName, color = MagicalPalette.Ink, fontSize = 10.sp,
+                        MagicalText("REDE DA SALA", color = MagicalPalette.Purple, fontWeight = FontWeight.Black, fontSize = 11.sp)
+                        MagicalText(networkName, color = MagicalPalette.Ink, fontSize = 10.sp,
                             fontWeight = FontWeight.Bold, maxLines = 1)
-                        Text("Senha: $groupPassphrase", color = MagicalPalette.Ink, fontSize = 10.sp)
+                        MagicalText("Senha: $groupPassphrase", color = MagicalPalette.Ink, fontSize = 10.sp)
                     }
                 }
             }
@@ -463,16 +463,16 @@ fun WaitingLobbyScreen(
             OutlinedButton(onClick = onBackToHome, border = BorderStroke(3.dp, Color.Black),
                 colors = ButtonDefaults.outlinedButtonColors(containerColor = MagicalPalette.Paper),
                 modifier = Modifier.weight(0.9f).height(48.dp), shape = RoundedCornerShape(15.dp)) {
-                Text("VOLTAR À HOME", color = MagicalPalette.Ink, fontWeight = FontWeight.Black, fontSize = 12.sp)
+                MagicalText("VOLTAR À HOME", color = MagicalPalette.Ink, fontWeight = FontWeight.Black, fontSize = 12.sp)
             }
             Button(onClick = onStartGame, enabled = players.size >= 2,
                 colors = ButtonDefaults.buttonColors(containerColor = MagicalPalette.Yellow),
                 modifier = Modifier.weight(2.1f).height(52.dp), shape = RoundedCornerShape(17.dp),
                 elevation = ButtonDefaults.buttonElevation(defaultElevation = 3.dp)) {
-                Text(if (players.size >= 2) "⚑  INICIAR CAMPEONATO" else "AGUARDANDO 2 JOGADORES...",
+                MagicalText(if (players.size >= 2) "⚑  INICIAR CAMPEONATO" else "AGUARDANDO 2 JOGADORES...",
                     color = MagicalPalette.Ink, fontWeight = FontWeight.Black, fontSize = 18.sp)
             }
-            if (!isHost) Text("Aguardando o Host iniciar...", color = MagicalPalette.Paper,
+            if (!isHost) MagicalText("Aguardando o Host iniciar...", color = MagicalPalette.Paper,
                 fontSize = 11.sp, modifier = Modifier.weight(1f))
         }
     }
