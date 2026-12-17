@@ -5,6 +5,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
+// Identidade visual inspirada diretamente no tabuleiro e nas cartas do jogo base.
 object MagicalPalette {
     val Ink = Color(0xFF08090D)
     val Panel = Color(0xFF171923)
