@@ -37,12 +37,12 @@ fun DraftScreen(
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = 9.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Text(
             text = "Draft • Rodada ${publicState.draftRound}/4",
             color = Color(0xFFF59E0B),
-            fontSize = 15.sp,
+            fontSize = 9.sp,
             fontWeight = FontWeight.Black
         )
 
@@ -58,8 +58,8 @@ fun DraftScreen(
                     "Aguardando ${activePicker?.name ?: "outro jogador"} escolher...",
                 color = if (playerState.isMyDraftTurn) Color(0xFF86EFAC) else Color(0xFFCBD5E1),
                 fontWeight = FontWeight.Bold,
-                fontSize = 12.sp,
-                modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp)
+                fontSize = 7.sp,
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
             )
         }
 
@@ -92,13 +92,13 @@ fun LineupSelectScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 10.dp, vertical = 7.dp),
+            .padding(horizontal = 10.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         Text(
             text = "Escalação Secreta • Corrida ${playerState.raceNumber}/${playerState.maxRaces}",
             color = Color(0xFFF59E0B),
-            fontSize = 18.sp,
+            fontSize = 11.sp,
             fontWeight = FontWeight.Black
         )
         Text(
@@ -107,13 +107,13 @@ fun LineupSelectScreen(
             else
                 "Escolha 1 corredor disponível da sua equipe para correr agora:",
             color = Color(0xFFCBD5E1),
-            fontSize = 10.sp,
+            fontSize = 6.sp,
             maxLines = 2
         )
         Text(
             text = "${publicState.players.count { it.ready }}/${publicState.players.size} jogadores prontos",
             color = Color(0xFF94A3B8),
-            fontSize = 9.sp,
+            fontSize = 6.sp,
             fontWeight = FontWeight.Medium
         )
 
