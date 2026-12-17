@@ -54,6 +54,13 @@ fun RaceTableScreen(
     DisposableEffect(diceTone) {
         onDispose { diceTone.release() }
     }
+    val boardImage = remember {
+        runCatching {
+            context.assets.open("BoardMagical.png").use {
+                BitmapFactory.decodeStream(it)?.asImageBitmap()
+            }
+        }.getOrNull()
+    }
     val portraits = remember(publicState.players.map { it.activeRunner?.id }) {
         publicState.players.mapNotNull { p ->
             val id = p.activeRunner?.id ?: return@mapNotNull null
@@ -134,201 +141,17 @@ fun RaceTableScreen(
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         Box(Modifier.weight(1f).fillMaxHeight()) {
-            Canvas(Modifier.fillMaxSize()) {
-                val outer = 10f
-                val left = outer + 12f
-                val right = size.width - outer - 12f
-                val top = outer + 12f
-                val bottom = size.height - outer - 12f
-                drawRoundRect(Color(0xFF343A3B), size = size, cornerRadius = CornerRadius(25f))
-                drawRoundRect(
-                    Color(0xFF171D20), topLeft = Offset(outer, outer),
-                    size = Size(size.width - outer * 2, size.height - outer * 2),
-                    cornerRadius = CornerRadius(22f)
-                )
-                drawRoundRect(
-                    Color.White, topLeft = Offset(outer + 8f, outer + 8f),
-                    size = Size(size.width - (outer + 8f) * 2, size.height - (outer + 8f) * 2),
-                    cornerRadius = CornerRadius(20f), style = Stroke(4f)
-                )
-
-                val native = drawContext.canvas.nativeCanvas
-
-                // Percurso conforme o desenho de referência:
-                // START separado, 12 casas no topo, 2 na direita,
-                // 15 na base e a casa 30 na lateral esquerda.
-                val trackCenters = mutableListOf<Offset>()
-                val boardLeft = size.width * 0.025f
-                val boardRight = size.width * 0.975f
-                val boardTop = size.height * 0.075f
-                val boardBottom = size.height * 0.925f
-                val boardW = boardRight - boardLeft
-                val boardH = boardBottom - boardTop
-                val bandH = boardH * 0.28f
-                val startW = boardW * 0.20f
-                val gap = boardW * 0.008f
-                val topStart = boardLeft + startW + gap
-                val topW = boardRight - topStart
-                val topCellW = topW / 12f
-                val sideCellH = (boardH - bandH * 2f) / 2f
-                val bottomCellW = boardW / 15f
-
-                drawRoundRect(Color.Black, Offset(boardLeft, boardTop), Size(boardW, boardH), CornerRadius(34f))
-                drawRoundRect(Color.White, Offset(boardLeft + 3f, boardTop + 3f), Size(boardW - 6f, boardH - 6f), CornerRadius(31f), style = Stroke(5f))
-                drawRoundRect(Color(0xFF101010), Offset(boardLeft + 9f, boardTop + 9f), Size(boardW - 18f, boardH - 18f), CornerRadius(27f), style = Stroke(3f))
-
-                val tileColors = listOf(
-                    Color(0xFF6650E8), Color(0xFFFFB923), Color(0xFF4D9E3F),
-                    Color(0xFF399DEB), Color(0xFFF0440B), Color(0xFFE85AD5),
-                    Color(0xFF4D9E3F), Color(0xFF4D9E3F), Color(0xFF399DEB),
-                    Color(0xFFF0440B), Color(0xFFA83BD0), Color(0xFFFFB923)
-                )
-                val tileStroke = Color(0xFF080808)
-                val tilePaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                    color = android.graphics.Color.WHITE
-                    textAlign = android.graphics.Paint.Align.CENTER
-                    typeface = android.graphics.Typeface.create("sans-serif-black", android.graphics.Typeface.BOLD)
-                }
-
-                // START, fora da contagem das 30 casas.
-                drawRoundRect(Color(0xFF399DEB), Offset(boardLeft + 8f, boardTop + 8f), Size(startW - 12f, bandH - 16f), CornerRadius(18f))
-                drawRoundRect(Color.White, Offset(boardLeft + 8f, boardTop + 8f), Size(startW - 12f, bandH - 16f), CornerRadius(18f), style = Stroke(3f))
-                native.drawText("START", boardLeft + startW * 0.50f, boardTop + bandH * 0.64f,
-                    android.graphics.Paint().apply {
-                        color = android.graphics.Color.rgb(238, 63, 10)
-                        textSize = bandH * 0.48f
-                        textAlign = android.graphics.Paint.Align.CENTER
-                        typeface = android.graphics.Typeface.create("sans-serif-black", android.graphics.Typeface.BOLD_ITALIC)
-                        setShadowLayer(1.5f, 1f, 1f, android.graphics.Color.BLACK)
-                    })
-
-                // Posição zero começa no START; posição 1 é a primeira casa colorida.
-                trackCenters.add(Offset(boardLeft + startW * 0.50f, boardTop + bandH * 0.50f))
-                for (i in 0 until 12) {
-                    val leftX = topStart + i * topCellW
-                    val rect = androidx.compose.ui.geometry.Offset(leftX + 2f, boardTop + 8f)
-                    val tileSize = Size(topCellW - 4f, bandH - 16f)
-                    drawRect(tileColors[i], rect, tileSize)
-                    drawRect(tileStroke, rect, tileSize, style = Stroke(3f))
-                    trackCenters.add(Offset(leftX + topCellW / 2f, boardTop + bandH / 2f))
-                }
-
-                // Duas casas na lateral direita.
-                for (i in 0 until 2) {
-                    val y = boardTop + bandH + i * sideCellH
-                    val rect = Offset(boardRight - topCellW + 2f, y + 2f)
-                    val tileSize = Size(topCellW - 4f, sideCellH - 4f)
-                    drawRect(if (i == 0) Color(0xFF6650E8) else Color(0xFF399DEB), rect, tileSize)
-                    drawRect(tileStroke, rect, tileSize, style = Stroke(3f))
-                    trackCenters.add(Offset(boardRight - topCellW / 2f, y + sideCellH / 2f))
-                }
-
-                // Quinze casas na base, da direita para a esquerda.
-                for (i in 0 until 15) {
-                    val x = boardRight - (i + 1) * bottomCellW
-                    val rect = Offset(x + 2f, boardBottom - bandH + 8f)
-                    val tileSize = Size(bottomCellW - 4f, bandH - 16f)
-                    drawRect(tileColors[(i + 3) % tileColors.size], rect, tileSize)
-                    drawRect(tileStroke, rect, tileSize, style = Stroke(3f))
-                    trackCenters.add(Offset(x + bottomCellW / 2f, boardBottom - bandH / 2f))
-                }
-
-                // Casa 30: cápsula azul na lateral esquerda.
-                val leftCell = androidx.compose.ui.geometry.Rect(
-                    boardLeft + 8f, boardTop + bandH + 5f,
-                    boardLeft + topCellW - 8f, boardBottom - bandH - 5f
-                )
-                drawRoundRect(Color(0xFF65C8ED), Offset(leftCell.left, leftCell.top),
-                    Size(leftCell.width, leftCell.height), CornerRadius(leftCell.width / 2f))
-                drawRoundRect(Color.White, Offset(leftCell.left, leftCell.top),
-                    Size(leftCell.width, leftCell.height), CornerRadius(leftCell.width / 2f), style = Stroke(3f))
-                trackCenters.add(Offset((leftCell.left + leftCell.right) / 2f, (leftCell.top + leftCell.bottom) / 2f))
-
-                val cellW = bottomCellW
-                val cellH = bandH
-                // Numeração impressa a cada cinco casas; START não entra na contagem.
-                listOf(5, 10, 15, 20, 25, 30).forEach { position ->
-                    val center = trackCenters[position]
-                    native.drawText(position.toString(), center.x, center.y + bandH * 0.10f,
-                        android.graphics.Paint().apply {
-                            color = android.graphics.Color.WHITE
-                            textSize = minOf(bottomCellW, bandH) * 0.25f
-                            textAlign = android.graphics.Paint.Align.CENTER
-                            typeface = android.graphics.Typeface.create("sans-serif-black", android.graphics.Typeface.BOLD)
-                            setShadowLayer(2f, 1f, 1f, android.graphics.Color.BLACK)
-                        })
-                }
-
-                // Área central permanece preta e livre, como no desenho enviado.
-                val centerRect = android.graphics.RectF(
-                    boardLeft + boardW * 0.22f, boardTop + bandH + 8f,
-                    boardRight - boardW * 0.02f, boardBottom - bandH - 8f
-                )
-
-                val activePlayers = publicState.players.filter { it.activeRunner != null && !it.eliminated }
-                val grouped = activePlayers.groupBy {
-                    (animatedPositions[it.id] ?: it.position.toFloat()).roundToInt().coerceIn(0, 30)
-                }
-                grouped.forEach { (_, playersOnTile) ->
-                    playersOnTile.forEachIndexed { stackIndex, player ->
-                        val position = (animatedPositions[player.id] ?: player.position.toFloat()).coerceIn(0f, 30f)
-                        val low = position.toInt()
-                        val high = (low + 1).coerceAtMost(30)
-                        val fraction = position - low
-                        val a = trackCenters[low]
-                        val b = trackCenters[high]
-                        val base = Offset(a.x + (b.x - a.x) * fraction, a.y + (b.y - a.y) * fraction)
-                        val spread = if (playersOnTile.size > 1) cellH * 0.16f else 0f
-                        val angle = stackIndex * 1.7f
-                        val center = Offset(base.x + cos(angle) * spread, base.y + sin(angle) * spread)
-
-                        val runner = player.activeRunner!!
-                        val accent = parseHexColor(runner.color)
-                        val frameSize = cellH * 0.7734f
-                        val frameLeft = center.x - frameSize / 2f
-                        val frameTop = center.y - frameSize / 2f
-
-                        // Moldura colorida e recorte interno: reduz o peão e evita
-                        // que a ilustração invada visualmente as casas vizinhas.
-                        drawRoundRect(
-                            Color(0xFF111820),
-                            topLeft = Offset(frameLeft - 2f, frameTop - 2f),
-                            size = Size(frameSize + 4f, frameSize + 4f),
-                            cornerRadius = CornerRadius(frameSize * 0.2f)
-                        )
-                        val image = portraits[runner.id]
-                        if (image != null) {
-                            drawImage(
-                                image,
-                                dstOffset = IntOffset((frameLeft + frameSize * 0.09f).roundToInt(), (frameTop + frameSize * 0.09f).roundToInt()),
-                                dstSize = IntSize((frameSize * 0.82f).roundToInt(), (frameSize * 0.82f).roundToInt())
-                            )
-                        } else {
-                            drawCircle(Color.White, frameSize * 0.35f, center)
-                        }
-                        drawRoundRect(
-                            accent, topLeft = Offset(frameLeft, frameTop),
-                            size = Size(frameSize, frameSize),
-                            cornerRadius = CornerRadius(frameSize * 0.2f), style = Stroke(3f)
-                        )
-                        if (player.id == publicState.currentTurnPlayerId) {
-                            drawRoundRect(
-                                Color(0xFFFFD54F), topLeft = Offset(frameLeft - 4f, frameTop - 4f),
-                                size = Size(frameSize + 8f, frameSize + 8f),
-                                cornerRadius = CornerRadius(frameSize * 0.24f), style = Stroke(3f)
-                            )
-                        }
-                    }
-                }
-
-                if (displayedDie in 1..6) {
-                    val dieSize = minOf(size.width, size.height) * 0.20f
-                    val dieCenter = Offset(size.width * 0.49f, size.height * 0.52f)
-                    rotate(if (isDieRolling) dieRotation else 0f, pivot = dieCenter) {
-                        drawAnimatedDie(dieCenter, dieSize, displayedDie, isDieRolling)
-                    }
-                }
-            }
+            MagicalBoardCanvas(
+                modifier = Modifier.fillMaxSize(),
+                boardImage = boardImage,
+                players = publicState.players,
+                animatedPositions = animatedPositions,
+                portraits = portraits,
+                currentTurnPlayerId = publicState.currentTurnPlayerId,
+                displayedDie = displayedDie,
+                isDieRolling = isDieRolling,
+                dieRotation = dieRotation
+            )
 
             if (playerState.isMyTurn && animationEvent == null) {
                 Card(
