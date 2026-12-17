@@ -199,7 +199,7 @@ fun RaceTableScreen(
                             .minByOrNull { player ->
                                 val pos = (animatedPositions[player.id] ?: player.position.toFloat())
                                     .coerceIn(0f, 30f)
-                                val center = demoTrackPosition(size.width, size.height, pos)
+                                val center = demoTrackPosition(size.width.toFloat(), size.height.toFloat(), pos)
                                 val dx = tap.x - center.x
                                 val dy = tap.y - center.y
                                 dx * dx + dy * dy
@@ -207,7 +207,7 @@ fun RaceTableScreen(
                         if (tapped != null) {
                             val pos = (animatedPositions[tapped.id] ?: tapped.position.toFloat())
                                 .coerceIn(0f, 30f)
-                            val center = demoTrackPosition(size.width, size.height, pos)
+                            val center = demoTrackPosition(size.width.toFloat(), size.height.toFloat(), pos)
                             val dx = tap.x - center.x
                             val dy = tap.y - center.y
                             if (dx * dx + dy * dy < (minOf(size.width, size.height) * 0.14f).let { it * it }) {
