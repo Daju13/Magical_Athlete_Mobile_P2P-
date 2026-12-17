@@ -156,7 +156,7 @@ fun AppRoot() {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF0F172A))
+            .background(MagicalPalette.Ink)
     ) {
         if (!connState.isConnected) {
             LobbyConnectScreen(
