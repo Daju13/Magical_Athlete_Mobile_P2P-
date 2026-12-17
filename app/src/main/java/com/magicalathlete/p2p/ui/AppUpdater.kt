@@ -44,6 +44,7 @@ import kotlin.coroutines.resumeWithException
 private const val RELEASE_API =
     "https://api.github.com/repos/Daju13/Magical_Athlete_Mobile_P2P-/releases/latest"
 private const val APK_MIME = "application/vnd.android.package-archive"
+// The current signed Release is about 228 MiB; allow headroom while keeping a hard upper bound.
 private const val MAX_APK_SIZE_BYTES = 350L * 1024L * 1024L
 private const val DOWNLOAD_BUFFER_SIZE = 32 * 1024
 
@@ -57,7 +58,6 @@ private val updateHttpClient by lazy {
 }
 
 private data class DownloadResult(
-    val bytes: Long,
     val sha256: String
 )
 
@@ -436,7 +436,7 @@ private suspend fun downloadApk(
                     }
 
                     if (continuation.isActive) {
-                        continuation.resume(DownloadResult(received, hash))
+                        continuation.resume(DownloadResult(hash))
                     }
                 }
             } catch (error: Exception) {
