@@ -319,23 +319,23 @@ fun RaceTableScreen(
                         Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        Text("SUA VEZ!", color = Color(0xFFFFD54F), fontWeight = FontWeight.Black)
+                        MagicalText("SUA VEZ!", color = Color(0xFFFFD54F), fontWeight = FontWeight.Black)
                         when {
                             playerState.pendingRoll != null -> {
-                                Text("Resultado: ${playerState.pendingRoll}  •  ${playerState.rerollsLeft} rerrolagens", color = Color.White)
-                                Button(onClick = { onPromptChoice("ACCEPT_ROLL") }, modifier = Modifier.fillMaxWidth()) { Text("MANTER RESULTADO") }
+                                MagicalText("Resultado: ${playerState.pendingRoll}  •  ${playerState.rerollsLeft} rerrolagens", color = Color.White)
+                                Button(onClick = { onPromptChoice("ACCEPT_ROLL") }, modifier = Modifier.fillMaxWidth()) { MagicalText("MANTER RESULTADO") }
                                 if (playerState.rerollsLeft > 0) {
                                     OutlinedButton(
                                         onClick = { onRollDice(true, playerState.pendingDoubleRocket, false) },
                                         modifier = Modifier.fillMaxWidth()
-                                    ) { Text("RERROLAR") }
+                                    ) { MagicalText("RERROLAR") }
                                 }
                             }
                             playerState.pendingPrompt != null -> {
-                                Text(playerState.pendingPrompt!!.title, color = Color.White, fontSize = 12.sp)
+                                MagicalText(playerState.pendingPrompt!!.title, color = Color.White, fontSize = 12.sp)
                                 playerState.pendingPrompt!!.choices.forEach { choice ->
                                     Button(onClick = { onPromptChoice(choice.id) }, modifier = Modifier.fillMaxWidth()) {
-                                        Text(choice.label, fontSize = 11.sp)
+                                        MagicalText(choice.label, fontSize = 11.sp)
                                     }
                                 }
                             }
@@ -343,7 +343,7 @@ fun RaceTableScreen(
                                 if ((playerState.effectiveRunnerId ?: playerState.activeRunner?.id) == "rocket_scientist") {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Checkbox(doubleRocket, { doubleRocket = it })
-                                        Text("Dobrar movimento", color = Color.White, fontSize = 11.sp)
+                                        MagicalText("Dobrar movimento", color = Color.White, fontSize = 11.sp)
                                     }
                                 }
                                 Button(
@@ -351,11 +351,11 @@ fun RaceTableScreen(
                                     modifier = Modifier.fillMaxWidth().height(46.dp),
                                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFC928))
                                 ) {
-                                    Text("🎲 ROLAR DADO", color = Color(0xFF202020), fontWeight = FontWeight.Black)
+                                    MagicalText("🎲 ROLAR DADO", color = Color(0xFF202020), fontWeight = FontWeight.Black)
                                 }
                                 if ((playerState.effectiveRunnerId ?: playerState.activeRunner?.id) == "legs") {
                                     OutlinedButton(onClick = { onRollDice(false, false, true) }, modifier = Modifier.fillMaxWidth()) {
-                                        Text("TROTE • MOVER 5")
+                                        MagicalText("TROTE • MOVER 5")
                                     }
                                 }
                             }
@@ -373,10 +373,10 @@ fun RaceTableScreen(
             shape = RoundedCornerShape(15.dp)
         ) {
             Column(Modifier.fillMaxSize().padding(9.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text("MILD MILE", color = Color(0xFFFFD54F), fontWeight = FontWeight.Black, fontSize = 14.sp)
-                Text("Corrida ${publicState.raceNumber}/${publicState.maxRaces}", color = Color.LightGray, fontSize = 10.sp)
+                MagicalText("MILD MILE", color = Color(0xFFFFD54F), fontWeight = FontWeight.Black, fontSize = 14.sp)
+                MagicalText("Corrida ${publicState.raceNumber}/${publicState.maxRaces}", color = Color.LightGray, fontSize = 10.sp)
                 Divider(color = Color.DarkGray)
-                Text("JOGADORES", color = MagicalPalette.Blue, fontWeight = FontWeight.Bold, fontSize = 10.sp)
+                MagicalText("JOGADORES", color = MagicalPalette.Blue, fontWeight = FontWeight.Bold, fontSize = 10.sp)
                 publicState.players.forEach { p ->
                     Row(
                         Modifier.fillMaxWidth().clickable { selectedRunnerPlayerId = p.id }.padding(vertical = 3.dp),
@@ -390,12 +390,12 @@ fun RaceTableScreen(
                                 contentDescription = p.activeRunner?.name,
                                 modifier = Modifier.size(30.dp)
                             )
-                        } else Text(p.activeRunner?.icon ?: "🏃", fontSize = 20.sp)
+                        } else MagicalText(p.activeRunner?.icon ?: "🏃", fontSize = 20.sp)
                         Column(Modifier.weight(1f)) {
-                            Text("${p.name} (${p.activeRunner?.name ?: "Sem corredor"})",
+                            MagicalText("${p.name} (${p.activeRunner?.name ?: "Sem corredor"})",
                                 color = Color.White, fontSize = 9.sp, maxLines = 2)
                             val pos = (animatedPositions[p.id] ?: p.position.toFloat()).roundToInt()
-                            Text(if (p.eliminated) "Eliminado" else "Casa $pos • ${p.points} pts",
+                            MagicalText(if (p.eliminated) "Eliminado" else "Casa $pos • ${p.points} pts",
                                 color = Color.LightGray, fontSize = 8.sp)
                         }
                     }
@@ -406,10 +406,10 @@ fun RaceTableScreen(
                     Button(onClick = { if (!isDieRolling) demoRollRequested = true },
                         enabled = !isDieRolling, modifier = Modifier.fillMaxWidth(),
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFC928))) {
-                        Text("🎲 TESTAR DADO", color = Color(0xFF202020), fontWeight = FontWeight.Black, fontSize = 10.sp)
+                        MagicalText("🎲 TESTAR DADO", color = Color(0xFF202020), fontWeight = FontWeight.Black, fontSize = 10.sp)
                     }
                 }
-                Text("EVENTOS", color = Color(0xFFFFD54F), fontWeight = FontWeight.Bold, fontSize = 10.sp)
+                MagicalText("EVENTOS", color = Color(0xFFFFD54F), fontWeight = FontWeight.Bold, fontSize = 10.sp)
                 publicState.logs.asReversed()
                     .filterNot { entry ->
                         val diceResultEntry = entry.contains("rolou ") && entry.contains("🎲")
@@ -421,7 +421,7 @@ fun RaceTableScreen(
                         Surface(color = MagicalPalette.Paper, shape = RoundedCornerShape(8.dp),
                             border = androidx.compose.foundation.BorderStroke(1.dp, Color.Black),
                             modifier = Modifier.fillMaxWidth()) {
-                            Text(formatRaceLog(entry, publicState), color = MagicalPalette.Ink,
+                            MagicalText(formatRaceLog(entry, publicState), color = MagicalPalette.Ink,
                                 fontSize = 9.sp, lineHeight = 10.sp, maxLines = 3,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp))
                         }
@@ -442,8 +442,8 @@ fun RaceTableScreen(
                 Column(Modifier.fillMaxSize().padding(12.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("CORREDORES", color = Color(0xFFFFD54F), fontWeight = FontWeight.Black)
-                        TextButton(onClick = { selectedRunnerPlayerId = null }) { Text("FECHAR") }
+                        MagicalText("CORREDORES", color = Color(0xFFFFD54F), fontWeight = FontWeight.Black)
+                        TextButton(onClick = { selectedRunnerPlayerId = null }) { MagicalText("FECHAR") }
                     }
                     androidx.compose.foundation.lazy.LazyColumn(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -461,14 +461,14 @@ fun RaceTableScreen(
                                     if (image != null) {
                                         androidx.compose.foundation.Image(image, runner.name,
                                             Modifier.size(76.dp))
-                                    } else Text(runner?.icon ?: "🏃", fontSize = 38.sp)
+                                    } else MagicalText(runner?.icon ?: "🏃", fontSize = 38.sp)
                                     Column(Modifier.weight(1f)) {
-                                        Text("${racer.name} (${runner?.name ?: "Sem corredor"})",
+                                        MagicalText("${racer.name} (${runner?.name ?: "Sem corredor"})",
                                             color = Color.Black, fontWeight = FontWeight.Black)
-                                        Text(runner?.powerTitle ?: "Habilidade indisponível",
+                                        MagicalText(runner?.powerTitle ?: "Habilidade indisponível",
                                             color = runner?.let { parseHexColor(it.color) } ?: Color.DarkGray,
                                             fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                                        Text(runner?.ability ?: "Este jogador ainda não selecionou um corredor.",
+                                        MagicalText(runner?.ability ?: "Este jogador ainda não selecionou um corredor.",
                                             color = Color(0xFF222222), fontSize = 11.sp, lineHeight = 14.sp)
                                     }
                                 }
@@ -588,7 +588,7 @@ fun BoardDemoPreview(onDismiss: () -> Unit) {
                 demoMode = true
             )
             TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)) {
-                Text("FECHAR", color = Color.White, fontWeight = FontWeight.Black)
+                MagicalText("FECHAR", color = Color.White, fontWeight = FontWeight.Black)
             }
         }
     }
