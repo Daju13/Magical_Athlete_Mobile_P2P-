@@ -56,9 +56,13 @@ fun RaceTableScreen(
     }
     val boardImage = remember {
         runCatching {
-            val encoded = context.assets.open("BoardMagical.png.base64").bufferedReader().use { it.readText() }
-            val bytes = android.util.Base64.decode(encoded, android.util.Base64.DEFAULT)
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+            val picture = com.caverock.androidsvg.SVG.getFromAsset(context.assets, "BoardMagical.svg")
+                .renderToPicture(1852, 566)
+            val bitmap = android.graphics.Bitmap.createBitmap(
+                1852, 566, android.graphics.Bitmap.Config.ARGB_8888
+            )
+            picture.draw(android.graphics.Canvas(bitmap))
+            bitmap.asImageBitmap()
         }.getOrNull()
     }
     val portraits = remember(publicState.players.map { it.activeRunner?.id }) {
