@@ -261,6 +261,84 @@ class PowerEngineTest {
     }
 
     @Test
+    fun partyAnimalPullsAllOtherRacersTowardItsSpaceSimultaneously() {
+        val party = racer("party", "party_animal", 5)
+        val behind = racer("behind", "legs", 3)
+        val ahead = racer("ahead", "hare", 7)
+        val alreadyThere = racer("same", "coach", 5)
+        val state = ServerGameState(
+            phase = "RACING",
+            currentTurnIndex = 0,
+            currentTurnPlayerId = party.id,
+            players = mutableListOf(party, behind, ahead, alreadyThere)
+        )
+        val engine = PowerEngine(state, {}, {}, {}, rollDie = { 4 })
+
+        engine.startTurn(party.id)
+
+        assertEquals(5, party.position)
+        assertEquals(4, behind.position)
+        assertEquals(6, ahead.position)
+        assertEquals(5, alreadyThere.position)
+    }
+
+    @Test
+    fun partyAnimalPullCarriesSuckerfishWithItsMovingRacer() {
+        val party = racer("party", "party_animal", 5)
+        val moving = racer("moving", "legs", 3)
+        val suckerfish = racer("suckerfish", "suckerfish", 3)
+        val state = ServerGameState(
+            phase = "RACING",
+            currentTurnIndex = 0,
+            currentTurnPlayerId = party.id,
+            players = mutableListOf(party, moving, suckerfish)
+        )
+        val engine = PowerEngine(state, {}, {}, {}, rollDie = { 4 })
+
+        engine.startTurn(party.id)
+
+        assertEquals(4, moving.position)
+        assertEquals(4, suckerfish.position)
+    }
+
+    @Test
+    fun flipFlopSwapResolvesLandingPowersAtBothDestinations() {
+        val flip = racer("flip", "flipflop", 5)
+        val target = racer("target", "legs", 8)
+        val babaAtEight = racer("baba-eight", "baba_yaga", 8)
+        val babaAtFive = racer("baba-five", "baba_yaga", 5)
+        val state = ServerGameState(
+            phase = "RACING",
+            currentTurnIndex = 0,
+            currentTurnPlayerId = flip.id,
+            players = mutableListOf(flip, target, babaAtEight, babaAtFive)
+        )
+        val engine = PowerEngine(state, {}, {}, {}, rollDie = { 4 })
+
+        engine.handleAction(flip.id, "FLIP_${target.id}")
+
+        assertEquals(8, flip.position)
+        assertEquals(5, target.position)
+        org.junit.Assert.assertTrue(flip.tripped)
+        org.junit.Assert.assertTrue(target.tripped)
+    }
+
+    @Test
+    fun copycatPowerResolutionStopsWhenCopycatsWouldFormACycle() {
+        val first = racer("first-copycat", "copycat", 10)
+        val second = racer("second-copycat", "copycat", 10)
+        first.copycatTargetId = second.id
+        second.copycatTargetId = first.id
+        val state = ServerGameState(
+            phase = "RACING",
+            players = mutableListOf(first, second)
+        )
+        val engine = PowerEngine(state, {}, {}, {}, rollDie = { 4 })
+
+        org.junit.Assert.assertFalse(engine.hasPower(first, "hare"))
+    }
+
+    @Test
     fun duelistCanResolveSuccessiveDuelsWhenOpponentsRemainOnItsSpace() {
         val duelist = racer("duelist", "duelist", 5)
         val firstOpponent = racer("first", "legs", 4)
