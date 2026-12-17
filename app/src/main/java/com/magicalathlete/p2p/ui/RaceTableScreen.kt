@@ -348,39 +348,37 @@ fun RaceTableScreen(
                         val center = Offset(base.x + cos(angle) * spread, base.y + sin(angle) * spread)
 
                         val runner = player.activeRunner!!
-                        val accent = parseHexColor(runner.color)
                         val frameSize = minOf(topCellW, bottomCellW)
-                        val frameLeft = center.x - frameSize / 2f
-                        val frameTop = center.y - frameSize / 2f
-
-                        // Moldura colorida e recorte interno: reduz o peão e evita
-                        // que a ilustração invada visualmente as casas vizinhas.
-                        drawRoundRect(
-                            Color(0xFF111820),
-                            topLeft = Offset(frameLeft - 2f, frameTop - 2f),
-                            size = Size(frameSize + 4f, frameSize + 4f),
-                            cornerRadius = CornerRadius(frameSize * 0.2f)
-                        )
                         val image = tokenPortraits[runner.id]
+
+                        // Desenha o PNG sem moldura e preserva a proporção original.
+                        // O bitmap já contém o canal alfa, portanto o tabuleiro aparece
+                        // naturalmente através das áreas transparentes.
                         if (image != null) {
+                            val scale = minOf(
+                                frameSize / image.width.toFloat(),
+                                frameSize / image.height.toFloat()
+                            )
+                            val imageWidth = (image.width * scale).roundToInt()
+                            val imageHeight = (image.height * scale).roundToInt()
                             drawImage(
                                 image,
-                                dstOffset = IntOffset((frameLeft + frameSize * 0.09f).roundToInt(), (frameTop + frameSize * 0.09f).roundToInt()),
-                                dstSize = IntSize((frameSize * 0.82f).roundToInt(), (frameSize * 0.82f).roundToInt())
+                                dstOffset = IntOffset(
+                                    (center.x - imageWidth / 2f).roundToInt(),
+                                    (center.y - imageHeight / 2f).roundToInt()
+                                ),
+                                dstSize = IntSize(imageWidth, imageHeight)
                             )
                         } else {
-                            drawCircle(Color.White, frameSize * 0.35f, center)
-                        }
-                        drawRoundRect(
-                            accent, topLeft = Offset(frameLeft, frameTop),
-                            size = Size(frameSize, frameSize),
-                            cornerRadius = CornerRadius(frameSize * 0.2f), style = Stroke(3f)
-                        )
-                        if (player.id == publicState.currentTurnPlayerId) {
-                            drawRoundRect(
-                                Color(0xFFFFD54F), topLeft = Offset(frameLeft - 4f, frameTop - 4f),
-                                size = Size(frameSize + 8f, frameSize + 8f),
-                                cornerRadius = CornerRadius(frameSize * 0.24f), style = Stroke(3f)
+                            drawCircle(Color.White, frameSize * 0.28f, center)
+                            drawContext.canvas.nativeCanvas.drawText(
+                                runner.icon,
+                                center.x,
+                                center.y + frameSize * 0.12f,
+                                android.graphics.Paint().apply {
+                                    textSize = frameSize * 0.45f
+                                    textAlign = android.graphics.Paint.Align.CENTER
+                                }
                             )
                         }
                     }
