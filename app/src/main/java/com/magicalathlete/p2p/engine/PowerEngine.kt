@@ -397,20 +397,17 @@ class PowerEngine(
             }
         }
 
-        // Duelist may duel more than once while multiple racers still share its space.
-        // Resolve each duel fully before checking the next opponent.
+        // Todos os duelos desta aterrissagem acontecem na casa original.
+        // Se um adversário vencer e sair, o Duelist continua enfrentando quem
+        // ainda estiver nessa casa. Se o próprio Duelist sair, a sequência termina.
+        val duelTile = player.position
         var duelCount = 0
         while (duelCount < state.players.size * 2) {
-            val duelistPlayer = when {
-                hasPower(player, "duelist") -> player
-                else -> getActivePlayers().firstOrNull {
-                    it.id != player.id && it.position == player.position && hasPower(it, "duelist")
-                }
-            } ?: break
-
-            val opponent = getActivePlayers().firstOrNull {
-                it.id != duelistPlayer.id && it.position == duelistPlayer.position
-            } ?: break
+            val activeAtDuelTile = getActivePlayers().filter { it.position == duelTile }
+            val duelistPlayer = activeAtDuelTile.firstOrNull { hasPower(it, "duelist") }
+                ?: break
+            val opponent = activeAtDuelTile.firstOrNull { it.id != duelistPlayer.id }
+                ?: break
 
             val rDuelist = rollDie()
             val rOpp = rollDie()
@@ -421,11 +418,10 @@ class PowerEngine(
             movePlayer(winner, 2, ignoreLandingTriggers = false, source = "DUEL")
             duelCount++
 
-            // If the winner could not leave the shared space, stop to avoid a repeated duel
-            // with no intervening movement (for example, at a blocked track boundary).
+            // Evita repetir o mesmo duelo se o vencedor não conseguir sair.
             if (winner.position == previousWinnerPosition || state.phase != "RACING") break
             if (duelistPlayer.finishedRank != null || duelistPlayer.eliminated) break
-            if (getActivePlayers().none { it.id != duelistPlayer.id && it.position == duelistPlayer.position }) break
+            if (duelistPlayer.position != duelTile) break
         }
 
         val remainingOnTile = getActivePlayers().filter {
