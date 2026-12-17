@@ -5,15 +5,31 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
+object MagicalPalette {
+    val Ink = Color(0xFF08090D)
+    val Panel = Color(0xFF171923)
+    val Paper = Color(0xFFFFF8E8)
+    val Yellow = Color(0xFFFFBD29)
+    val Blue = Color(0xFF3FA4FF)
+    val Orange = Color(0xFFFE4702)
+    val Green = Color(0xFF4EA040)
+    val Pink = Color(0xFFFF70C5)
+    val Purple = Color(0xFFB4419F)
+    val White = Color(0xFFFFFFFF)
+}
+
 private val DarkColors = darkColorScheme(
-    primary = Color(0xFFF59E0B),
-    secondary = Color(0xFF38BDF8),
-    background = Color(0xFF0F172A),
-    surface = Color(0xFF1E293B),
-    onPrimary = Color(0xFF0F172A),
-    onSecondary = Color(0xFF0F172A),
-    onBackground = Color(0xFFF8FAFC),
-    onSurface = Color(0xFFF8FAFC)
+    primary = MagicalPalette.Yellow,
+    secondary = MagicalPalette.Blue,
+    tertiary = MagicalPalette.Pink,
+    background = MagicalPalette.Ink,
+    surface = MagicalPalette.Panel,
+    surfaceVariant = MagicalPalette.Paper,
+    onPrimary = MagicalPalette.Ink,
+    onSecondary = MagicalPalette.Ink,
+    onBackground = MagicalPalette.White,
+    onSurface = MagicalPalette.White,
+    onSurfaceVariant = MagicalPalette.Ink
 )
 
 @Composable
