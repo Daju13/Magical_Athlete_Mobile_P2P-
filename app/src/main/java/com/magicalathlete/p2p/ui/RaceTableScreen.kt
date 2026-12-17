@@ -63,16 +63,14 @@ fun RaceTableScreen(
     demoMode: Boolean = false
 ) {
     val context = LocalContext.current
-    val boardImage = remember {
+    // Cronograma padrão: Mild Mile nas corridas ímpares e Wild Wilds nas pares.
+    val isWildTrack = publicState.raceNumber % 2 == 0
+    val boardAsset = if (isWildTrack) "board_wildwilds.png" else "board_mildmile.png"
+    val boardImage = remember(boardAsset) {
         runCatching {
-            val picture = com.caverock.androidsvg.SVG
-                .getFromAsset(context.assets, "BoardMagical.svg")
-                .renderToPicture(1852, 566)
-            val bitmap = android.graphics.Bitmap.createBitmap(
-                1852, 566, android.graphics.Bitmap.Config.ARGB_8888
-            )
-            picture.draw(android.graphics.Canvas(bitmap))
-            bitmap.asImageBitmap()
+            context.assets.open(boardAsset).use { stream ->
+                BitmapFactory.decodeStream(stream)?.asImageBitmap()
+            }
         }.getOrNull()
     }
 
@@ -217,9 +215,9 @@ fun RaceTableScreen(
                     }
                 }
             ) {
-                val boardScale = minOf(size.width / 1852f, size.height / 566f)
-                val boardWidth = 1852f * boardScale
-                val boardHeight = 566f * boardScale
+                val boardScale = minOf(size.width / 2048f, size.height / 626f)
+                val boardWidth = 2048f * boardScale
+                val boardHeight = 626f * boardScale
                 val originX = (size.width - boardWidth) / 2f
                 val originY = (size.height - boardHeight) / 2f
                 drawRect(MagicalPalette.Panel)
@@ -231,7 +229,7 @@ fun RaceTableScreen(
                     )
                 }
 
-                val trackCenters = svgTrackCenters(size.width, size.height)
+                val trackCenters = boardTrackCenters(size.width, size.height)
                 val activePlayers = publicState.players.filter { it.activeRunner != null && !it.eliminated }
                 val grouped = activePlayers.groupBy {
                     (animatedPositions[it.id] ?: it.position.toFloat()).roundToInt().coerceIn(0, 30)
@@ -300,7 +298,7 @@ fun RaceTableScreen(
                 }
 
                 if (displayedDie in 1..6) {
-                    val dieCenter = Offset(originX + 926f * boardScale, originY + 283f * boardScale)
+                    val dieCenter = Offset(originX + 1024f * boardScale, originY + 313f * boardScale)
                     val dieSize = minOf(boardWidth, boardHeight) * 0.20f
                     rotate(if (isDieRolling) dieRotation else 0f, pivot = dieCenter) {
                         drawAnimatedDie(dieCenter, dieSize, displayedDie, isDieRolling)
@@ -373,7 +371,7 @@ fun RaceTableScreen(
             shape = RoundedCornerShape(15.dp)
         ) {
             Column(Modifier.fillMaxSize().padding(9.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                MagicalText("MILD MILE", color = Color(0xFFFFD54F), fontWeight = FontWeight.Black, fontSize = 14.sp)
+                MagicalText(if (isWildTrack) "WILD WILDS" else "MILD MILE", color = Color(0xFFFFD54F), fontWeight = FontWeight.Black, fontSize = 14.sp)
                 MagicalText("Corrida ${publicState.raceNumber}/${publicState.maxRaces}", color = Color.LightGray, fontSize = 10.sp)
                 Divider(color = Color.DarkGray)
                 MagicalText("JOGADORES", color = MagicalPalette.Blue, fontWeight = FontWeight.Bold, fontSize = 10.sp)
@@ -481,23 +479,27 @@ fun RaceTableScreen(
     }
 }
 
-private fun svgTrackCenters(width: Float, height: Float): List<Offset> {
-    val scale = minOf(width / 1852f, height / 566f)
-    val originX = (width - 1852f * scale) / 2f
-    val originY = (height - 566f * scale) / 2f
-    fun point(x: Float, y: Float) = Offset(originX + x * scale, originY + y * scale)
-    return buildList {
-        add(point(205f, 102f))
-        for (i in 0 until 12) add(point(456.5f + i * 117.55f, 102.5f))
-        add(point(1749.5f, 222f))
-        add(point(1749.5f, 344f))
-        for (i in 0 until 15) add(point(1749.5f - i * 117.5f, 464f))
-        add(point(104.5f, 303f))
+private fun boardTrackCenters(width: Float, height: Float): List<Offset> {
+    // Coordenadas-base do percurso original, convertidas para a arte 2048 x 626.
+    val scale = minOf(width / 2048f, height / 626f)
+    val originX = (width - 2048f * scale) / 2f
+    val originY = (height - 626f * scale) / 2f
+    val xFactor = 2048f / 1852f
+    val yFactor = 626f / 566f
+    fun point(x: Float, y: Float) =
+        Offset(originX + x * xFactor * scale, originY + y * yFactor * scale)
+    return buildList(31) {
+        add(point(205f, 102f)) // 0: START
+        for (i in 0 until 12) add(point(456.5f + i * 117.55f, 102.5f)) // 1..12
+        add(point(1749.5f, 222f)) // 13
+        add(point(1749.5f, 344f)) // 14
+        for (i in 0 until 15) add(point(1749.5f - i * 117.5f, 464f)) // 15..29
+        add(point(104.5f, 303f)) // 30: chegada/pódio
     }
 }
 
 private fun demoTrackPosition(width: Float, height: Float, position: Float): Offset {
-    val centers = svgTrackCenters(width, height)
+    val centers = boardTrackCenters(width, height)
     val low = position.toInt().coerceIn(0, 30)
     val high = (low + 1).coerceAtMost(30)
     val fraction = position - low
