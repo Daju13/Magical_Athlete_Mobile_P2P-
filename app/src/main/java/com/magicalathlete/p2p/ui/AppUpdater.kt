@@ -24,6 +24,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Protocol
 import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
@@ -31,11 +32,14 @@ import java.util.concurrent.TimeUnit
 
 private const val RELEASE_API = "https://api.github.com/repos/Daju13/Magical_Athlete_Mobile_P2P-/releases/latest"
 private const val APK_MIME = "application/vnd.android.package-archive"
+private const val MAX_APK_SIZE_BYTES = 100L * 1024L * 1024L
 private val updateHttpClient by lazy {
     OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(90, TimeUnit.SECONDS)
         .callTimeout(120, TimeUnit.SECONDS)
+        // Avoid the HTTP/2 receive path implicated by the updater crash log.
+        .protocols(listOf(Protocol.HTTP_1_1))
         .build()
 }
 
@@ -151,17 +155,29 @@ fun AppUpdateButton() {
                                         error("Falha ao baixar APK: HTTP ${download.code}.")
                                     }
                                     val body = download.body ?: error("Download do APK vazio.")
+                                    val declaredLength = body.contentLength()
+                                    if (declaredLength > MAX_APK_SIZE_BYTES) {
+                                        error("APK excede o limite de 100 MB.")
+                                    }
                                     val sha256 = MessageDigest.getInstance("SHA-256")
+                                    var downloadedBytes = 0L
                                     body.byteStream().use { input ->
                                         apkFile.outputStream().buffered().use { output ->
                                             val buffer = ByteArray(8 * 1024)
                                             while (true) {
                                                 val count = input.read(buffer)
                                                 if (count < 0) break
+                                                downloadedBytes += count
+                                                if (downloadedBytes > MAX_APK_SIZE_BYTES) {
+                                                    error("Download interrompido: APK excede o limite de 100 MB.")
+                                                }
                                                 output.write(buffer, 0, count)
                                                 sha256.update(buffer, 0, count)
                                             }
                                         }
+                                    }
+                                    if (declaredLength >= 0L && downloadedBytes != declaredLength) {
+                                        error("Download incompleto: tamanho recebido diferente do informado pelo servidor.")
                                     }
                                     sha256.digest().joinToString("") { "%02x".format(it) }
                                 }
