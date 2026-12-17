@@ -64,18 +64,24 @@ class PowerEngine(
         return player.effectiveRunnerId ?: player.activeRunner?.id
     }
 
-    fun hasPower(player: ServerPlayer?, powerId: String): Boolean {
+    fun hasPower(player: ServerPlayer?, powerId: String): Boolean =
+        hasPowerInternal(player, powerId, mutableSetOf())
+
+    private fun hasPowerInternal(
+        player: ServerPlayer?,
+        powerId: String,
+        resolvingCopycats: MutableSet<String>
+    ): Boolean {
         val effId = getEffectiveId(player) ?: return false
         if (effId == powerId) return true
-        if (effId == "copycat" && player != null) {
-            val leaders = getLeaders()
-            if (leaders.isEmpty()) return false
-            val target = leaders.find { it.id == player.copycatTargetId } ?: leaders.first()
-            if (target.id != player.id) {
-                return getEffectiveId(target) == powerId
-            }
-        }
-        return false
+        if (effId != "copycat" || player == null) return false
+        if (!resolvingCopycats.add(player.id)) return false
+
+        val leaders = getLeaders()
+        if (leaders.isEmpty()) return false
+        val target = leaders.find { it.id == player.copycatTargetId } ?: leaders.first()
+        if (target.id == player.id) return false
+        return hasPowerInternal(target, powerId, resolvingCopycats)
     }
 
     private fun notifyPowerTriggered(sourcePlayerId: String, powerName: String) {
@@ -549,18 +555,52 @@ class PowerEngine(
                     if (delta == 0) null else other to delta
                 }
 
-            for ((other, delta) in pullPlan) {
-                if (other.eliminated || other.finishedRank != null) continue
-                movePlayer(other, delta, ignoreLandingTriggers = true, source = "PARTY_PULL")
+            // Party Animal moves the whole field simultaneously. Resolve destinations
+            // from the same snapshot so no racer changes another racer's direction.
+            val destinations = linkedMapOf<String, Int>()
+            pullPlan.forEach { (other, delta) ->
+                if (!other.eliminated && other.finishedRank == null) {
+                    destinations[other.id] = (fromPos[other.id] ?: other.position) + delta
+                }
             }
 
-            if (pullPlan.isNotEmpty()) {
-                val msg = "🥳 Party Animal (${player.name}) moveu ${pullPlan.size} corredor(es) 1 casa em sua direção!"
-                emitLogEvent(msg)
-                notifyPowerTriggered(player.id, "Party Animal")
-                enforceHugeBabyRule()
-                checkFinishers()
-                emitBoardAnimation(fromPos, null, player.name, msg)
+            // Suckerfish travels with any racer that starts moving from its space.
+            // It arrives simultaneously, so it must not trigger stop-together powers.
+            val suckerfishFollowers = linkedSetOf<ServerPlayer>()
+            pullPlan.forEach { (moving, _) ->
+                val start = fromPos[moving.id] ?: moving.position
+                getActivePlayers().filter { follower ->
+                    follower.id != moving.id &&
+                        hasPower(follower, "suckerfish") &&
+                        (fromPos[follower.id] ?: follower.position) == start
+                }.forEach { follower ->
+                    suckerfishFollowers.add(follower)
+                    destinations[follower.id] = destinations[moving.id] ?: moving.position
+                }
+            }
+
+            destinations.forEach { (id, destination) ->
+                getPlayer(id)?.let { racer ->
+                    if (!racer.eliminated && racer.finishedRank == null) {
+                        racer.position = destination.coerceIn(0, state.trackLength)
+                    }
+                }
+            }
+
+            suckerfishFollowers.forEach { follower ->
+                emitLogEvent("🐟 Suckerfish (${follower.name}) acompanhou o movimento coletivo do Party Animal!")
+                notifyPowerTriggered(follower.id, "Suckerfish")
+            }
+
+            val msg = "🥳 Party Animal (${player.name}) moveu os outros corredores 1 casa em sua direção!"
+            emitLogEvent(msg)
+            notifyPowerTriggered(player.id, "Party Animal")
+            enforceHugeBabyRule()
+            checkFinishers()
+            emitBoardAnimation(fromPos, null, player.name, msg)
+            if (state.phase != "RACING") {
+                onBroadcastState()
+                return
             }
         }
 
@@ -993,13 +1033,23 @@ class PowerEngine(
                 val target = getPlayer(choiceId.removePrefix("FLIP_"))
                 if (target != null) {
                     val myPos = player.position
-                    player.position = target.position
+                    val targetPos = target.position
+                    // Flip Flop is a simultaneous warp: neither racer passes through
+                    // the other, but both resolve powers that care about stopping.
+                    player.position = targetPos
                     target.position = myPos
                     val msg = "🔄 Flip Flop (${player.name}) trocou de casa com ${target.name}!"
                     emitLogEvent(msg)
                     notifyPowerTriggered(player.id, "Flip Flop")
                     enforceHugeBabyRule()
-                    checkFinishers()
+                    if (!checkFinishers() && state.phase == "RACING") {
+                        resolveLandingEffects(player)
+                        if (state.phase == "RACING" && !target.eliminated && target.finishedRank == null) {
+                            resolveLandingEffects(target)
+                        }
+                        enforceHugeBabyRule()
+                        checkFinishers()
+                    }
                     endTurnChecks(player)
                     if (state.phase == "RACING") advanceTurn()
                     emitBoardAnimation(fromPos, null, player.name, msg)
