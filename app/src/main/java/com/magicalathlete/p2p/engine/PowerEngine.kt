@@ -353,7 +353,6 @@ class PowerEngine(
         if (checkFinishers()) return
 
         if (!ignoreLandingTriggers && player.position in 1 until finishLine) {
-            resolveBabaYagaForStoppedPlayers(listOf(player))
             resolveLandingEffects(player)
             enforceHugeBabyRule()
             if (checkFinishers()) return
@@ -372,39 +371,6 @@ class PowerEngine(
                     notifyPowerTriggered(sf.id, "Suckerfish")
                     movePlayer(sf, diff, ignoreLandingTriggers = true, source = "SUCKERFISH")
                 }
-            }
-        }
-    }
-
-    /**
-     * Resolves Baba Yaga's stop-together effect from the authoritative player list.
-     * This routine is safe for ordinary arrivals, warps and simultaneous swaps.
-     */
-    private fun resolveBabaYagaForStoppedPlayers(stoppedPlayers: List<ServerPlayer>) {
-        val active = state.players.filter {
-            it.activeRunner != null && !it.eliminated && it.finishedRank == null
-        }
-        for (arriving in stoppedPlayers.distinctBy { it.id }) {
-            if (arriving !in active) continue
-            val baba = active.firstOrNull { candidate ->
-                candidate.id != arriving.id &&
-                    candidate.position == arriving.position &&
-                    hasPower(candidate, "baba_yaga")
-            }
-            if (baba != null && !arriving.tripped) {
-                arriving.tripped = true
-                emitLogEvent("🏚️ Baba Yaga (${baba.name}) derrubou ${arriving.name} na casa ${arriving.position}!")
-                notifyPowerTriggered(baba.id, "Baba Yaga")
-            }
-            if (hasPower(arriving, "baba_yaga")) {
-                active.filter { it.id != arriving.id && it.position == arriving.position }
-                    .forEach { victim ->
-                        if (!victim.tripped) {
-                            victim.tripped = true
-                            emitLogEvent("🏚️ Baba Yaga (${arriving.name}) derrubou ${victim.name} na casa ${arriving.position}!")
-                            notifyPowerTriggered(arriving.id, "Baba Yaga")
-                        }
-                    }
             }
         }
     }
@@ -1077,7 +1043,8 @@ class PowerEngine(
                     notifyPowerTriggered(player.id, "Flip Flop")
                     enforceHugeBabyRule()
                     if (!checkFinishers() && state.phase == "RACING") {
-                        resolveBabaYagaForStoppedPlayers(listOf(player, target))
+                        // Flip Flop troca os dois corredores simultaneamente.
+                        // A regra oficial exclui esse tipo de chegada do efeito de Baba Yaga.
                         resolveLandingEffects(player)
                         if (state.phase == "RACING" && !target.eliminated && target.finishedRank == null) {
                             resolveLandingEffects(target)
