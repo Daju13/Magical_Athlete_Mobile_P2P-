@@ -256,7 +256,7 @@ fun PodiumScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column {
-                            Text(p.name, color = MagicalPalette.Ink, fontWeight = FontWeight.Black, fontSize = 16.sp)
+                            Text(p.name, color = MagicalPalette.White, fontWeight = FontWeight.Black, fontSize = 16.sp)
                             Text(
                                 text = "${p.activeRunner?.icon ?: ""} ${p.activeRunner?.name ?: ""} • ${
                                     when (p.finishedRank) {
@@ -265,7 +265,7 @@ fun PodiumScreen(
                                         else -> "Casa ${p.position}"
                                     }
                                 }",
-                                color = Color(0xFF3D4148),
+                                color = Color(0xFFE2E8F0),
                                 fontSize = 12.sp
                             )
                         }
