@@ -325,135 +325,136 @@ fun WaitingLobbyScreen(
             createWifiQrBitmap(networkName, groupPassphrase)
         } else null
     }
+    val players = publicState.players.take(5)
 
-    // Use one LazyColumn for the entire screen. Nesting it inside verticalScroll
-    // gives the lazy list infinite height constraints and crashes during measure.
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+    Column(
+        modifier = Modifier.fillMaxSize().background(MagicalPalette.Ink).padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    "Sala de Espera (${publicState.players.size}/5)",
-                    color = Color(0xFFF59E0B),
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Black
-                )
-                TextButton(onClick = { showAudioSettings = true }) {
-                    Text("ÁUDIO", color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("MAGICAL ATHLETE", color = MagicalPalette.Yellow, fontSize = 21.sp,
+                    fontWeight = FontWeight.Black)
+                Surface(color = MagicalPalette.Paper, shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(3.dp, Color.Black)) {
+                    Text("SALA DE ESPERA", color = MagicalPalette.Ink, fontSize = 19.sp,
+                        fontWeight = FontWeight.Black, modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp))
+                }
+            }
+            TextButton(onClick = { showAudioSettings = true }) {
+                Text("♪ ÁUDIO", color = MagicalPalette.Blue, fontWeight = FontWeight.Black)
+            }
+        }
+
+        Surface(color = MagicalPalette.Paper, shape = RoundedCornerShape(16.dp),
+            border = BorderStroke(3.dp, Color.Black), modifier = Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("\${players.size} DE 5 COMPETIDORES", color = MagicalPalette.Ink,
+                    fontWeight = FontWeight.Black, fontSize = 17.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    repeat(5) { index ->
+                        Surface(modifier = Modifier.size(22.dp), shape = RoundedCornerShape(50),
+                            color = if (index < players.size) MagicalPalette.Yellow else Color.White,
+                            border = BorderStroke(2.dp, Color.Black)) {}
+                    }
                 }
             }
         }
 
-        if (isHost && networkName.isNotBlank()) {
-            item {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF1E293B)),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        if (qrBitmap != null) {
-                            Image(
-                                bitmap = qrBitmap.asImageBitmap(),
-                                contentDescription = "QR Code com SSID e senha da sala",
-                                modifier = Modifier.size(112.dp),
-                                contentScale = ContentScale.Fit
-                            )
+        Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.weight(1f).fillMaxHeight(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                repeat(5) { index ->
+                    val player = players.getOrNull(index)
+                    val accent = when (index % 4) {
+                        0 -> MagicalPalette.Yellow
+                        1 -> MagicalPalette.Blue
+                        2 -> MagicalPalette.Green
+                        else -> MagicalPalette.Pink
+                    }
+                    Card(modifier = Modifier.weight(1f).fillMaxHeight(),
+                        colors = CardDefaults.cardColors(containerColor = MagicalPalette.Paper),
+                        border = BorderStroke(3.dp, Color.Black), shape = RoundedCornerShape(17.dp)) {
+                        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Surface(color = accent, modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(topStart = 13.dp, topEnd = 13.dp)) {
+                                Text(when {
+                                    player == null -> "VAGA \${index + 1}"
+                                    player.isHost -> "HOST"
+                                    else -> "JOGADOR \${index + 1}"
+                                }, color = Color.Black, fontWeight = FontWeight.Black,
+                                    fontSize = 12.sp, modifier = Modifier.padding(vertical = 8.dp),
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                            }
+                            Spacer(Modifier.weight(1f))
+                            if (player != null) {
+                                Surface(color = Color.White, shape = RoundedCornerShape(50),
+                                    border = BorderStroke(3.dp, Color.Black), modifier = Modifier.size(56.dp)) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text("\${player.name.firstOrNull()?.uppercaseChar() ?: '?'}",
+                                            color = MagicalPalette.Purple, fontSize = 27.sp, fontWeight = FontWeight.Black)
+                                    }
+                                }
+                                Text(player.name, color = MagicalPalette.Ink, fontWeight = FontWeight.Black,
+                                    fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                    maxLines = 2, modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp))
+                                Text(if (player.isHost) "CRIADOR DA SALA" else "CONECTADO",
+                                    color = MagicalPalette.Green, fontSize = 9.sp, fontWeight = FontWeight.Black)
+                            } else {
+                                Text("+", color = Color(0xFF718096), fontSize = 42.sp, fontWeight = FontWeight.Black)
+                                Text("AGUARDANDO\nJOGADOR...", color = Color(0xFF475569),
+                                    fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                            }
+                            Spacer(Modifier.weight(1f))
                         }
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                            Text("REDE DO HOST", color = Color(0xFF38BDF8), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Text("SSID: $networkName", color = Color.White, fontSize = 12.sp)
-                            Text("Senha: $groupPassphrase", color = Color(0xFFCBD5E1), fontSize = 12.sp)
-                            Text(
-                                "Escaneie o QR no aparelho cliente ou digite os dados manualmente.",
-                                color = Color(0xFF94A3B8),
-                                fontSize = 10.sp
-                            )
-                        }
+                    }
+                }
+            }
+
+            if (isHost && networkName.isNotBlank()) {
+                Card(modifier = Modifier.width(205.dp).fillMaxHeight(),
+                    colors = CardDefaults.cardColors(containerColor = MagicalPalette.Paper),
+                    border = BorderStroke(3.dp, Color.Black), shape = RoundedCornerShape(17.dp)) {
+                    Column(Modifier.fillMaxSize().padding(8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.SpaceEvenly) {
+                        Text("CONVITE PARA A CORRIDA", color = MagicalPalette.Ink,
+                            fontSize = 12.sp, fontWeight = FontWeight.Black,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        if (qrBitmap != null) Image(bitmap = qrBitmap.asImageBitmap(),
+                            contentDescription = "QR Code com SSID e senha da sala",
+                            modifier = Modifier.size(112.dp), contentScale = ContentScale.Fit)
+                        Text("REDE DA SALA", color = MagicalPalette.Purple, fontWeight = FontWeight.Black, fontSize = 11.sp)
+                        Text(networkName, color = MagicalPalette.Ink, fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text("Senha: $groupPassphrase", color = MagicalPalette.Ink, fontSize = 10.sp)
                     }
                 }
             }
         }
 
-        items(publicState.players) { player ->
-            Card(
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF1E293B)),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(player.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                    Text(
-                        if (player.isHost) "HOST" else "PRONTO",
-                        color = if (player.isHost) Color(0xFFF59E0B) else Color(0xFF4ADE80),
-                        fontWeight = FontWeight.Black,
-                        fontSize = 12.sp
-                    )
-                }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            OutlinedButton(onClick = onBackToHome, border = BorderStroke(3.dp, Color.Black),
+                colors = ButtonDefaults.outlinedButtonColors(containerColor = MagicalPalette.Paper),
+                modifier = Modifier.weight(0.9f).height(48.dp), shape = RoundedCornerShape(15.dp)) {
+                Text("VOLTAR À HOME", color = MagicalPalette.Ink, fontWeight = FontWeight.Black, fontSize = 12.sp)
             }
-        }
-
-        item {
-            if (isHost) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(
-                        onClick = onBackToHome,
-                        border = BorderStroke(1.dp, Color(0xFFFCA5A5)),
-                        modifier = Modifier.fillMaxWidth().height(46.dp),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Text(
-                            "VOLTAR À HOME • ENCERRAR SALA",
-                            color = Color(0xFFFCA5A5),
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp
-                        )
-                    }
-                    Button(
-                        onClick = onStartGame,
-                        enabled = publicState.players.size >= 2,
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF22C55E)),
-                        modifier = Modifier.fillMaxWidth().height(52.dp),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Text(
-                            if (publicState.players.size >= 2) "INICIAR CAMPEONATO (${publicState.players.size} JOGADORES)"
-                            else "AGUARDANDO PELOS MENOS 2 JOGADORES...",
-                            color = Color(0xFF0F172A),
-                            fontWeight = FontWeight.Black
-                        )
-                    }
-                }
-            } else {
-                Text(
-                    "Aguardando o Host iniciar a partida...",
-                    color = Color(0xFF94A3B8),
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.padding(vertical = 12.dp)
-                )
+            Button(onClick = onStartGame, enabled = players.size >= 2,
+                colors = ButtonDefaults.buttonColors(containerColor = MagicalPalette.Yellow),
+                modifier = Modifier.weight(2.1f).height(52.dp), shape = RoundedCornerShape(17.dp),
+                elevation = ButtonDefaults.buttonElevation(defaultElevation = 3.dp)) {
+                Text(if (players.size >= 2) "⚑  INICIAR CAMPEONATO" else "AGUARDANDO 2 JOGADORES...",
+                    color = MagicalPalette.Ink, fontWeight = FontWeight.Black, fontSize = 18.sp)
             }
+            if (!isHost) Text("Aguardando o Host iniciar...", color = MagicalPalette.Paper,
+                fontSize = 11.sp, modifier = Modifier.weight(1f))
         }
     }
 
-    if (showAudioSettings) {
-        AudioSettingsDialog(audioManager, onDismiss = { showAudioSettings = false })
-    }
+    if (showAudioSettings) AudioSettingsDialog(audioManager, onDismiss = { showAudioSettings = false })
 }
 
 private fun createWifiQrBitmap(ssid: String, passphrase: String): Bitmap? = runCatching {
