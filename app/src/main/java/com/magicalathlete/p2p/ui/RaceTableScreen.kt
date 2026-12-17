@@ -361,14 +361,24 @@ fun RaceTableScreen(
                             )
                             val imageWidth = (image.width * scale).roundToInt()
                             val imageHeight = (image.height * scale).roundToInt()
-                            drawImage(
-                                image,
-                                dstOffset = IntOffset(
-                                    (center.x - imageWidth / 2f).roundToInt(),
-                                    (center.y - imageHeight / 2f).roundToInt()
-                                ),
-                                dstSize = IntSize(imageWidth, imageHeight)
-                            )
+                            // As casas 1 a 13 percorrem o topo/direita:
+                            // os corredores devem olhar para a direita. A partir
+                            // da casa 14, no trecho inferior, passam a olhar à esquerda.
+                            val facingRight = position < 14f
+                            drawContext.transform.scale(
+                                scaleX = if (facingRight) -1f else 1f,
+                                scaleY = 1f,
+                                pivot = center
+                            ) {
+                                drawImage(
+                                    image,
+                                    dstOffset = IntOffset(
+                                        (center.x - imageWidth / 2f).roundToInt(),
+                                        (center.y - imageHeight / 2f).roundToInt()
+                                    ),
+                                    dstSize = IntSize(imageWidth, imageHeight)
+                                )
+                            }
                         } else {
                             drawCircle(Color.White, frameSize * 0.28f, center)
                             drawContext.canvas.nativeCanvas.drawText(
