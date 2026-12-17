@@ -86,7 +86,7 @@ fun AppUpdateButton() {
             status = "Autorize a instalação de apps desta fonte e toque novamente."
             val settingsIntent = Intent(
                 Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                Uri.parse("package:\${context.packageName}")
+                Uri.parse("package:${context.packageName}")
             ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(settingsIntent)
             return
@@ -94,7 +94,7 @@ fun AppUpdateButton() {
 
         val apkUri = FileProvider.getUriForFile(
             context,
-            "\${context.packageName}.fileprovider",
+            "${context.packageName}.fileprovider",
             file
         )
         val installIntent = Intent(Intent.ACTION_VIEW).apply {
@@ -136,7 +136,7 @@ fun AppUpdateButton() {
                         val releaseJson = updateHttpClient.newCall(metadataRequest)
                             .execute().use { response ->
                                 if (!response.isSuccessful) {
-                                    throw IOException("GitHub respondeu HTTP \${response.code}.")
+                                    throw IOException("GitHub respondeu HTTP ${response.code}.")
                                 }
                                 JSONObject(
                                     response.body?.string()
@@ -151,7 +151,7 @@ fun AppUpdateButton() {
                         }
 
                         val tag = releaseJson.optString("tag_name")
-                        val buildNumber = Regex("^build-(\\\\d+)$")
+                        val buildNumber = Regex("^build-(\\d+)$")
                             .matchEntire(tag)
                             ?.groupValues
                             ?.get(1)
@@ -204,7 +204,7 @@ fun AppUpdateButton() {
                         }
                         if (expectedSize > MAX_APK_SIZE_BYTES) {
                             throw IOException(
-                                "APK excede o limite permitido de \${MAX_APK_SIZE_BYTES / (1024L * 1024L)} MB."
+                                "APK excede o limite permitido de ${MAX_APK_SIZE_BYTES / (1024L * 1024L)} MB."
                             )
                         }
 
@@ -284,9 +284,9 @@ fun AppUpdateButton() {
                             downloadedApk = result.file
                             downloadProgress = 1f
                             status = if (result.hashVerified) {
-                                "Build \${result.buildNumber} baixada e validada. Toque para instalar."
+                                "Build ${result.buildNumber} baixada e validada. Toque para instalar."
                             } else {
-                                "Build \${result.buildNumber} baixada. Hash SHA-256 não publicado; toque para instalar."
+                                "Build ${result.buildNumber} baixada. Hash SHA-256 não publicado; toque para instalar."
                             }
                             installDownloadedApk(result.file)
                         }
@@ -325,9 +325,9 @@ fun AppUpdateButton() {
                 .padding(top = 6.dp)
         )
         Text(
-            text = "\${((downloadProgress ?: 0f) * 100).toInt()}% • " +
-                "\${downloadedBytes / (1024L * 1024L)} / " +
-                "\${totalBytes / (1024L * 1024L)} MB",
+            text = "${((downloadProgress ?: 0f) * 100).toInt()}% • " +
+                "${downloadedBytes / (1024L * 1024L)} / " +
+                "${totalBytes / (1024L * 1024L)} MB",
             color = Color(0xFFCBD5E1),
             fontSize = 11.sp
         )
@@ -382,7 +382,7 @@ private suspend fun downloadApk(
             try {
                 response.use { download ->
                     if (!download.isSuccessful) {
-                        throw IOException("Falha ao baixar APK: HTTP \${download.code}.")
+                        throw IOException("Falha ao baixar APK: HTTP ${download.code}.")
                     }
 
                     val body = download.body
