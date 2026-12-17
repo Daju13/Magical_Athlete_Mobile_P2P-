@@ -302,6 +302,40 @@ class PowerEngineTest {
     }
 
     @Test
+    fun gunkReducesAnotherRacersMainMoveByOne() {
+        val state = runTurn(
+            runnerId = "legs",
+            dieRolls = listOf(4),
+            otherRunnerId = "gunk",
+            otherPosition = 20
+        )
+        assertEquals(3, state.players.first().position)
+    }
+
+    @Test
+    fun gunkDoesNotReduceItsOwnMainMove() {
+        val state = runTurn(
+            runnerId = "gunk",
+            dieRolls = listOf(4),
+            otherRunnerId = "legs",
+            otherPosition = 20
+        )
+        assertEquals(4, state.players.first().position)
+    }
+
+    @Test
+    fun gunkAlsoReducesLegsAlternativeMainMove() {
+        val state = runTurn(
+            runnerId = "legs",
+            dieRolls = emptyList(),
+            otherRunnerId = "gunk",
+            otherPosition = 20,
+            jogLegs = true
+        )
+        assertEquals(4, state.players.first().position)
+    }
+
+    @Test
     fun flipFlopSwapResolvesLandingPowersAtBothDestinations() {
         val flip = racer("flip", "flipflop", 5)
         val target = racer("target", "legs", 8)
