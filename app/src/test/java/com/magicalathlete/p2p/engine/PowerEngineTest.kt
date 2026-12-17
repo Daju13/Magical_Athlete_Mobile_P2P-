@@ -353,8 +353,28 @@ class PowerEngineTest {
 
         assertEquals(8, flip.position)
         assertEquals(5, target.position)
-        org.junit.Assert.assertTrue(flip.tripped)
-        org.junit.Assert.assertTrue(target.tripped)
+        // A troca é simultânea: pela regra oficial, nenhum dos dois tropeça
+        // apenas por aterrissar junto de Baba Yaga nessa mesma resolução.
+        org.junit.Assert.assertFalse(flip.tripped)
+        org.junit.Assert.assertFalse(target.tripped)
+    }
+
+    @Test
+    fun ordinaryArrivalAtStationaryBabaYagaTripsTheArrivingRacer() {
+        val arriving = racer("arriving", "legs", 4)
+        val baba = racer("baba", "baba_yaga", 5)
+        val other = racer("other", "hare", 20)
+        val state = ServerGameState(
+            phase = "RACING",
+            currentTurnIndex = 0,
+            currentTurnPlayerId = arriving.id,
+            players = mutableListOf(arriving, baba, other)
+        )
+        val engine = PowerEngine(state, {}, {}, {}, rollDie = { 1 })
+
+        engine.movePlayer(arriving, 1)
+
+        org.junit.Assert.assertTrue(arriving.tripped)
     }
 
     @Test
