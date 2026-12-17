@@ -140,21 +140,43 @@ fun AppUpdateButton() {
                                 .header("Accept", "application/octet-stream")
                                 .header("User-Agent", "MagicalAthlete-Android-Updater")
                                 .build()
-                            val apkBytes = updateHttpClient.newCall(downloadRequest).execute().use { download ->
-                                if (!download.isSuccessful) error("Falha ao baixar APK: HTTP ${download.code}.")
-                                download.body?.bytes() ?: error("Download do APK vazio.")
+                            val updateDir = File(context.cacheDir, "updates")
+                            if (!updateDir.exists() && !updateDir.mkdirs()) {
+                                error("Não foi possível preparar o armazenamento temporário da atualização.")
                             }
-                            if (digest != null) {
-                                val actual = MessageDigest.getInstance("SHA-256")
-                                    .digest(apkBytes)
-                                    .joinToString("") { "%02x".format(it) }
-                                if (!actual.equals(digest, ignoreCase = true)) {
-                                    error("A validação SHA-256 falhou. O APK foi descartado.")
-                                }
-                            }
-                            val updateDir = File(context.cacheDir, "updates").apply { mkdirs() }
                             val apkFile = File(updateDir, "magical-athlete-update.apk")
-                            apkFile.writeBytes(apkBytes)
+                            val actualDigest = try {
+                                updateHttpClient.newCall(downloadRequest).execute().use { download ->
+                                    if (!download.isSuccessful) {
+                                        error("Falha ao baixar APK: HTTP ${download.code}.")
+                                    }
+                                    val body = download.body ?: error("Download do APK vazio.")
+                                    val sha256 = MessageDigest.getInstance("SHA-256")
+                                    body.byteStream().use { input ->
+                                        apkFile.outputStream().buffered().use { output ->
+                                            val buffer = ByteArray(8 * 1024)
+                                            while (true) {
+                                                val count = input.read(buffer)
+                                                if (count < 0) break
+                                                output.write(buffer, 0, count)
+                                                sha256.update(buffer, 0, count)
+                                            }
+                                        }
+                                    }
+                                    sha256.digest().joinToString("") { "%02x".format(it) }
+                                }
+                            } catch (error: Exception) {
+                                apkFile.delete()
+                                throw error
+                            }
+                            if (digest != null && !actualDigest.equals(digest, ignoreCase = true)) {
+                                apkFile.delete()
+                                error("A validação SHA-256 falhou. O APK foi descartado.")
+                            }
+                            if (!apkFile.isFile || apkFile.length() == 0L) {
+                                apkFile.delete()
+                                error("Download do APK vazio ou incompleto.")
+                            }
                             UpdateResult.Downloaded(apkFile, buildNumber, digest != null)
                         }
                     }
