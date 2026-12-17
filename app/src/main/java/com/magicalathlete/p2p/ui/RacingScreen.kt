@@ -31,11 +31,12 @@ fun RacingControlScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .background(MagicalPalette.Ink)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Surface(
-            color = if (playerState.isMyTurn) Color(0xFF14532D) else Color(0xFF1E293B),
+            color = if (playerState.isMyTurn) Color(0xFF14532D) else MagicalPalette.Panel,
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -62,9 +63,9 @@ fun RacingControlScreen(
                 }
                 Button(
                     onClick = onOpenBoard,
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF38BDF8))
+                    colors = ButtonDefaults.buttonColors(containerColor = MagicalPalette.Blue)
                 ) {
-                    Text("Ver Pista", color = Color(0xFF0F172A), fontWeight = FontWeight.Black)
+                    Text("Ver Pista", color = MagicalPalette.Ink, fontWeight = FontWeight.Black)
                 }
             }
         }
@@ -104,7 +105,7 @@ fun RacingControlScreen(
                     )
                     Button(
                         onClick = { onPromptChoice("ACCEPT_ROLL") },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF22C55E)),
+                        colors = ButtonDefaults.buttonColors(containerColor = MagicalPalette.Green),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text("✓ MANTER RESULTADO", color = Color(0xFF052E16), fontWeight = FontWeight.Black)
@@ -140,7 +141,7 @@ fun RacingControlScreen(
                     prompt.choices.forEach { choice ->
                         Button(
                             onClick = { onPromptChoice(choice.id) },
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF59E0B)),
+                            colors = ButtonDefaults.buttonColors(containerColor = MagicalPalette.Yellow),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
@@ -224,6 +225,7 @@ fun PodiumScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .background(MagicalPalette.Ink)
             .padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -253,7 +255,7 @@ fun PodiumScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column {
-                            Text(p.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                            Text(p.name, color = MagicalPalette.Ink, fontWeight = FontWeight.Black, fontSize = 16.sp)
                             Text(
                                 text = "${p.activeRunner?.icon ?: ""} ${p.activeRunner?.name ?: ""} • ${
                                     when (p.finishedRank) {
@@ -262,7 +264,7 @@ fun PodiumScreen(
                                         else -> "Casa ${p.position}"
                                     }
                                 }",
-                                color = Color(0xFF94A3B8),
+                                color = Color(0xFF3D4148),
                                 fontSize = 12.sp
                             )
                         }
