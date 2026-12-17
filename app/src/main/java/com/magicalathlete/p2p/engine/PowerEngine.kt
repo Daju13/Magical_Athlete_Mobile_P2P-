@@ -375,6 +375,23 @@ class PowerEngine(
         }
     }
 
+    /**
+     * Revalidates Baba Yaga after simultaneous position changes (Flip Flop).
+     * A swap is a warp, not a path movement: each arriving racer must independently
+     * resolve the occupied destination, regardless of the other racer's resolution.
+     */
+    private fun resolveBabaYagaAtLanding(player: ServerPlayer) {
+        if (player.eliminated || player.finishedRank != null) return
+        val baba = getPlayersInTurnOrder(player.id).firstOrNull {
+            it.id != player.id && it.position == player.position && hasPower(it, "baba_yaga")
+        } ?: return
+        if (!player.tripped) {
+            player.tripped = true
+            emitLogEvent("🏚️ Baba Yaga (${baba.name}) derrubou ${player.name} na casa ${player.position}!")
+            notifyPowerTriggered(baba.id, "Baba Yaga")
+        }
+    }
+
     private fun resolveLandingEffects(player: ServerPlayer) {
         // Wild Wilds: efeitos do tabuleiro são resolvidos no pouso, separados do movimento principal.
         if (state.raceNumber % 2 == 0) {
@@ -1044,8 +1061,10 @@ class PowerEngine(
                     enforceHugeBabyRule()
                     if (!checkFinishers() && state.phase == "RACING") {
                         resolveLandingEffects(player)
+                        resolveBabaYagaAtLanding(player)
                         if (state.phase == "RACING" && !target.eliminated && target.finishedRank == null) {
                             resolveLandingEffects(target)
+                            resolveBabaYagaAtLanding(target)
                         }
                         enforceHugeBabyRule()
                         checkFinishers()
