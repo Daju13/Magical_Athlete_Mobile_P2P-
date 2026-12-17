@@ -187,7 +187,7 @@ fun RaceTableScreen(
     )
 
     Row(
-        Modifier.fillMaxSize().background(Color(0xFF202629)).padding(7.dp),
+        Modifier.fillMaxSize().background(MagicalPalette.Ink).padding(7.dp),
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         Box(Modifier.weight(1f).fillMaxHeight()) {
@@ -222,7 +222,7 @@ fun RaceTableScreen(
                 val boardHeight = 566f * boardScale
                 val originX = (size.width - boardWidth) / 2f
                 val originY = (size.height - boardHeight) / 2f
-                drawRect(Color(0xFF171D20))
+                drawRect(MagicalPalette.Panel)
                 boardImage?.let { image ->
                     drawImage(
                         image = image,
@@ -312,7 +312,7 @@ fun RaceTableScreen(
                 Card(
                     Modifier.align(Alignment.Center).widthIn(max = 245.dp),
                     colors = CardDefaults.cardColors(containerColor = Color(0xEE172126)),
-                    border = androidx.compose.foundation.BorderStroke(2.dp, Color(0xFFFFD54F)),
+                    border = androidx.compose.foundation.BorderStroke(2.dp, MagicalPalette.Yellow),
                     shape = RoundedCornerShape(14.dp)
                 ) {
                     Column(
@@ -368,14 +368,15 @@ fun RaceTableScreen(
 
         Card(
             Modifier.width(178.dp).fillMaxHeight(),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF171D20)),
-            shape = RoundedCornerShape(12.dp)
+            colors = CardDefaults.cardColors(containerColor = MagicalPalette.Panel),
+            border = androidx.compose.foundation.BorderStroke(3.dp, Color.Black),
+            shape = RoundedCornerShape(15.dp)
         ) {
             Column(Modifier.fillMaxSize().padding(9.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text("MILD MILE", color = Color(0xFFFFD54F), fontWeight = FontWeight.Black, fontSize = 14.sp)
                 Text("Corrida ${publicState.raceNumber}/${publicState.maxRaces}", color = Color.LightGray, fontSize = 10.sp)
                 Divider(color = Color.DarkGray)
-                Text("JOGADORES", color = Color(0xFF8ED7F5), fontWeight = FontWeight.Bold, fontSize = 10.sp)
+                Text("JOGADORES", color = MagicalPalette.Blue, fontWeight = FontWeight.Bold, fontSize = 10.sp)
                 publicState.players.forEach { p ->
                     Row(
                         Modifier.fillMaxWidth().clickable { selectedRunnerPlayerId = p.id }.padding(vertical = 3.dp),
@@ -409,10 +410,22 @@ fun RaceTableScreen(
                     }
                 }
                 Text("EVENTOS", color = Color(0xFFFFD54F), fontWeight = FontWeight.Bold, fontSize = 10.sp)
-                publicState.logs.take(14).forEach { entry ->
-                    Text(formatRaceLog(entry, publicState), color = Color(0xFFE2E2E2),
-                        fontSize = 9.sp, lineHeight = 10.sp, maxLines = 3)
-                }
+                publicState.logs.asReversed()
+                    .filterNot { entry ->
+                        val diceResultEntry = entry.contains("rolou ") && entry.contains("🎲")
+                        diceResultEntry && animationEvent?.dieValue != null &&
+                            (isDieRolling || displayedDie != animationEvent.dieValue)
+                    }
+                    .take(14)
+                    .forEach { entry ->
+                        Surface(color = MagicalPalette.Paper, shape = RoundedCornerShape(8.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, Color.Black),
+                            modifier = Modifier.fillMaxWidth()) {
+                            Text(formatRaceLog(entry, publicState), color = MagicalPalette.Ink,
+                                fontSize = 9.sp, lineHeight = 10.sp, maxLines = 3,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp))
+                        }
+                    }
             }
         }
     }
@@ -516,7 +529,9 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawAnimatedDie(
     val topLeft = Offset(center.x - half, center.y - half)
     drawRoundRect(Color.Black.copy(alpha = 0.45f), Offset(topLeft.x + 6f, topLeft.y + 8f), Size(size, size), CornerRadius(size * 0.2f))
     drawRoundRect(if (rolling) Color(0xFFFEF3C7) else Color.White, topLeft, Size(size, size), CornerRadius(size * 0.2f))
-    drawRoundRect(Color(0xFFF59E0B), topLeft, Size(size, size), CornerRadius(size * 0.2f), style = Stroke(4f))
+    drawRoundRect(Color.Black, topLeft, Size(size, size), CornerRadius(size * 0.2f), style = Stroke(6f))
+    drawRoundRect(MagicalPalette.Yellow, Offset(topLeft.x + 3f, topLeft.y + 3f),
+        Size(size - 6f, size - 6f), CornerRadius(size * 0.18f), style = Stroke(3f))
     val d = size * 0.26f
     val pip = size * 0.085f
     val offsets = when (value) {
