@@ -3,6 +3,7 @@ package com.magicalathlete.p2p.ui
 import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
 import android.widget.Toast
+import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
