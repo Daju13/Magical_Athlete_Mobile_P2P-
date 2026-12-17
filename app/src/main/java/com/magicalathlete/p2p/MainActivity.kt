@@ -292,18 +292,18 @@ private fun TopHudBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .padding(horizontal = 14.dp, vertical = 0.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column {
-                Text(
+                MagicalText(
                     text = if (isHost) "MAGICAL ATHLETE • HOST" else "MAGICAL ATHLETE",
                     color = Color(0xFFF59E0B),
                     fontWeight = FontWeight.Black,
                     fontSize = 13.sp
                 )
-                Text(
+                MagicalText(
                     text = "Corrida $raceNumber/$maxRaces • ${ptsLabel(points)}",
                     color = Color(0xFF38BDF8),
                     fontWeight = FontWeight.Bold,
@@ -316,7 +316,7 @@ private fun TopHudBar(
                         onClick = onToggleBoard,
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                     ) {
-                        Text("Pista", color = Color(0xFF38BDF8), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        MagicalText("Pista", color = Color(0xFF38BDF8), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
                 if (isHost && phase != "LOBBY") {
@@ -324,7 +324,7 @@ private fun TopHudBar(
                         onClick = onAbortGame,
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                     ) {
-                        Text("Encerrar", color = Color(0xFFFCA5A5), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        MagicalText("Encerrar", color = Color(0xFFFCA5A5), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
