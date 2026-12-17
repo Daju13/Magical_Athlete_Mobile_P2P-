@@ -370,6 +370,33 @@ class PowerEngine(
     }
 
     private fun resolveLandingEffects(player: ServerPlayer) {
+        // Wild Wilds: efeitos do tabuleiro são resolvidos no pouso, separados do movimento principal.
+        if (state.raceNumber % 2 == 0) {
+            when (player.position) {
+                1, 13 -> {
+                    player.points += 1
+                    emitLogEvent("⭐ ${player.name} parou na estrela e ganhou 1 ponto de bronze!")
+                }
+                5, 17, 26 -> {
+                    player.tripped = true
+                    emitLogEvent("💫 ${player.name} caiu na casa TRIP e perderá seu próximo movimento principal.")
+                }
+                7, 11, 16, 23, 24 -> {
+                    val extraMove = when (player.position) {
+                        7 -> 3
+                        11 -> 1
+                        16 -> 4
+                        23 -> 2
+                        else -> -2
+                    }
+                    val arrowTile = player.position
+                    emitLogEvent("➡️ ${player.name} acionou a seta da casa $arrowTile: movimento adicional de $extraMove casas!")
+                    movePlayer(player, extraMove, isMainMove = false, source = "WILD_ARROW")
+                    return
+                }
+            }
+        }
+
         val othersOnTile = getPlayersInTurnOrder(player.id).filter { it.id != player.id && it.position == player.position }
         if (othersOnTile.isEmpty()) return
 
