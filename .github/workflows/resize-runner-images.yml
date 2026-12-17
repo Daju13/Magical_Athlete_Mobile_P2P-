@@ -1,0 +1,71 @@
+name: Resize runner assets to 256px
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/resize-runner-images.yml"
+      - "app/src/main/assets/runners/*.png"
+
+permissions:
+  contents: write
+
+jobs:
+  resize:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Pillow
+        run: python -m pip install --disable-pip-version-check Pillow
+
+      - name: Resize PNGs without visual edits
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from PIL import Image
+
+          folder = Path("app/src/main/assets/runners")
+          files = sorted(folder.glob("*.png"))
+          if not files:
+              raise SystemExit("Nenhum PNG encontrado em " + str(folder))
+
+          changed = 0
+          for path in files:
+              with Image.open(path) as source:
+                  source.load()
+                  width, height = source.size
+                  if width == 256:
+                      print(f"SKIP {path.name}: já tem 256 px de largura ({width}x{height})")
+                      continue
+
+                  new_height = max(1, round(height * 256 / width))
+                  image = source.convert("RGBA") if "A" in source.getbands() else source.convert("RGB")
+                  resized = image.resize((256, new_height), Image.Resampling.LANCZOS)
+                  resized.save(path, format="PNG", optimize=True)
+                  print(f"RESIZED {path.name}: {width}x{height} -> 256x{new_height}")
+                  changed += 1
+
+          print(f"Total de PNGs: {len(files)} | redimensionados: {changed}")
+          PY
+
+      - name: Commit resized assets
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/src/main/assets/runners/*.png
+          if git diff --cached --quiet; then
+            echo "Nenhuma imagem precisava ser redimensionada."
+          else
+            git commit -m "Resize runner assets to 256px width"
+            git push origin HEAD:main
+          fi
