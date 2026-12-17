@@ -93,7 +93,7 @@ jobs:
           retention-days: 14
 
       - name: Publish latest signed APK release
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/authoritative-offline-host'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
@@ -103,4 +103,5 @@ jobs:
             Commit: ${{ github.sha }}
             Instale app-release.apk para atualizar versões assinadas com a mesma keystore.
           files: app/build/outputs/apk/release/app-release.apk
-          make_latest: true
+          prerelease: ${{ github.ref != 'refs/heads/main' }}
+          make_latest: ${{ github.ref == 'refs/heads/main' }}
