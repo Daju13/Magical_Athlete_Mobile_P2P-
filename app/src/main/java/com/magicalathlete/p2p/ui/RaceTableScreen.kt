@@ -255,7 +255,7 @@ fun RaceTableScreen(
                         )
                         val runner = player.activeRunner ?: return@forEachIndexed
                         val image = tokenPortraits[runner.id]
-                        val frameSize = 82f * boardScale
+                        val frameSize = 90.2f * boardScale
                         if (image != null) {
                             val imageScale = minOf(
                                 frameSize / image.width.toFloat(),
