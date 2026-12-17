@@ -56,9 +56,9 @@ fun RaceTableScreen(
     }
     val boardImage = remember {
         runCatching {
-            context.assets.open("BoardMagical.png").use {
-                BitmapFactory.decodeStream(it)?.asImageBitmap()
-            }
+            val encoded = context.assets.open("BoardMagical.png.base64").bufferedReader().use { it.readText() }
+            val bytes = android.util.Base64.decode(encoded, android.util.Base64.DEFAULT)
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
         }.getOrNull()
     }
     val portraits = remember(publicState.players.map { it.activeRunner?.id }) {
