@@ -35,7 +35,10 @@ class EmbeddedGameServer(private val port: Int = 8080) {
         state = state,
         onBroadcastState = { broadcastAll() },
         onBroadcastAnimation = { anim -> broadcastAnimation(anim) },
-        onLogEvent = { msg -> addLog(msg) }
+        onLogEvent = { msg ->
+            addLog(msg)
+            broadcastLogUpdate()
+        }
     )
 
     fun start() {
@@ -397,6 +400,21 @@ class EmbeddedGameServer(private val port: Int = 8080) {
             eliminated = p.eliminated,
             finishedRank = p.finishedRank
         )
+    }
+
+    /**
+     * Publish log events immediately without publishing private turn controls mid-resolution.
+     * The final full snapshot still follows the action/animation as usual.
+     */
+    private fun broadcastLogUpdate() {
+        stateVersion += 1L
+        val publicState = buildPublicState()
+        val payload = """{"type":"PUBLIC_STATE","data":${json.encodeToString(publicState)}}"""
+        serverScope.launch {
+            sessions.values.forEach { session ->
+                runCatching { session.send(Frame.Text(payload)) }
+            }
+        }
     }
 
     private fun broadcastAll() {
