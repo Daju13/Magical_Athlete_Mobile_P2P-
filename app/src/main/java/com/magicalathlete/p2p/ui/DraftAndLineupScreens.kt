@@ -40,7 +40,7 @@ fun DraftScreen(
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        Text(
+        MagicalText(
             text = "Draft • Rodada ${publicState.draftRound}/4",
             color = MagicalPalette.Yellow,
             fontSize = 9.sp,
@@ -52,7 +52,7 @@ fun DraftScreen(
             shape = RoundedCornerShape(10.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text(
+            MagicalText(
                 text = if (playerState.isMyDraftTurn)
                     "SUA VEZ! Escolha 1 corredor para sua equipe (${playerState.roster.size}/4)"
                 else
@@ -97,13 +97,13 @@ fun LineupSelectScreen(
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        Text(
+        MagicalText(
             text = "Escalação Secreta • Corrida ${playerState.raceNumber}/${playerState.maxRaces}",
             color = Color(0xFFF59E0B),
             fontSize = 11.sp,
             fontWeight = FontWeight.Black
         )
-        Text(
+        MagicalText(
             text = if (alreadyChosen)
                 "Você escolheu ${playerState.activeRunner?.icon} ${playerState.activeRunner?.name}. Aguardando os demais..."
             else
@@ -112,7 +112,7 @@ fun LineupSelectScreen(
             fontSize = 6.sp,
             maxLines = 2
         )
-        Text(
+        MagicalText(
             text = "${publicState.players.count { it.ready }}/${publicState.players.size} jogadores prontos",
             color = Color(0xFF94A3B8),
             fontSize = 6.sp,
@@ -171,7 +171,7 @@ fun RunnerCardItem(
                 if (portrait != null) {
                     Image(bitmap = portrait, contentDescription = runner.name,
                         modifier = Modifier.fillMaxSize().padding(7.dp), contentScale = ContentScale.Fit)
-                } else Text(runner.icon, fontSize = 54.sp)
+                } else MagicalText(runner.icon, fontSize = 54.sp)
             }
             Surface(
                 color = Color.White,
@@ -182,9 +182,9 @@ fun RunnerCardItem(
                     Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 9.dp),
                     verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    Text(runner.name, color = Color.Black, fontWeight = FontWeight.Black, fontSize = 18.sp)
-                    Text(runner.powerTitle, color = accent, fontWeight = FontWeight.Black, fontSize = 11.sp)
-                    Text(runner.ability, color = Color(0xFF202020), fontSize = 11.sp, lineHeight = 14.sp,
+                    MagicalText(runner.name, color = Color.Black, fontWeight = FontWeight.Black, fontSize = 18.sp)
+                    MagicalText(runner.powerTitle, color = accent, fontWeight = FontWeight.Black, fontSize = 11.sp)
+                    MagicalText(runner.ability, color = Color(0xFF202020), fontSize = 11.sp, lineHeight = 14.sp,
                         minLines = 3)
                     if (actionLabel != null) {
                         Button(
@@ -194,7 +194,7 @@ fun RunnerCardItem(
                             modifier = Modifier.fillMaxWidth(),
                             contentPadding = PaddingValues(vertical = 7.dp)
                         ) {
-                            Text(actionLabel.uppercase(), color = Color(0xFF101010),
+                            MagicalText(actionLabel.uppercase(), color = Color(0xFF101010),
                                 fontWeight = FontWeight.Black, fontSize = 11.sp)
                         }
                     }
