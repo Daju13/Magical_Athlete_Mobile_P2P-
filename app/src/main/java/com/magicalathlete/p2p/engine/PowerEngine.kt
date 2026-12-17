@@ -1060,11 +1060,29 @@ class PowerEngine(
                     notifyPowerTriggered(player.id, "Flip Flop")
                     enforceHugeBabyRule()
                     if (!checkFinishers() && state.phase == "RACING") {
+                        // Capture Baba Yaga occupants immediately after the simultaneous swap.
+                        // Other landing effects may move racers, so resolve this stop-trigger
+                        // against the actual swap destinations before those effects run.
+                        val babaPositions = getActivePlayers()
+                            .filter { hasPower(it, "baba_yaga") }
+                            .map { it.position }
+                            .toSet()
+                        listOf(player, target).forEach { arriving ->
+                            if (!arriving.eliminated && arriving.finishedRank == null &&
+                                arriving.position in babaPositions) {
+                                arriving.tripped = true
+                                val baba = getActivePlayers().firstOrNull {
+                                    it.position == arriving.position && hasPower(it, "baba_yaga")
+                                }
+                                if (baba != null) {
+                                    emitLogEvent("🏚️ Baba Yaga (${baba.name}) derrubou ${arriving.name} na casa ${arriving.position}!")
+                                    notifyPowerTriggered(baba.id, "Baba Yaga")
+                                }
+                            }
+                        }
                         resolveLandingEffects(player)
-                        resolveBabaYagaAtLanding(player)
                         if (state.phase == "RACING" && !target.eliminated && target.finishedRank == null) {
                             resolveLandingEffects(target)
-                            resolveBabaYagaAtLanding(target)
                         }
                         enforceHugeBabyRule()
                         checkFinishers()
