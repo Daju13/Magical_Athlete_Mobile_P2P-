@@ -65,7 +65,7 @@ fun DraftScreen(
         }
 
         LazyVerticalGrid(
-            columns = GridCells.Fixed(4),
+            columns = GridCells.Fixed(2),
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(7.dp),
             horizontalArrangement = Arrangement.spacedBy(7.dp)
@@ -154,48 +154,109 @@ fun RunnerCardItem(
     val accent = parseHexColor(runner.color)
     val context = LocalContext.current
     val portrait = remember(runner.id) {
-        runCatching { context.assets.open("runners/${runner.id}.png").use { BitmapFactory.decodeStream(it)?.asImageBitmap() } }.getOrNull()
+        runCatching {
+            context.assets.open("runners/${runner.id}.png")
+                .use { BitmapFactory.decodeStream(it)?.asImageBitmap() }
+        }.getOrNull()
     }
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MagicalPalette.Paper),
-        border = BorderStroke(4.dp, Color.Black),
-        shape = RoundedCornerShape(20.dp),
-        modifier = Modifier.fillMaxWidth()
+
+    // Moldura multicamadas inspirada diretamente nas cartas físicas do jogo.
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(0.716f)
+            .background(Color.Black, RoundedCornerShape(22.dp))
+            .padding(3.dp)
+            .background(Color(0xFFFF6BCB), RoundedCornerShape(20.dp))
+            .padding(3.dp)
+            .background(Color(0xFFFFB52E), RoundedCornerShape(18.dp))
+            .padding(3.dp)
+            .background(Color(0xFF62D5E8), RoundedCornerShape(16.dp))
+            .padding(3.dp)
+            .background(Color.Black, RoundedCornerShape(13.dp))
+            .padding(4.dp)
     ) {
-        Column(Modifier.fillMaxWidth().padding(5.dp)) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0xFFFF7A18), RoundedCornerShape(10.dp))
+                .padding(3.dp)
+        ) {
             Box(
-                Modifier.fillMaxWidth().height(126.dp)
-                    .background(accent, RoundedCornerShape(topStart = 15.dp, topEnd = 15.dp)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(0.59f)
+                    .background(accent, RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 if (portrait != null) {
-                    Image(bitmap = portrait, contentDescription = runner.name,
-                        modifier = Modifier.fillMaxSize().padding(7.dp), contentScale = ContentScale.Fit)
-                } else MagicalText(runner.icon, fontSize = 54.sp)
+                    Image(
+                        bitmap = portrait,
+                        contentDescription = runner.name,
+                        modifier = Modifier.fillMaxSize().padding(top = 25.dp, start = 5.dp, end = 5.dp, bottom = 3.dp),
+                        contentScale = ContentScale.Fit
+                    )
+                } else {
+                    MagicalText(runner.icon, fontSize = 54.sp)
+                }
+                Surface(
+                    color = Color(0xCC65C8E8),
+                    shape = RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp),
+                    modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth()
+                ) {
+                    MagicalText(
+                        runner.name,
+                        color = Color.Black,
+                        fontWeight = FontWeight.Black,
+                        fontSize = 15.sp,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 3.dp)
+                    )
+                }
             }
+
             Surface(
                 color = Color.White,
-                shape = RoundedCornerShape(bottomStart = 15.dp, bottomEnd = 15.dp),
-                modifier = Modifier.fillMaxWidth()
+                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 8.dp, bottomEnd = 8.dp),
+                modifier = Modifier.fillMaxWidth().weight(0.41f)
             ) {
                 Column(
-                    Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 9.dp),
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    MagicalText(runner.name, color = Color.Black, fontWeight = FontWeight.Black, fontSize = 18.sp)
-                    MagicalText(runner.powerTitle, color = accent, fontWeight = FontWeight.Black, fontSize = 11.sp)
-                    MagicalText(runner.ability, color = Color(0xFF202020), fontSize = 11.sp, lineHeight = 14.sp,
-                        minLines = 3)
+                    MagicalText(
+                        runner.powerTitle.uppercase(),
+                        color = accent,
+                        fontWeight = FontWeight.Black,
+                        fontSize = 9.sp,
+                        maxLines = 1
+                    )
+                    MagicalText(
+                        runner.ability,
+                        color = Color(0xFF171717),
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 9.sp,
+                        lineHeight = 11.sp,
+                        minLines = 3,
+                        maxLines = 4
+                    )
                     if (actionLabel != null) {
                         Button(
                             onClick = onClick,
                             enabled = enabled,
-                            colors = ButtonDefaults.buttonColors(containerColor = accent),
-                            modifier = Modifier.fillMaxWidth(),
-                            contentPadding = PaddingValues(vertical = 7.dp)
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF65C8E8)),
+                            modifier = Modifier.fillMaxWidth().height(27.dp),
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
                         ) {
-                            MagicalText(actionLabel.uppercase(), color = Color(0xFF101010),
-                                fontWeight = FontWeight.Black, fontSize = 11.sp)
+                            MagicalText(
+                                actionLabel.uppercase(),
+                                color = Color.Black,
+                                fontWeight = FontWeight.Black,
+                                fontSize = 9.sp,
+                                maxLines = 1
+                            )
                         }
                     }
                 }
