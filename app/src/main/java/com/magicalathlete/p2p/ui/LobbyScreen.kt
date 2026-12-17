@@ -225,6 +225,17 @@ fun LobbyConnectScreen(
                     supportingText = { Text(if (hostSsidValid) "${hostSsid.length}/32 caracteres" else "Formato inválido. Exemplo: DIRECT-MA-JOGO") },
                     isError = !hostSsidValid,
                     singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = MagicalPalette.Ink,
+                        unfocusedTextColor = MagicalPalette.Ink,
+                        cursorColor = MagicalPalette.Purple,
+                        focusedBorderColor = MagicalPalette.Purple,
+                        unfocusedBorderColor = Color(0xFF777777),
+                        focusedLabelColor = MagicalPalette.Purple,
+                        unfocusedLabelColor = Color(0xFF555555),
+                        focusedSupportingTextColor = MagicalPalette.Purple,
+                        unfocusedSupportingTextColor = Color(0xFF555555)
+                    ),
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
@@ -232,6 +243,15 @@ fun LobbyConnectScreen(
                     onValueChange = { hostPassphrase = it },
                     label = { Text("Senha da rede (8 a 63 caracteres)") },
                     singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = MagicalPalette.Ink,
+                        unfocusedTextColor = MagicalPalette.Ink,
+                        cursorColor = MagicalPalette.Purple,
+                        focusedBorderColor = MagicalPalette.Purple,
+                        unfocusedBorderColor = Color(0xFF777777),
+                        focusedLabelColor = MagicalPalette.Purple,
+                        unfocusedLabelColor = Color(0xFF555555)
+                    ),
                     modifier = Modifier.fillMaxWidth()
                 )
                 Button(
