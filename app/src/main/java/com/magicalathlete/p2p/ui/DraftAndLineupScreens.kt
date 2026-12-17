@@ -36,18 +36,19 @@ fun DraftScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 9.dp, vertical = 6.dp),
+            .background(MagicalPalette.Ink)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Text(
             text = "Draft • Rodada ${publicState.draftRound}/4",
-            color = Color(0xFFF59E0B),
+            color = MagicalPalette.Yellow,
             fontSize = 9.sp,
             fontWeight = FontWeight.Black
         )
 
         Surface(
-            color = if (playerState.isMyDraftTurn) Color(0xFF14532D) else Color(0xFF1E293B),
+            color = if (playerState.isMyDraftTurn) Color(0xFF14532D) else MagicalPalette.Panel,
             shape = RoundedCornerShape(10.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -64,7 +65,7 @@ fun DraftScreen(
         }
 
         LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
+            columns = GridCells.Fixed(4),
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(7.dp),
             horizontalArrangement = Arrangement.spacedBy(7.dp)
@@ -92,7 +93,8 @@ fun LineupSelectScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 10.dp, vertical = 4.dp),
+            .background(MagicalPalette.Ink)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         Text(
@@ -155,15 +157,15 @@ fun RunnerCardItem(
         runCatching { context.assets.open("runners/${runner.id}.png").use { BitmapFactory.decodeStream(it)?.asImageBitmap() } }.getOrNull()
     }
     Card(
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF101820)),
-        border = BorderStroke(3.dp, accent),
+        colors = CardDefaults.cardColors(containerColor = MagicalPalette.Paper),
+        border = BorderStroke(4.dp, Color.Black),
         shape = RoundedCornerShape(20.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(Modifier.fillMaxWidth().padding(5.dp)) {
             Box(
-                Modifier.fillMaxWidth().height(148.dp)
-                    .background(accent.copy(alpha = 0.18f), RoundedCornerShape(topStart = 15.dp, topEnd = 15.dp)),
+                Modifier.fillMaxWidth().height(126.dp)
+                    .background(accent, RoundedCornerShape(topStart = 15.dp, topEnd = 15.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 if (portrait != null) {
