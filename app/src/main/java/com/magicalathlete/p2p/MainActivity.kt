@@ -28,6 +28,12 @@ import com.magicalathlete.p2p.ui.*
 
 class MainActivity : ComponentActivity() {
     private var raceImmersiveMode = false
+    private var introImmersiveMode = false
+
+    fun setIntroImmersiveMode(enabled: Boolean) {
+        introImmersiveMode = enabled
+        applySystemUiMode()
+    }
 
     fun setRaceImmersiveMode(enabled: Boolean) {
         raceImmersiveMode = enabled
@@ -36,7 +42,7 @@ class MainActivity : ComponentActivity() {
 
     private fun applySystemUiMode() {
         val controller = WindowInsetsControllerCompat(window, window.decorView)
-        if (raceImmersiveMode) {
+        if (raceImmersiveMode || introImmersiveMode) {
             controller.hide(WindowInsetsCompat.Type.systemBars())
             controller.systemBarsBehavior =
                 WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -54,7 +60,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             MagicalAthleteP2PTheme {
-                AppRoot()
+                IntroVideoGate {
+                    AppRoot()
+                }
             }
         }
     }

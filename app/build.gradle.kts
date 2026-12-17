@@ -70,6 +70,8 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.2")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.2")
     implementation("com.caverock:androidsvg-aar:1.4")
+    implementation("androidx.media3:media3-exoplayer:1.5.1")
+    implementation("androidx.media3:media3-ui:1.5.1")
 
     // Servidor WebSocket embarcado no Host (CIO = 100% puro Kotlin, leve no Android)
     val ktorVersion = "2.3.12"
