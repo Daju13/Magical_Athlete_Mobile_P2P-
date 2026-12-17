@@ -61,8 +61,9 @@ fun LobbyConnectScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .background(MagicalPalette.Ink)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 12.dp),
+            .padding(horizontal = 18.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Row(
@@ -82,7 +83,7 @@ fun LobbyConnectScreen(
             Spacer(Modifier.width(10.dp))
             Text(
                 "Magical Athlete",
-                color = Color(0xFFF59E0B),
+                color = MagicalPalette.Yellow,
                 fontSize = 23.sp,
                 fontWeight = FontWeight.Black,
                 modifier = Modifier.weight(1f)
@@ -156,11 +157,11 @@ fun LobbyConnectScreen(
                         Toast.makeText(context, "Não foi possível abrir o leitor. Use o preenchimento manual.", Toast.LENGTH_LONG).show()
                     }
             },
-            border = BorderStroke(1.dp, Color(0xFF4ADE80)),
+            border = BorderStroke(3.dp, Color.Black),
             modifier = Modifier.fillMaxWidth().height(48.dp),
             shape = RoundedCornerShape(12.dp)
         ) {
-            Text("ESCANEAR QR CODE DO HOST", color = Color(0xFF4ADE80), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            Text("ESCANEAR QR CODE DO HOST", color = MagicalPalette.Green, fontWeight = FontWeight.Bold, fontSize = 12.sp)
         }
 
         OutlinedTextField(
@@ -183,20 +184,20 @@ fun LobbyConnectScreen(
         Button(
             onClick = { onConnectViaNetwork(clientSsid.trim(), clientPassphrase, playerName.trim()) },
             enabled = nameValid && clientSsid.trim().isNotEmpty() && clientPassphrase.length in 8..63,
-            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF22C55E)),
+            colors = ButtonDefaults.buttonColors(containerColor = MagicalPalette.Blue),
             modifier = Modifier.fillMaxWidth().height(50.dp),
             shape = RoundedCornerShape(12.dp)
         ) {
-            Text("SOLICITAR CONEXÃO AO HOST", color = Color(0xFF0F172A), fontWeight = FontWeight.Black, fontSize = 13.sp)
+            Text("SOLICITAR CONEXÃO AO HOST", color = MagicalPalette.Ink, fontWeight = FontWeight.Black, fontSize = 13.sp)
         }
 
         /*Card(
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF1E293B)),
+            colors = CardDefaults.cardColors(containerColor = MagicalPalette.Panel),
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("STATUS DA CONEXÃO", color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                Text("STATUS DA CONEXÃO", color = MagicalPalette.Blue, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 Text(p2pState.statusMessage, color = Color(0xFFE2E8F0), fontSize = 13.sp)
                 if (networkStatus.isNotBlank()) Text(networkStatus, color = Color(0xFF7DD3FC), fontSize = 12.sp)
                 if (!connectionError.isNullOrBlank()) Text(connectionError, color = Color(0xFFFCA5A5), fontSize = 12.sp)
@@ -204,15 +205,16 @@ fun LobbyConnectScreen(
         }*/
 
         Card(
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF1E293B)),
-            shape = RoundedCornerShape(14.dp),
+            colors = CardDefaults.cardColors(containerColor = MagicalPalette.Paper),
+            border = BorderStroke(3.dp, Color.Black),
+            shape = RoundedCornerShape(18.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("CRIAR SALA • HOST", color = Color(0xFFF59E0B), fontWeight = FontWeight.Black, fontSize = 14.sp)
+                Text("CRIAR SALA • HOST", color = MagicalPalette.Purple, fontWeight = FontWeight.Black, fontSize = 14.sp)
                 Text(
                     "Use esta opção para criar uma sala neste celular. Os outros jogadores entram pelo QR Code ou pelos dados da rede.",
-                    color = Color(0xFFCBD5E1),
+                    color = Color(0xFF252525),
                     fontSize = 12.sp
                 )
                 OutlinedTextField(
@@ -234,11 +236,11 @@ fun LobbyConnectScreen(
                 Button(
                     onClick = { onCreateHost(playerName.trim(), hostSsid.trim(), hostPassphrase) },
                     enabled = nameValid && p2pState.isSupported && hostSsidValid && hostPassValid,
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF59E0B)),
+                    colors = ButtonDefaults.buttonColors(containerColor = MagicalPalette.Yellow),
                     modifier = Modifier.fillMaxWidth().height(50.dp),
                     shape = RoundedCornerShape(12.dp)
                 ) {
-                    Text("CRIAR SALA NESTE CELULAR", color = Color(0xFF0F172A), fontWeight = FontWeight.Black, fontSize = 13.sp)
+                    Text("CRIAR SALA NESTE CELULAR", color = MagicalPalette.Ink, fontWeight = FontWeight.Black, fontSize = 13.sp)
                 }
                 if (!hostPassValid) {
                     Text("A senha deve conter de 8 a 63 caracteres ASCII imprimíveis.", color = Color(0xFFFCA5A5), fontSize = 11.sp)
@@ -263,7 +265,7 @@ fun LobbyConnectScreen(
             confirmButton = {
                 TextButton(onClick = { showUpdater = false }) { Text("FECHAR") }
             },
-            containerColor = Color(0xFF1E293B),
+            containerColor = MagicalPalette.Panel,
             titleContentColor = Color.White,
             textContentColor = Color(0xFFCBD5E1)
         )
@@ -303,7 +305,7 @@ private fun AudioSettingsDialog(audioManager: GameAudioManager, onDismiss: () ->
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("FECHAR") } },
-        containerColor = Color(0xFF1E293B),
+        containerColor = MagicalPalette.Panel,
         titleContentColor = Color.White,
         textContentColor = Color(0xFFCBD5E1)
     )
