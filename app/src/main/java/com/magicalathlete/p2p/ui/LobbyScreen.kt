@@ -353,7 +353,7 @@ fun WaitingLobbyScreen(
             border = BorderStroke(3.dp, Color.Black), modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("\${players.size} DE 5 COMPETIDORES", color = MagicalPalette.Ink,
+                Text("${players.size} DE 5 COMPETIDORES", color = MagicalPalette.Ink,
                     fontWeight = FontWeight.Black, fontSize = 17.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                     repeat(5) { index ->
@@ -382,9 +382,9 @@ fun WaitingLobbyScreen(
                             Surface(color = accent, modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(topStart = 13.dp, topEnd = 13.dp)) {
                                 Text(when {
-                                    player == null -> "VAGA \${index + 1}"
+                                    player == null -> "VAGA ${index + 1}"
                                     player.isHost -> "HOST"
-                                    else -> "JOGADOR \${index + 1}"
+                                    else -> "JOGADOR ${index + 1}"
                                 }, color = Color.Black, fontWeight = FontWeight.Black,
                                     fontSize = 12.sp, modifier = Modifier.padding(vertical = 8.dp),
                                     textAlign = androidx.compose.ui.text.style.TextAlign.Center)
@@ -394,7 +394,7 @@ fun WaitingLobbyScreen(
                                 Surface(color = Color.White, shape = RoundedCornerShape(50),
                                     border = BorderStroke(3.dp, Color.Black), modifier = Modifier.size(56.dp)) {
                                     Box(contentAlignment = Alignment.Center) {
-                                        Text("\${player.name.firstOrNull()?.uppercaseChar() ?: '?'}",
+                                        Text("${player.name.firstOrNull()?.uppercaseChar() ?: '?'}",
                                             color = MagicalPalette.Purple, fontSize = 27.sp, fontWeight = FontWeight.Black)
                                     }
                                 }
