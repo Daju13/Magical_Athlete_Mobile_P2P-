@@ -49,14 +49,14 @@ fun RacingControlScreen(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
+                    MagicalText(
                         text = if (playerState.isMyTurn) "SEU TURNO DE CORRER!"
                         else "Turno de ${activeTurnPlayer?.name ?: "..."}",
                         color = if (playerState.isMyTurn) Color(0xFF86EFAC) else Color(0xFFF8FAFC),
                         fontWeight = FontWeight.Black,
                         fontSize = 16.sp
                     )
-                    Text(
+                    MagicalText(
                         text = "Sua posição: Casa ${playerState.position}/${publicState.trackLength}",
                         color = Color(0xFF94A3B8),
                         fontSize = 12.sp
@@ -66,7 +66,7 @@ fun RacingControlScreen(
                     onClick = onOpenBoard,
                     colors = ButtonDefaults.buttonColors(containerColor = MagicalPalette.Blue)
                 ) {
-                    Text("Ver Pista", color = MagicalPalette.Ink, fontWeight = FontWeight.Black)
+                    MagicalText("Ver Pista", color = MagicalPalette.Ink, fontWeight = FontWeight.Black)
                 }
             }
         }
@@ -93,13 +93,13 @@ fun RacingControlScreen(
                     modifier = Modifier.padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
+                    MagicalText(
                         text = "🎲 Resultado atual: $pendingRoll",
                         color = Color.White,
                         fontWeight = FontWeight.Black,
                         fontSize = 20.sp
                     )
-                    Text(
+                    MagicalText(
                         text = "${playerState.rerollsLeft} rerrolagem(ns) restante(s). Você pode manter o resultado ou tentar novamente.",
                         color = Color(0xFFBAE6FD),
                         fontSize = 13.sp
@@ -109,7 +109,7 @@ fun RacingControlScreen(
                         colors = ButtonDefaults.buttonColors(containerColor = MagicalPalette.Green),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("✓ MANTER RESULTADO", color = Color(0xFF052E16), fontWeight = FontWeight.Black)
+                        MagicalText("✓ MANTER RESULTADO", color = Color(0xFF052E16), fontWeight = FontWeight.Black)
                     }
                     if (playerState.rerollsLeft > 0) {
                         OutlinedButton(
@@ -117,7 +117,7 @@ fun RacingControlScreen(
                             border = BorderStroke(1.5.dp, Color(0xFF38BDF8)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("🔄 Rerrolar (${playerState.rerollsLeft} restante)", color = Color(0xFFBAE6FD))
+                            MagicalText("🔄 Rerrolar (${playerState.rerollsLeft} restante)", color = Color(0xFFBAE6FD))
                         }
                     }
                 }
@@ -133,7 +133,7 @@ fun RacingControlScreen(
                     modifier = Modifier.padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
+                    MagicalText(
                         text = prompt.title,
                         color = Color.White,
                         fontWeight = FontWeight.Bold,
@@ -145,7 +145,7 @@ fun RacingControlScreen(
                             colors = ButtonDefaults.buttonColors(containerColor = MagicalPalette.Yellow),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(
+                            MagicalText(
                                 text = choice.label,
                                 color = Color(0xFF0F172A),
                                 fontWeight = FontWeight.Bold,
@@ -160,7 +160,7 @@ fun RacingControlScreen(
                 if (effId == "rocket_scientist") {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = doubleRocket, onCheckedChange = { doubleRocket = it })
-                        Text("🚀 CABUM! Dobrar dado (você cai após mover)", color = Color(0xFFFDA4AF), fontSize = 13.sp)
+                        MagicalText("🚀 CABUM! Dobrar dado (você cai após mover)", color = Color(0xFFFDA4AF), fontSize = 13.sp)
                     }
                 }
 
@@ -175,7 +175,7 @@ fun RacingControlScreen(
                         .height(54.dp),
                     shape = RoundedCornerShape(12.dp)
                 ) {
-                    Text(
+                    MagicalText(
                         text = "🎲 ROLAR DADO",
                         color = Color(0xFF0F172A),
                         fontWeight = FontWeight.Black,
@@ -191,20 +191,20 @@ fun RacingControlScreen(
                             .fillMaxWidth()
                             .height(46.dp)
                     ) {
-                        Text("🦵 TROTE (Mover 5 casas sem rolar)", color = Color(0xFFFDBA74), fontWeight = FontWeight.Bold)
+                        MagicalText("🦵 TROTE (Mover 5 casas sem rolar)", color = Color(0xFFFDBA74), fontWeight = FontWeight.Bold)
                     }
                 }
 
             }
         }
 
-        Text("Eventos da Corrida:", color = Color(0xFF94A3B8), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        MagicalText("Eventos da Corrida:", color = Color(0xFF94A3B8), fontSize = 12.sp, fontWeight = FontWeight.Bold)
         LazyColumn(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             items(publicState.logs) { logLine ->
-                Text(
+                MagicalText(
                     text = logLine,
                     color = Color(0xFFE2E8F0),
                     fontSize = 12.sp
@@ -230,7 +230,7 @@ fun PodiumScreen(
             .padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text(
+        MagicalText(
             text = if (publicState.phase == "GAME_OVER") "🏆 PÓDIO FINAL DO CAMPEONATO"
             else "🏁 RESULTADO DA CORRIDA ${publicState.raceNumber}/${publicState.maxRaces}",
             color = Color(0xFFF59E0B),
@@ -256,8 +256,8 @@ fun PodiumScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column {
-                            Text(p.name, color = MagicalPalette.White, fontWeight = FontWeight.Black, fontSize = 16.sp)
-                            Text(
+                            MagicalText(p.name, color = MagicalPalette.White, fontWeight = FontWeight.Black, fontSize = 16.sp)
+                            MagicalText(
                                 text = "${p.activeRunner?.icon ?: ""} ${p.activeRunner?.name ?: ""} • ${
                                     when (p.finishedRank) {
                                         1 -> "🥇 1º Lugar"
@@ -269,7 +269,7 @@ fun PodiumScreen(
                                 fontSize = 12.sp
                             )
                         }
-                        Text(
+                        MagicalText(
                             text = "${p.points} pts",
                             color = Color(0xFF38BDF8),
                             fontWeight = FontWeight.Black,
@@ -289,7 +289,7 @@ fun PodiumScreen(
                         .fillMaxWidth()
                         .height(52.dp)
                 ) {
-                    Text(
+                    MagicalText(
                         text = if (publicState.raceNumber >= publicState.maxRaces)
                             "VER CAMPEÃO FINAL"
                         else
@@ -306,7 +306,7 @@ fun PodiumScreen(
                         .fillMaxWidth()
                         .height(52.dp)
                 ) {
-                    Text("VOLTAR PARA A SALA", color = Color(0xFF0F172A), fontWeight = FontWeight.Black)
+                    MagicalText("VOLTAR PARA A SALA", color = Color(0xFF0F172A), fontWeight = FontWeight.Black)
                 }
             }
         }
