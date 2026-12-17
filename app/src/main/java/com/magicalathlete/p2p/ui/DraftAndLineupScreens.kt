@@ -92,13 +92,13 @@ fun LineupSelectScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         Text(
             text = "Escalação Secreta • Corrida ${playerState.raceNumber}/${playerState.maxRaces}",
             color = Color(0xFFF59E0B),
-            fontSize = 20.sp,
+            fontSize = 18.sp,
             fontWeight = FontWeight.Black
         )
         Text(
@@ -107,14 +107,21 @@ fun LineupSelectScreen(
             else
                 "Escolha 1 corredor disponível da sua equipe para correr agora:",
             color = Color(0xFFCBD5E1),
-            fontSize = 11.sp
+            fontSize = 10.sp,
+            maxLines = 2
+        )
+        Text(
+            text = "${publicState.players.count { it.ready }}/${publicState.players.size} jogadores prontos",
+            color = Color(0xFF94A3B8),
+            fontSize = 9.sp,
+            fontWeight = FontWeight.Medium
         )
 
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             items(playerState.roster, key = { it.id }) { runner ->
                 val isUsed = playerState.usedRunnerIds.contains(runner.id)
@@ -130,25 +137,6 @@ fun LineupSelectScreen(
                     enabled = !isUsed && !alreadyChosen,
                     onClick = { onSelectRunner(runner.id) }
                 )
-            }
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            publicState.players.forEach { p ->
-                Surface(
-                    color = if (p.ready) Color(0xFF14532D) else Color(0xFF1E293B),
-                    shape = RoundedCornerShape(8.dp)
-                ) {
-                    Text(
-                        text = "${if (p.ready) "✅" else "⏳"} ${p.name}",
-                        color = Color.White,
-                        fontSize = 11.sp,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
-                }
             }
         }
     }
