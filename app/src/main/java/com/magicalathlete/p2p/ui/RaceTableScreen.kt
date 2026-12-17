@@ -408,7 +408,9 @@ fun RaceTableScreen(
                     }
                 }
                 MagicalText("EVENTOS", color = Color(0xFFFFD54F), fontWeight = FontWeight.Bold, fontSize = 10.sp)
-                publicState.logs.asReversed()
+                // The server stores newest-first; take the newest entries before
+                // reversing so the panel shows recent events in chronological order.
+                publicState.logs.take(14).asReversed()
                     .filterNot { entry ->
                         val diceResultEntry = entry.contains("rolou ") && entry.contains("🎲")
                         diceResultEntry && animationEvent?.dieValue != null &&
@@ -419,7 +421,7 @@ fun RaceTableScreen(
                         Surface(color = MagicalPalette.Paper, shape = RoundedCornerShape(8.dp),
                             border = androidx.compose.foundation.BorderStroke(1.dp, Color.Black),
                             modifier = Modifier.fillMaxWidth()) {
-                            MagicalText(formatRaceLog(entry, publicState), color = MagicalPalette.Ink,
+                            MagicalText(entry, color = MagicalPalette.Ink,
                                 fontSize = 9.sp, lineHeight = 10.sp, maxLines = 3,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp))
                         }
