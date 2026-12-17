@@ -19,7 +19,6 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: main
-          fetch-depth: 0
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -29,15 +28,12 @@ jobs:
       - name: Install Pillow
         run: python -m pip install --disable-pip-version-check Pillow
 
-      - name: Restore original transparent portraits and resize
+      - name: Resize portraits and preserve transparency
         run: |
           python - <<'PY'
-          from io import BytesIO
           from pathlib import Path
-          import subprocess
           from PIL import Image
 
-          SOURCE_COMMIT = "88ed7f82e543aea0cf7f14fbe90424d0bf7a3f46"
           folder = Path("app/src/main/assets/runners")
           files = sorted(folder.glob("runner_*.png"))
           if not files:
@@ -45,35 +41,31 @@ jobs:
 
           changed = 0
           for path in files:
-              relative = path.as_posix()
-              original = subprocess.check_output(
-                  ["git", "show", f"{SOURCE_COMMIT}:{relative}"]
-              )
-              with Image.open(BytesIO(original)) as source:
+              with Image.open(path) as source:
                   source.load()
                   width, height = source.size
                   rgba = source.convert("RGBA")
                   new_height = max(1, round(height * 256 / width))
                   resized = rgba.resize((256, new_height), Image.Resampling.LANCZOS)
-                  resized.save(path, format="PNG", optimize=True)
                   alpha_min, alpha_max = resized.getchannel("A").getextrema()
+                  resized.save(path, format="PNG", optimize=True)
                   print(
-                      f"RESTORED {path.name}: {width}x{height} -> "
+                      f"OK {path.name}: {width}x{height} -> "
                       f"256x{new_height} | alpha={alpha_min}..{alpha_max}"
                   )
                   changed += 1
 
-          print(f"Total de retratos restaurados e redimensionados: {changed}")
+          print(f"Total de retratos verificados: {changed}")
           PY
 
-      - name: Commit corrected transparent assets
+      - name: Commit resized assets
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add app/src/main/assets/runners/runner_*.png
           if git diff --cached --quiet; then
-            echo "Os retratos já estão corretos."
+            echo "Nenhum arquivo precisou ser atualizado."
           else
-            git commit -m "Restore runner transparency and resize portraits"
+            git commit -m "Resize runner portraits and preserve alpha"
             git push origin HEAD:main
           fi
