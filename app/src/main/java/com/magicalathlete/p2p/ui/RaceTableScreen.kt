@@ -408,15 +408,15 @@ fun RaceTableScreen(
                     }
                 }
                 MagicalText("EVENTOS", color = Color(0xFFFFD54F), fontWeight = FontWeight.Bold, fontSize = 10.sp)
-                // The server stores newest-first; take the newest entries before
-                // reversing so the panel shows recent events in chronological order.
-                publicState.logs.take(14).asReversed()
+                // O painel é compacto: exibe somente os três eventos mais recentes.
+                // O servidor armazena os eventos do mais novo para o mais antigo.
+                publicState.logs.take(3).asReversed()
                     .filterNot { entry ->
                         val diceResultEntry = entry.contains("rolou ") && entry.contains("🎲")
                         diceResultEntry && animationEvent?.dieValue != null &&
                             (isDieRolling || displayedDie != animationEvent.dieValue)
                     }
-                    .take(14)
+                    .take(3)
                     .forEach { entry ->
                         Surface(color = MagicalPalette.Paper, shape = RoundedCornerShape(8.dp),
                             border = androidx.compose.foundation.BorderStroke(1.dp, Color.Black),
@@ -451,25 +451,31 @@ fun RaceTableScreen(
                         items(publicState.players.size) { index ->
                             val racer = publicState.players[index]
                             val runner = racer.activeRunner
-                            Card(colors = CardDefaults.cardColors(containerColor = Color.White),
-                                border = androidx.compose.foundation.BorderStroke(2.dp,
-                                    runner?.let { parseHexColor(it.color) } ?: Color.Gray)) {
-                                Row(Modifier.fillMaxWidth().padding(9.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    verticalAlignment = Alignment.CenterVertically) {
-                                    val image = runner?.let { portraits[it.id] }
-                                    if (image != null) {
-                                        androidx.compose.foundation.Image(image, runner.name,
-                                            Modifier.size(76.dp))
-                                    } else MagicalText(runner?.icon ?: "🏃", fontSize = 38.sp)
-                                    Column(Modifier.weight(1f)) {
-                                        MagicalText("${racer.name} (${runner?.name ?: "Sem corredor"})",
-                                            color = Color.Black, fontWeight = FontWeight.Black)
-                                        MagicalText(runner?.powerTitle ?: "Habilidade indisponível",
-                                            color = runner?.let { parseHexColor(it.color) } ?: Color.DarkGray,
-                                            fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                                        MagicalText(runner?.ability ?: "Este jogador ainda não selecionou um corredor.",
-                                            color = Color(0xFF222222), fontSize = 11.sp, lineHeight = 14.sp)
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                MagicalText(
+                                    racer.name,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Black,
+                                    fontSize = 12.sp
+                                )
+                                if (runner != null) {
+                                    RunnerCardItem(
+                                        runner = runner,
+                                        actionLabel = null,
+                                        enabled = false,
+                                        onClick = {}
+                                    )
+                                } else {
+                                    Surface(
+                                        color = MagicalPalette.Panel,
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        MagicalText(
+                                            "Este jogador ainda não selecionou um corredor.",
+                                            color = Color.White,
+                                            modifier = Modifier.padding(12.dp)
+                                        )
                                     }
                                 }
                             }
