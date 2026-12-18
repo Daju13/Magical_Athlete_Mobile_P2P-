@@ -375,7 +375,7 @@ class PowerEngine(
         }
     }
 
-    private fun resolveLandingEffects(player: ServerPlayer) {
+    private fun resolveLandingEffects(player: ServerPlayer, resolveBabaYaga: Boolean = true) {
         // Wild Wilds: efeitos do tabuleiro são resolvidos no pouso, separados do movimento principal.
         if (state.raceNumber % 2 == 0) {
             when (player.position) {
@@ -415,18 +415,20 @@ class PowerEngine(
             }
         }
 
-        if (hasPower(player, "baba_yaga")) {
-            othersOnTile.forEach {
-                it.tripped = true
-                emitLogEvent("🏚️ Baba Yaga (${player.name}) derrubou ${it.name} na casa ${player.position}!")
+        if (resolveBabaYaga) {
+            if (hasPower(player, "baba_yaga")) {
+                othersOnTile.forEach {
+                    it.tripped = true
+                    emitLogEvent("🏚️ Baba Yaga (${player.name}) derrubou ${it.name} na casa ${player.position}!")
+                }
+                notifyPowerTriggered(player.id, "Baba Yaga")
             }
-            notifyPowerTriggered(player.id, "Baba Yaga")
-        }
-        for (other in othersOnTile) {
-            if (hasPower(other, "baba_yaga")) {
-                player.tripped = true
-                emitLogEvent("🏚️ Baba Yaga (${other.name}) derrubou ${player.name} na casa ${player.position}!")
-                notifyPowerTriggered(other.id, "Baba Yaga")
+            for (other in othersOnTile) {
+                if (hasPower(other, "baba_yaga")) {
+                    player.tripped = true
+                    emitLogEvent("🏚️ Baba Yaga (${other.name}) derrubou ${player.name} na casa ${player.position}!")
+                    notifyPowerTriggered(other.id, "Baba Yaga")
+                }
             }
         }
 
@@ -1045,9 +1047,9 @@ class PowerEngine(
                     if (!checkFinishers() && state.phase == "RACING") {
                         // Flip Flop troca os dois corredores simultaneamente.
                         // A regra oficial exclui esse tipo de chegada do efeito de Baba Yaga.
-                        resolveLandingEffects(player)
+                        resolveLandingEffects(player, resolveBabaYaga = false)
                         if (state.phase == "RACING" && !target.eliminated && target.finishedRank == null) {
-                            resolveLandingEffects(target)
+                            resolveLandingEffects(target, resolveBabaYaga = false)
                         }
                         enforceHugeBabyRule()
                         checkFinishers()
