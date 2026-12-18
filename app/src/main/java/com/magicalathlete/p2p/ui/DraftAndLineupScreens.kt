@@ -149,7 +149,8 @@ fun RunnerCardItem(
     runner: Runner,
     actionLabel: String?,
     enabled: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier.fillMaxWidth()
 ) {
     val accent = parseHexColor(runner.color)
     val context = LocalContext.current
@@ -162,8 +163,7 @@ fun RunnerCardItem(
 
     // Moldura multicamadas inspirada diretamente nas cartas físicas do jogo.
     Box(
-        modifier = Modifier
-            .fillMaxWidth()
+        modifier = modifier
             .aspectRatio(0.716f)
             .background(Color.Black, RoundedCornerShape(22.dp))
             .padding(3.dp)
