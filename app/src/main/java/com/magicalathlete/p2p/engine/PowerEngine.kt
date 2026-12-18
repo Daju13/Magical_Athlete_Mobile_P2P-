@@ -388,14 +388,13 @@ class PowerEngine(
                     emitLogEvent("💫 ${player.name} caiu na casa TRIP e perderá seu próximo movimento principal.")
                 }
                 7, 11, 16, 23, 24 -> {
-                    // A seta define a direção do movimento: direita = recuar;
-                    // esquerda = avançar. Os valores são a distância indicada no tabuleiro.
+                    // Wild Wilds: o efeito depende da casa, não apenas da direção visual.
                     val extraMove = when (player.position) {
-                        7 -> -3  // seta para a direita
-                        11 -> 1  // seta para a esquerda
-                        16 -> -4 // seta para a direita, após a segunda curva
-                        23 -> 2  // seta para a esquerda
-                        else -> -2 // casa 24: seta para a direita
+                        7 -> 3   // seta para a direita: avança 3
+                        11 -> 1  // seta para a direita: avança 1
+                        16 -> -4 // seta para a direita: recua 4
+                        23 -> 2  // seta para a esquerda: avança 2
+                        else -> -2 // casa 24: seta para a direita: recua 2
                     }
                     val arrowTile = player.position
                     emitLogEvent("➡️ ${player.name} acionou a seta da casa $arrowTile: movimento adicional de $extraMove casas!")
