@@ -1,6 +1,7 @@
 package com.magicalathlete.p2p.ui
 
 import android.app.Activity
+import android.content.Context
 import android.content.pm.ActivityInfo
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
@@ -30,6 +31,22 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 
+object IntroVideoPreferences {
+    private const val PREFS_NAME = "magical_athlete_preferences"
+    private const val KEY_PLAY_INTRO = "play_intro_video"
+
+    fun isEnabled(context: Context): Boolean =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_PLAY_INTRO, true)
+
+    fun setEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_PLAY_INTRO, enabled)
+            .apply()
+    }
+}
+
 /**
  * Plays res/raw/intro.mp4 before the app UI.
  *
@@ -42,9 +59,10 @@ fun IntroVideoGate(content: @Composable () -> Unit) {
     val videoResId = remember(context) {
         context.resources.getIdentifier("intro", "raw", context.packageName)
     }
+    val playIntro = remember(context) { IntroVideoPreferences.isEnabled(context) }
     var finished by remember(videoResId) { mutableStateOf(false) }
 
-    if (videoResId == 0 || finished) {
+    if (videoResId == 0 || !playIntro || finished) {
         content()
     } else {
         IntroVideoPlayer(
@@ -73,7 +91,7 @@ private fun IntroVideoPlayer(
 
     DisposableEffect(activity) {
         val previousOrientation = activity?.requestedOrientation
-        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         (activity as? com.magicalathlete.p2p.MainActivity)?.setIntroImmersiveMode(true)
         onDispose {
             (activity as? com.magicalathlete.p2p.MainActivity)?.setIntroImmersiveMode(false)
@@ -115,7 +133,7 @@ private fun IntroVideoPlayer(
         modifier = Modifier
             .fillMaxSize()
             .padding(0.dp),
-        contentAlignment = Alignment.TopEnd
+        contentAlignment = Alignment.BottomEnd
     ) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
