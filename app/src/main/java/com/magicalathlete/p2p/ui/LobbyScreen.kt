@@ -54,6 +54,7 @@ fun LobbyConnectScreen(
     var showUpdater by remember { mutableStateOf(false) }
     var showBoardPreview by remember { mutableStateOf(false) }
     var showAudioSettings by remember { mutableStateOf(false) }
+    var playIntroVideo by remember { mutableStateOf(IntroVideoPreferences.isEnabled(context)) }
 
     val hostSsidValid = Regex("^DIRECT-[A-Za-z0-9]{2}[A-Za-z0-9_-]{0,23}$").matches(hostSsid.trim())
     val hostPassValid = hostPassphrase.length in 8..63 && hostPassphrase.all { it.code in 33..126 }
@@ -107,6 +108,25 @@ fun LobbyConnectScreen(
                         onClick = {
                             menuExpanded = false
                             showBoardPreview = true
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            MagicalText(
+                                if (playIntroVideo) "Desativar vídeo de abertura"
+                                else "Ativar vídeo de abertura"
+                            )
+                        },
+                        onClick = {
+                            playIntroVideo = !playIntroVideo
+                            IntroVideoPreferences.setEnabled(context, playIntroVideo)
+                            menuExpanded = false
+                            Toast.makeText(
+                                context,
+                                if (playIntroVideo) "Vídeo de abertura ativado."
+                                else "Vídeo de abertura desativado.",
+                                Toast.LENGTH_SHORT
+                            ).show()
                         }
                     )
                     DropdownMenuItem(
