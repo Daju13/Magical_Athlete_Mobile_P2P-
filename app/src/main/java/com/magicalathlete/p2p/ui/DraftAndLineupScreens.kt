@@ -154,7 +154,7 @@ fun RunnerCardItem(
     actionLabel: String?,
     enabled: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier.width(200.dp)
+    modifier: Modifier = Modifier.width(240.dp)
 ) {
     val accent = parseHexColor(runner.color)
     val context = LocalContext.current
