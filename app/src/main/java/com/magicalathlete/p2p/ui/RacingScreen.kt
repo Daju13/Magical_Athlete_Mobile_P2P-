@@ -72,12 +72,14 @@ fun RacingControlScreen(
         }
 
         playerState.activeRunner?.let { runner ->
-            RunnerCardItem(
-                runner = runner,
-                actionLabel = null,
-                enabled = false,
-                onClick = {}
-            )
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                RunnerCardItem(
+                    runner = runner,
+                    actionLabel = null,
+                    enabled = false,
+                    onClick = {}
+                )
+            }
         }
 
         val prompt = playerState.pendingPrompt
