@@ -410,7 +410,7 @@ fun RaceTableScreen(
                 MagicalText("EVENTOS", color = Color(0xFFFFD54F), fontWeight = FontWeight.Bold, fontSize = 10.sp)
                 // O painel é compacto: exibe somente os três eventos mais recentes.
                 // O servidor armazena os eventos do mais novo para o mais antigo.
-                publicState.logs.take(3).asReversed()
+                publicState.logs.take(3)
                     .filterNot { entry ->
                         val diceResultEntry = entry.contains("rolou ") && entry.contains("🎲")
                         diceResultEntry && animationEvent?.dieValue != null &&
