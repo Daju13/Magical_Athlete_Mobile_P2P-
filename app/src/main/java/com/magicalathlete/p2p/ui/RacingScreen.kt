@@ -205,7 +205,7 @@ fun RacingControlScreen(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            items(publicState.logs.take(3).asReversed()) { logLine ->
+            items(publicState.logs.take(3)) { logLine ->
                 MagicalText(
                     text = logLine,
                     color = Color(0xFFE2E8F0),
