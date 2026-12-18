@@ -468,7 +468,7 @@ fun RaceTableScreen(
                                             actionLabel = null,
                                             enabled = false,
                                             onClick = {},
-                                            modifier = Modifier.width(200.dp)
+                                            modifier = Modifier.width(240.dp)
                                         )
                                     }
                                 } else {
