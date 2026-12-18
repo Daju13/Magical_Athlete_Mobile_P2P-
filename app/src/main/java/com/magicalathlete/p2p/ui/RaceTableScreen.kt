@@ -459,12 +459,18 @@ fun RaceTableScreen(
                                     fontSize = 12.sp
                                 )
                                 if (runner != null) {
-                                    RunnerCardItem(
-                                        runner = runner,
-                                        actionLabel = null,
-                                        enabled = false,
-                                        onClick = {}
-                                    )
+                                    Box(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        RunnerCardItem(
+                                            runner = runner,
+                                            actionLabel = null,
+                                            enabled = false,
+                                            onClick = {},
+                                            modifier = Modifier.width(178.dp)
+                                        )
+                                    }
                                 } else {
                                     Surface(
                                         color = MagicalPalette.Panel,
