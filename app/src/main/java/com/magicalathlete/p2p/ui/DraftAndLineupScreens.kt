@@ -65,18 +65,20 @@ fun DraftScreen(
         }
 
         LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
+            columns = GridCells.Adaptive(minSize = 200.dp),
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(7.dp),
             horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             items(publicState.draftPool, key = { it.id }) { runner ->
-                RunnerCardItem(
-                    runner = runner,
-                    actionLabel = if (playerState.isMyDraftTurn) "Recrutar" else null,
-                    enabled = playerState.isMyDraftTurn,
-                    onClick = { onPickRunner(runner.id) }
-                )
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                    RunnerCardItem(
+                        runner = runner,
+                        actionLabel = if (playerState.isMyDraftTurn) "Recrutar" else null,
+                        enabled = playerState.isMyDraftTurn,
+                        onClick = { onPickRunner(runner.id) }
+                    )
+                }
             }
         }
     }
@@ -120,7 +122,7 @@ fun LineupSelectScreen(
         )
 
         LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
+            columns = GridCells.Adaptive(minSize = 200.dp),
             modifier = Modifier.weight(1f).fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -128,17 +130,19 @@ fun LineupSelectScreen(
             items(playerState.roster, key = { it.id }) { runner ->
                 val isUsed = playerState.usedRunnerIds.contains(runner.id)
                 val isSelected = playerState.activeRunner?.id == runner.id
-                RunnerCardItem(
-                    runner = runner,
-                    actionLabel = when {
-                        isSelected -> "Selecionado"
-                        isUsed -> "Já correu"
-                        alreadyChosen -> null
-                        else -> "Escalar"
-                    },
-                    enabled = !isUsed && !alreadyChosen,
-                    onClick = { onSelectRunner(runner.id) }
-                )
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                    RunnerCardItem(
+                        runner = runner,
+                        actionLabel = when {
+                            isSelected -> "Selecionado"
+                            isUsed -> "Já correu"
+                            alreadyChosen -> null
+                            else -> "Escalar"
+                        },
+                        enabled = !isUsed && !alreadyChosen,
+                        onClick = { onSelectRunner(runner.id) }
+                    )
+                }
             }
         }
     }
@@ -150,7 +154,7 @@ fun RunnerCardItem(
     actionLabel: String?,
     enabled: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier.fillMaxWidth()
+    modifier: Modifier = Modifier.width(200.dp)
 ) {
     val accent = parseHexColor(runner.color)
     val context = LocalContext.current
