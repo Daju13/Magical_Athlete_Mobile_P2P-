@@ -271,34 +271,110 @@ class IndependentArPrototypeActivity : ComponentActivity() {
         )
         val cameraMatrix = createCameraMatrix(rawWidth, rawHeight, rotationDegrees)
         val distortion = MatOfDouble(0.001, 0.0, 0.0, 0.0, 0.0)
-        val rvec = Mat()
-        val tvec = Mat()
-
         return try {
-            val solved = Calib3d.solvePnP(
+            val candidateRvecs = mutableListOf<Mat>()
+            val candidateTvecs = mutableListOf<Mat>()
+            val candidateCount = Calib3d.solvePnPGeneric(
                 objectPoints,
                 imagePoints,
                 cameraMatrix,
                 distortion,
-                rvec,
-                tvec,
+                candidateRvecs,
+                candidateTvecs,
                 false,
                 Calib3d.SOLVEPNP_IPPE_SQUARE
             )
-            if (!solved) return null
-
-            val projectedCorners = MatOfPoint2f()
-            Calib3d.projectPoints(
-                objectPoints, rvec, tvec, cameraMatrix, distortion, projectedCorners
-            )
-            val observed = imagePoints.toArray()
-            val projected = projectedCorners.toArray()
-            val squaredError = observed.indices.sumOf { index ->
-                val dx = observed[index].x - projected[index].x
-                val dy = observed[index].y - projected[index].y
-                dx * dx + dy * dy
+            if (candidateCount <= 0 || candidateRvecs.isEmpty() || candidateTvecs.isEmpty()) {
+                candidateRvecs.forEach { it.release() }
+                candidateTvecs.forEach { it.release() }
+                return null
             }
-            val reprojectionError = sqrt(squaredError / observed.size)
+
+            data class Candidate(
+                val rvec: Mat,
+                val tvec: Mat,
+                val rotation: Array<DoubleArray>,
+                val quaternion: DoubleArray,
+                val reprojection: Double,
+                val positiveDepth: Boolean,
+                val continuityDegrees: Double,
+                val score: Double
+            )
+
+            val previous = previousQuaternion
+            val candidates = candidateRvecs.indices.mapNotNull { index ->
+                val rv = candidateRvecs[index]
+                val tv = candidateTvecs.getOrNull(index) ?: return@mapNotNull null
+                val projected = MatOfPoint2f()
+                val rotationMat = Mat()
+                try {
+                    Calib3d.projectPoints(objectPoints, rv, tv, cameraMatrix, distortion, projected)
+                    val observed = imagePoints.toArray()
+                    val predicted = projected.toArray()
+                    if (predicted.size != observed.size || predicted.isEmpty()) return@mapNotNull null
+                    val squaredError = observed.indices.sumOf { pointIndex ->
+                        val dx = observed[pointIndex].x - predicted[pointIndex].x
+                        val dy = observed[pointIndex].y - predicted[pointIndex].y
+                        dx * dx + dy * dy
+                    }
+                    val reprojection = sqrt(squaredError / observed.size)
+                    Calib3d.Rodrigues(rv, rotationMat)
+                    val rotation = Array(3) { row ->
+                        DoubleArray(3) { col -> rotationMat.get(row, col)[0] }
+                    }
+                    val tx = tv.get(0, 0)[0]
+                    val ty = tv.get(1, 0)[0]
+                    val tz = tv.get(2, 0)[0]
+                    val positiveDepth = objectPoints.toArray().all { point ->
+                        val cameraZ = rotation[2][0] * point.x +
+                            rotation[2][1] * point.y +
+                            rotation[2][2] * point.z + tz
+                        cameraZ > 0.0
+                    }
+                    val quaternion = rotationMatrixToQuaternion(rotation)
+                    val continuity = if (previous == null) 0.0 else {
+                        val qDot = kotlin.math.abs(
+                            quaternion.indices.sumOf { quaternion[it] * previous[it] }
+                        ).coerceIn(0.0, 1.0)
+                        Math.toDegrees(2.0 * kotlin.math.acos(qDot))
+                    }
+                    // Reprojection remains dominant. Continuity only breaks near-ties.
+                    val score = reprojection + if (previous == null) 0.0 else
+                        minOf(continuity, 45.0) * IPPE_CONTINUITY_WEIGHT
+                    Candidate(rv, tv, rotation, quaternion, reprojection, positiveDepth, continuity, score)
+                } catch (_: Exception) {
+                    null
+                } finally {
+                    projected.release()
+                    rotationMat.release()
+                }
+            }
+
+            val validCandidates = candidates.filter { it.positiveDepth && it.reprojection.isFinite() }
+            val selected = validCandidates.minByOrNull { it.score }
+            if (selected == null) {
+                candidateRvecs.forEach { it.release() }
+                candidateTvecs.forEach { it.release() }
+                return null
+            }
+
+            val rvec = selected.rvec
+            val tvec = selected.tvec
+            val reprojectionError = selected.reprojection
+            val alternative = candidates
+                .filter { it !== selected }
+                .minByOrNull { it.score }
+            val alternativeText = if (alternative == null) {
+                "IPPE 1 solução"
+            } else {
+                String.format(
+                    java.util.Locale.US,
+                    "IPPE %d | Δerro %.2fpx | Δpose %.1f°",
+                    candidateCount,
+                    alternative.reprojection - selected.reprojection,
+                    alternative.continuityDegrees - selected.continuityDegrees
+                )
+            }
 
             val axisObjectPoints = MatOfPoint3f(
                 Point3(0.0, 0.0, 0.0),
@@ -316,11 +392,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             val tz = tvec.get(2, 0)[0]
             val distance = sqrt(tx * tx + ty * ty + tz * tz)
 
-            val rotationMatrix = Mat()
-            Calib3d.Rodrigues(rvec, rotationMatrix)
-            val r = Array(3) { row ->
-                DoubleArray(3) { col -> rotationMatrix.get(row, col)[0] }
-            }
+            val r = selected.rotation
             val c0 = doubleArrayOf(r[0][0], r[1][0], r[2][0])
             val c1 = doubleArrayOf(r[0][1], r[1][1], r[2][1])
             val c2 = doubleArrayOf(r[0][2], r[1][2], r[2][2])
@@ -334,22 +406,11 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                 r[0][0] * (r[1][1] * r[2][2] - r[1][2] * r[2][1]) -
                 r[0][1] * (r[1][0] * r[2][2] - r[1][2] * r[2][0]) +
                 r[0][2] * (r[1][0] * r[2][1] - r[1][1] * r[2][0])
-            val r00 = r[0][0]
-            val r10 = r[1][0]
-            val r20 = r[2][0]
-            val r21 = r[2][1]
-            val r22 = r[2][2]
-            val yaw = Math.toDegrees(kotlin.math.atan2(r10, r00))
-            val pitch = Math.toDegrees(kotlin.math.atan2(-r20, sqrt(r21 * r21 + r22 * r22)))
-            val roll = Math.toDegrees(kotlin.math.atan2(r21, r22))
-            val quaternion = rotationMatrixToQuaternion(r)
-            val previous = previousQuaternion
-            val rotationStep = if (previous == null) Double.NaN else {
-                val qDot = kotlin.math.abs(quaternion.indices.sumOf { quaternion[it] * previous[it] })
-                    .coerceIn(0.0, 1.0)
-                Math.toDegrees(2.0 * kotlin.math.acos(qDot))
-            }
-            previousQuaternion = quaternion
+            val yaw = Math.toDegrees(kotlin.math.atan2(r[1][0], r[0][0]))
+            val pitch = Math.toDegrees(kotlin.math.atan2(-r[2][0], sqrt(r[2][1] * r[2][1] + r[2][2] * r[2][2])))
+            val roll = Math.toDegrees(kotlin.math.atan2(r[2][1], r[2][2]))
+            val rotationStep = if (previous == null) Double.NaN else selected.continuityDegrees
+            previousQuaternion = selected.quaternion
 
             val xDx = axisPoints[1].x - axisPoints[0].x
             val xDy = axisPoints[1].y - axisPoints[0].y
@@ -365,17 +426,18 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                 String.format(java.util.Locale.US, "Δrot %.1f°/frame", rotationStep)
             val diagnostic = String.format(
                 java.util.Locale.US,
-                "POSE 6DOF | distância %.2f m\nX %.3f Y %.3f Z %.3f m | Z+ %s\nYaw %.1f° Pitch %.1f° Roll %.1f°\nReproj %.2f px | det(R) %.3f | ortho %.4f\n%s | %s | X×Y %s\nTela X(%.0f,%.0f) Y(%.0f,%.0f) Z(%.0f,%.0f) px",
-                distance, tx, ty, tz, if (tz > 0.0) "sim" else "NÃO",
-                yaw, pitch, roll, reprojectionError, determinant, orthogonalityError,
-                rotationQuality, continuity, if (cross2d >= 0.0) "+" else "−",
+                "POSE 6DOF | distância %.2f m\\nX %.3f Y %.3f Z %.3f m | Z+ sim\\nYaw %.1f° Pitch %.1f° Roll %.1f°\\nReproj %.2f px | det(R) %.3f | ortho %.4f\\n%s | %s | X×Y %s\\n%s\\nTela X(%.0f,%.0f) Y(%.0f,%.0f) Z(%.0f,%.0f) px",
+                distance, tx, ty, tz, yaw, pitch, roll, reprojectionError,
+                determinant, orthogonalityError, rotationQuality, continuity,
+                if (cross2d >= 0.0) "+" else "−", alternativeText,
                 xDx, xDy, yDx, yDy, zDx, zDy
             )
             PoseResult(axisPoints, diagnostic).also {
-                rotationMatrix.release()
-                projectedAxes.release()
+                // Release both candidate sets after all projections are complete.
+                candidateRvecs.forEach { it.release() }
+                candidateTvecs.forEach { it.release() }
                 axisObjectPoints.release()
-                projectedCorners.release()
+                projectedAxes.release()
             }
         } catch (_: Exception) {
             null
@@ -384,8 +446,6 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             objectPoints.release()
             cameraMatrix.release()
             distortion.release()
-            rvec.release()
-            tvec.release()
         }
     }
 
@@ -521,5 +581,6 @@ class IndependentArPrototypeActivity : ComponentActivity() {
         private const val AR_MARKER_PAYLOAD = "MAGICAL-ATHLETE-AR-TABLE:V1"
         private const val MARKER_SIZE_METERS = 0.15
         private const val AXIS_LENGTH_METERS = 0.05
+        private const val IPPE_CONTINUITY_WEIGHT = 0.015
     }
 }
