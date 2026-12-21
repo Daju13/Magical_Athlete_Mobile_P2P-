@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
@@ -67,6 +68,8 @@ class IndependentArPrototypeActivity : ComponentActivity() {
     private var openCvReady = false
     // Analyzer is single-threaded, so this state needs no additional lock.
     private var previousQuaternion: DoubleArray? = null
+    // Keep temporal pose history across short QR detector interruptions.
+    private var trackingLossStartedAtMs: Long? = null
     @Volatile private var lastPoseRejectionReason: String? = null
     @Volatile private var rotationTestActive = false
     @Volatile private var rotationTestShowingSummary = false
@@ -239,51 +242,47 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                         rotation
                     )
                     if (pose != null) {
+                        trackingLossStartedAtMs = null
                         if (rotationTestActive) recordRotationTest(pose)
                         val rotatedSize = if (rotation == 90 || rotation == 270) {
                             android.util.Size(rawHeight, rawWidth)
                         } else {
-                            android.util.Size(rawWidth, rawHeight)
-                        }
+                        val now = SystemClock.elapsedRealtime()
+                        if (trackingLossStartedAtMs == null) trackingLossStartedAtMs = now
+                        val elapsed = now - (trackingLossStartedAtMs ?: now)
                         runOnUiThread {
                             if (!isFinishing && !isDestroyed) {
-                                axisOverlay.updatePose(
-                                    pose.axisPoints,
-                                    rotatedSize.width,
-                                    rotatedSize.height
-                                )
                                 if (!rotationTestShowingSummary) {
-                                    statusView.text = if (rotationTestActive) {
-                                        "TESTE ATIVO: mantenha o QR visível e faça uma rotação lenta de 360°.\n" + pose.diagnostic
-                                    } else pose.diagnostic
+                                    statusView.text = (lastPoseRejectionReason
+                                        ?: "QR detectado, mas a pose não convergiu.") +
+                                        if (elapsed <= TRACKING_HOLD_MS) "\nMantendo a última pose confiável (${elapsed} ms)." else "\nTracking degradado; aguardando reacquisição."
                                 }
+                                if (elapsed > TRACKING_HOLD_MS) axisOverlay.clearPose()
                             }
+                        }
+                        if (elapsed > TRACKING_REFERENCE_RESET_MS) {
+                            previousQuaternion = null
+                            lastPoseRejectionReason = "Referência temporal reiniciada após perda prolongada."
                         }
                     } else {
+                        val now = SystemClock.elapsedRealtime()
+                        if (trackingLossStartedAtMs == null) trackingLossStartedAtMs = now
+                        val elapsed = now - (trackingLossStartedAtMs ?: now)
+                        if (rotationTestActive) synchronized(rotationTestLock) {
+                            rotationTestLostFrames++
+                        }
+                        // A one/two-frame QR miss must not reset the IPPE branch history.
+                        if (elapsed > TRACKING_REFERENCE_RESET_MS) previousQuaternion = null
                         runOnUiThread {
                             if (!isFinishing && !isDestroyed) {
                                 if (!rotationTestShowingSummary) {
-                                    statusView.text =
-                                        lastPoseRejectionReason ?: lastPoseRejectionReason ?: "QR detectado, mas a pose não convergiu. Ajuste distância e inclinação."
+                                    statusView.text = if (rotationTestActive) {
+                                        "TESTE ATIVO: QR temporariamente não detectado (${elapsed} ms).\n" +
+                                            if (elapsed <= TRACKING_HOLD_MS) "Mantendo a última pose confiável." else "Tracking perdido; procurando reacquisição…"
+                                    } else "QR temporariamente não detectado (${elapsed} ms)."
                                 }
-                                axisOverlay.clearPose()
+                                if (elapsed > TRACKING_HOLD_MS) axisOverlay.clearPose()
                             }
-                        }
-                    }
-                } else {
-                    previousQuaternion = null
-                    if (rotationTestActive) synchronized(rotationTestLock) {
-                        rotationTestLostFrames++
-                        rotationTestLastQuaternion = null
-                    }
-                    runOnUiThread {
-                        if (!isFinishing && !isDestroyed) {
-                            if (!rotationTestShowingSummary) {
-                                statusView.text = if (rotationTestActive) {
-                                    "TESTE ATIVO: QR não detectado. Reposicione a câmera.\nProcurando QR MAGICAL-ATHLETE-AR-TABLE:V1…"
-                                } else "Procurando QR MAGICAL-ATHLETE-AR-TABLE:V1…"
-                            }
-                            axisOverlay.clearPose()
                         }
                     }
                 }
@@ -710,6 +709,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
         cameraProvider?.unbindAll()
         if (::barcodeScanner.isInitialized) barcodeScanner.close()
         previousQuaternion = null
+        trackingLossStartedAtMs = null
         lastPoseRejectionReason = null
         if (::analysisExecutor.isInitialized) analysisExecutor.shutdown()
         super.onDestroy()
@@ -771,5 +771,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
         private const val MAX_ACCEPTED_POSE_STEP_DEGREES = 35.0
         private const val MAX_ORBIT_STEP_DEGREES = 20.0
         private const val MIN_ORBIT_RADIUS_METERS = 0.04
+        private const val TRACKING_HOLD_MS = 650L
+        private const val TRACKING_REFERENCE_RESET_MS = 1800L
     }
 }
