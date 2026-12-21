@@ -305,7 +305,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
         val quaternion: DoubleArray,
         val reprojectionError: Double,
         val projectedCrossSign: Int,
-        val orbitAzimuthDegrees: Double
+        val orbitAzimuthDegrees: Double?
     )
 
     private fun resetRotationTest() {
@@ -339,15 +339,20 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             }
             rotationTestLastQuaternion = pose.quaternion.copyOf()
 
-            val previousAzimuth = rotationTestLastOrbitAzimuth
-            if (previousAzimuth != null) {
-                var delta = pose.orbitAzimuthDegrees - previousAzimuth
-                while (delta > 180.0) delta -= 360.0
-                while (delta < -180.0) delta += 360.0
-                rotationTestAccumulatedDegrees += kotlin.math.abs(delta)
-                rotationTestOrbitSamples++
+            val currentAzimuth = pose.orbitAzimuthDegrees
+            if (currentAzimuth != null && currentAzimuth.isFinite()) {
+                val previousAzimuth = rotationTestLastOrbitAzimuth
+                if (previousAzimuth != null) {
+                    var delta = currentAzimuth - previousAzimuth
+                    while (delta > 180.0) delta -= 360.0
+                    while (delta < -180.0) delta += 360.0
+                    rotationTestAccumulatedDegrees += kotlin.math.abs(delta)
+                    rotationTestOrbitSamples++
+                }
+                rotationTestLastOrbitAzimuth = currentAzimuth
+            } else {
+                rotationTestLastOrbitAzimuth = null
             }
-            rotationTestLastOrbitAzimuth = pose.orbitAzimuthDegrees
             if (pose.projectedCrossSign != 0) {
                 if (rotationTestPreviousCrossSign != 0 &&
                     pose.projectedCrossSign != rotationTestPreviousCrossSign
@@ -539,7 +544,10 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             // XY azimuth measures orbit around the QR, excluding pitch/roll path length.
             val cameraX = -(r[0][0] * tx + r[1][0] * ty + r[2][0] * tz)
             val cameraY = -(r[0][1] * tx + r[1][1] * ty + r[2][1] * tz)
-            val orbitAzimuth = Math.toDegrees(kotlin.math.atan2(cameraY, cameraX))
+            val cameraOrbitRadius = sqrt(cameraX * cameraX + cameraY * cameraY)
+            val orbitAzimuth = if (cameraOrbitRadius >= MIN_ORBIT_RADIUS_METERS) {
+                Math.toDegrees(kotlin.math.atan2(cameraY, cameraX))
+            } else null
             val yaw = Math.toDegrees(kotlin.math.atan2(r[1][0], r[0][0]))
             val pitch = Math.toDegrees(kotlin.math.atan2(-r[2][0], sqrt(r[2][1] * r[2][1] + r[2][2] * r[2][2])))
             val roll = Math.toDegrees(kotlin.math.atan2(r[2][1], r[2][2]))
@@ -720,5 +728,6 @@ class IndependentArPrototypeActivity : ComponentActivity() {
         private const val MARKER_SIZE_METERS = 0.15
         private const val AXIS_LENGTH_METERS = 0.05
         private const val IPPE_CONTINUITY_WEIGHT = 0.08
+        private const val MIN_ORBIT_RADIUS_METERS = 0.04
     }
 }
