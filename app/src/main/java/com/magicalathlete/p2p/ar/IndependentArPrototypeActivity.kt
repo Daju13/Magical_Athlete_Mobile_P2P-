@@ -385,7 +385,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             } else {
                 String.format(
                     java.util.Locale.US,
-                    "IPPE %d | erro sel %.2f alt %.2f px | Δerro %.2f px\\nΔângulo real %.1f° | Δcontinuidade %.1f° | rejeitadas Z: %d",
+                    "IPPE %d | erro sel %.2f alt %.2f px | Δerro %.2f px\nΔângulo real %.1f° | Δcontinuidade %.1f° | rejeitadas Z: %d",
                     candidateCount, selected.reprojection, alternative.reprojection,
                     reprojectionDelta, alternativeAngle, continuityDelta, rejectedByDepth
                 )
@@ -441,7 +441,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                 String.format(java.util.Locale.US, "Δrot %.1f°/frame", rotationStep)
             val diagnostic = String.format(
                 java.util.Locale.US,
-                "POSE 6DOF | distância %.2f m\\nX %.3f Y %.3f Z %.3f m | Z+ sim\\nYaw %.1f° Pitch %.1f° Roll %.1f°\\nReproj %.2f px | det(R) %.3f | ortho %.4f\\n%s | %s | X×Y %s\\n%s\\nTela X(%.0f,%.0f) Y(%.0f,%.0f) Z(%.0f,%.0f) px",
+                "POSE 6DOF | distância %.2f m\nX %.3f Y %.3f Z %.3f m | Z+ sim\nYaw %.1f° Pitch %.1f° Roll %.1f°\nReproj %.2f px | det(R) %.3f | ortho %.4f\n%s | %s | X×Y %s\n%s\nTela X(%.0f,%.0f) Y(%.0f,%.0f) Z(%.0f,%.0f) px",
                 distance, tx, ty, tz, yaw, pitch, roll, reprojectionError,
                 determinant, orthogonalityError, rotationQuality, continuity,
                 if (cross2d >= 0.0) "+" else "−", alternativeText,
