@@ -332,7 +332,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
         if (rotationTestSamples == 0) return@synchronized "Teste sem amostras válidas. Mantenha o QR visível."
         String.format(
             java.util.Locale.US,
-            "RESULTADO DO TESTE\\nAmostras: %d | QR perdido: %d frames\\nRotação acumulada: %.1f° | maior salto: %.2f°\\nErro reprojeção: mín %.2f / máx %.2f px\\nInversões do sinal X×Y: %d\\nRepita se não completou a volta ou se o QR saiu do enquadramento.",
+            "RESULTADO DO TESTE\nAmostras: %d | QR perdido: %d frames\nRotação acumulada: %.1f° | maior salto: %.2f°\nErro reprojeção: mín %.2f / máx %.2f px\nInversões do sinal X×Y: %d\nRepita se não completou a volta ou se o QR saiu do enquadramento.",
             rotationTestSamples, rotationTestLostFrames, rotationTestAccumulatedDegrees,
             rotationTestMaxStepDegrees, rotationTestMinReprojection,
             rotationTestMaxReprojection, rotationTestCrossSignChanges
