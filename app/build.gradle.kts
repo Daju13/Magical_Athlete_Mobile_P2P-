@@ -98,6 +98,8 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:$cameraXVersion")
     implementation("androidx.camera:camera-view:$cameraXVersion")
     implementation("com.google.mlkit:barcode-scanning:17.3.0")
+    // solvePnP / Rodrigues / projectPoints for independent marker pose estimation.
+    implementation("org.opencv:opencv:4.10.0")
 
     // Deterministic JVM tests for the authoritative game engine.
     testImplementation("junit:junit:4.13.2")
