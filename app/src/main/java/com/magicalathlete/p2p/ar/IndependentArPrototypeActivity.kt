@@ -36,7 +36,6 @@ import org.opencv.core.MatOfPoint2f
 import org.opencv.core.MatOfPoint3f
 import org.opencv.core.Point
 import org.opencv.core.Point3
-import org.opencv.core.Rot
 import org.opencv.core.Size
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -386,7 +385,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             270 -> doubleArrayOf(fy, 0.0, cy, 0.0, fx, frameWidth - cx, 0.0, 0.0, 1.0)
             else -> doubleArrayOf(fx, 0.0, cx, 0.0, fy, cy, 0.0, 0.0, 1.0)
         }
-        return Mat(3, 3, CvType.CV_64F).apply { put(0, 0, values) }
+        return Mat(3, 3, CvType.CV_64F).apply { put(0, 0, *values) }
     }
 
     override fun onDestroy() {
