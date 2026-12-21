@@ -92,6 +92,13 @@ dependencies {
     // Isolated optional AR prototype. Uses Sceneform 1.24.1 with Kotlin 1.9 / AGP 8.6.1.
     implementation("com.gorisse.thomas.sceneform:sceneform:1.24.1")
 
+    // Independent camera pipeline: live preview + QR fiducial detection without ARCore.
+    val cameraXVersion = "1.4.2"
+    implementation("androidx.camera:camera-camera2:$cameraXVersion")
+    implementation("androidx.camera:camera-lifecycle:$cameraXVersion")
+    implementation("androidx.camera:camera-view:$cameraXVersion")
+    implementation("com.google.mlkit:barcode-scanning:17.3.0")
+
     // Deterministic JVM tests for the authoritative game engine.
     testImplementation("junit:junit:4.13.2")
     testImplementation(kotlin("test"))
