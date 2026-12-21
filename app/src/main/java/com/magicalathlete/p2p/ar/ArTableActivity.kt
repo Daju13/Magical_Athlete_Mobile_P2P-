@@ -1,0 +1,286 @@
+package com.magicalathlete.p2p.ar
+
+import android.graphics.Color as AndroidColor
+import android.os.Bundle
+import android.view.Gravity
+import android.view.View
+import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+import androidx.fragment.app.FragmentActivity
+import com.google.ar.core.Config
+import com.google.ar.core.HitResult
+import com.google.ar.core.Plane
+import com.google.ar.sceneform.AnchorNode
+import com.google.ar.sceneform.Node
+import com.google.ar.sceneform.Sceneform
+import com.google.ar.sceneform.math.Vector3
+import com.google.ar.sceneform.rendering.Color as SceneColor
+import com.google.ar.sceneform.rendering.MaterialFactory
+import com.google.ar.sceneform.rendering.ModelRenderable
+import com.google.ar.sceneform.rendering.ShapeFactory
+import com.google.ar.sceneform.ux.ArFragment
+import java.util.concurrent.CompletableFuture
+
+/**
+ * Isolated AR proof of concept. This Activity is launched only after the user
+ * explicitly selects AR mode and scans the Magical Athlete table QR code.
+ * The traditional Wi-Fi Direct / game flow does not depend on this Activity.
+ */
+class ArTableActivity : FragmentActivity() {
+
+    private lateinit var statusLabel: TextView
+    private lateinit var fragmentContainer: FrameLayout
+    private var arFragment: ArFragment? = null
+    private var boardAnchorNode: AnchorNode? = null
+    private var boardRenderables: BoardRenderables? = null
+    private var boardLoading = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        if (!Sceneform.isSupported(this)) {
+            showMessageScreen(
+                "Este dispositivo não oferece suporte gráfico necessário para a demonstração AR."
+            )
+            return
+        }
+
+        val root = FrameLayout(this).apply {
+            setBackgroundColor(AndroidColor.rgb(8, 14, 28))
+        }
+        fragmentContainer = FrameLayout(this).apply {
+            id = View.generateViewId()
+        }
+        root.addView(
+            fragmentContainer,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
+
+        val overlay = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            setBackgroundColor(0x99080E1C.toInt())
+        }
+        statusLabel = TextView(this).apply {
+            text = "Mova o celular lentamente para reconhecer a mesa. Depois, toque em uma superfície horizontal."
+            setTextColor(AndroidColor.WHITE)
+            textSize = 14f
+            gravity = Gravity.CENTER
+        }
+        overlay.addView(
+            statusLabel,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        )
+        val closeButton = Button(this).apply {
+            text = "VOLTAR"
+            setOnClickListener { finish() }
+        }
+        overlay.addView(
+            closeButton,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { gravity = Gravity.END }
+        )
+        root.addView(
+            overlay,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP
+            )
+        )
+        setContentView(root)
+
+        val fragment = ArFragment()
+        supportFragmentManager.beginTransaction()
+            .add(fragmentContainer.id, fragment, AR_FRAGMENT_TAG)
+            .commit()
+        supportFragmentManager.executePendingTransactions()
+        arFragment = fragment
+
+        fragment.setOnSessionConfigurationListener { _, config ->
+            config.planeFindingMode = Config.PlaneFindingMode.HORIZONTAL
+        }
+        fragment.setOnTapArPlaneListener { hitResult, plane, _ ->
+            if (plane.type == Plane.Type.HORIZONTAL_UPWARD_FACING) {
+                placeBoard(hitResult)
+            }
+        }
+
+        prepareBoardRenderables()
+    }
+
+    private fun prepareBoardRenderables() {
+        if (boardLoading || boardRenderables != null) return
+        boardLoading = true
+        statusLabel.text = "Preparando o tabuleiro 3D..."
+
+        val baseMaterial = MaterialFactory.makeOpaqueWithColor(
+            this,
+            SceneColor(AndroidColor.rgb(24, 34, 58))
+        )
+        val regularMaterial = MaterialFactory.makeOpaqueWithColor(
+            this,
+            SceneColor(AndroidColor.rgb(245, 226, 177))
+        )
+        val startMaterial = MaterialFactory.makeOpaqueWithColor(
+            this,
+            SceneColor(AndroidColor.rgb(83, 190, 117))
+        )
+        val finishMaterial = MaterialFactory.makeOpaqueWithColor(
+            this,
+            SceneColor(AndroidColor.rgb(235, 105, 130))
+        )
+        val accentMaterial = MaterialFactory.makeOpaqueWithColor(
+            this,
+            SceneColor(AndroidColor.rgb(76, 157, 220))
+        )
+
+        CompletableFuture.allOf(
+            baseMaterial,
+            regularMaterial,
+            startMaterial,
+            finishMaterial,
+            accentMaterial
+        ).thenRun {
+            val renderables = BoardRenderables(
+                base = ShapeFactory.makeCube(
+                    Vector3(0.70f, 0.035f, 0.59f),
+                    Vector3.zero(),
+                    baseMaterial.join()
+                ),
+                regular = ShapeFactory.makeCube(
+                    Vector3(0.098f, 0.018f, 0.098f),
+                    Vector3.zero(),
+                    regularMaterial.join()
+                ),
+                start = ShapeFactory.makeCube(
+                    Vector3(0.098f, 0.022f, 0.098f),
+                    Vector3.zero(),
+                    startMaterial.join()
+                ),
+                finish = ShapeFactory.makeCube(
+                    Vector3(0.098f, 0.022f, 0.098f),
+                    Vector3.zero(),
+                    finishMaterial.join()
+                ),
+                accent = ShapeFactory.makeCube(
+                    Vector3(0.098f, 0.022f, 0.098f),
+                    Vector3.zero(),
+                    accentMaterial.join()
+                )
+            )
+            runOnUiThread {
+                boardRenderables = renderables
+                boardLoading = false
+                statusLabel.text =
+                    "Tabuleiro pronto. Aponte para uma mesa e toque na área detectada para posicioná-lo."
+            }
+        }.exceptionally { error ->
+            runOnUiThread {
+                boardLoading = false
+                statusLabel.text = "Não foi possível preparar o tabuleiro 3D."
+                Toast.makeText(
+                    this,
+                    error.cause?.message ?: error.message ?: "Erro ao preparar o modelo",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+            null
+        }
+    }
+
+    private fun placeBoard(hitResult: HitResult) {
+        val fragment = arFragment ?: return
+        val renderables = boardRenderables
+        if (renderables == null) {
+            statusLabel.text = "Aguarde o carregamento do tabuleiro 3D."
+            return
+        }
+
+        boardAnchorNode?.let { oldNode ->
+            oldNode.anchor = null
+            oldNode.setParent(null)
+        }
+
+        val anchorNode = AnchorNode(hitResult.createAnchor()).apply {
+            setParent(fragment.arSceneView.scene)
+        }
+        Node().apply {
+            setParent(anchorNode)
+            renderable = renderables.base
+            localPosition = Vector3(0f, 0f, 0f)
+        }
+
+        // A 6 x 5 grid gives the prototype 30 individually raised spaces.
+        // The first and last spaces are highlighted; the remaining spaces
+        // alternate between paper and blue accents.
+        for (index in 0 until 30) {
+            val row = index / 6
+            val columnInRow = index % 6
+            val column = if (row % 2 == 0) columnInRow else 5 - columnInRow
+            val x = (column - 2.5f) * 0.105f
+            val z = (row - 2f) * 0.105f
+            val renderable = when {
+                index == 0 -> renderables.start
+                index == 29 -> renderables.finish
+                index % 5 == 0 -> renderables.accent
+                else -> renderables.regular
+            }
+            Node().apply {
+                setParent(anchorNode)
+                this.renderable = renderable
+                localPosition = Vector3(x, 0.028f, z)
+            }
+        }
+
+        boardAnchorNode = anchorNode
+        statusLabel.text =
+            "Tabuleiro 3D posicionado na mesa. Toque em outra superfície para reposicioná-lo."
+    }
+
+    private fun showMessageScreen(message: String) {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(24), dp(24), dp(24), dp(24))
+            setBackgroundColor(AndroidColor.rgb(8, 14, 28))
+        }
+        root.addView(TextView(this).apply {
+            text = message
+            setTextColor(AndroidColor.WHITE)
+            textSize = 17f
+            gravity = Gravity.CENTER
+        })
+        root.addView(Button(this).apply {
+            text = "VOLTAR"
+            setOnClickListener { finish() }
+        })
+        setContentView(root)
+    }
+
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density).toInt()
+
+    private data class BoardRenderables(
+        val base: ModelRenderable,
+        val regular: ModelRenderable,
+        val start: ModelRenderable,
+        val finish: ModelRenderable,
+        val accent: ModelRenderable
+    )
+
+    companion object {
+        private const val AR_FRAGMENT_TAG = "magical_athlete_ar_fragment"
+    }
+}
