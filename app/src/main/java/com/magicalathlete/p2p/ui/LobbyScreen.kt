@@ -1,5 +1,8 @@
 package com.magicalathlete.p2p.ui
 
+import androidx.compose.ui.tooling.preview.Preview
+import com.magicalathlete.p2p.model.PublicPlayerInfo
+import com.magicalathlete.p2p.model.RunnersPool
 import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
 import android.widget.Toast
@@ -523,5 +526,52 @@ private fun randomCode(length: Int): String {
     val random = SecureRandom()
     return buildString(length) {
         repeat(length) { append(alphabet[random.nextInt(alphabet.length)]) }
+    }
+}
+
+@Preview(name = "Lobby - Criar ou entrar", showBackground = true, widthDp = 400, heightDp = 850)
+@Composable
+private fun LobbyConnectScreenPreview() {
+    val context = LocalContext.current
+    val audioManager = remember { GameAudioManager(context) }
+    DisposableEffect(audioManager) { onDispose { audioManager.release() } }
+    MagicalAthleteP2PTheme {
+        LobbyConnectScreen(
+            p2pState = WifiDirectUiState(isSupported = true, statusMessage = "Prévia do estado Wi-Fi Direct"),
+            connectionError = null,
+            networkStatus = "Aguardando conexão",
+            audioManager = audioManager,
+            onCreateHost = { _, _, _ -> },
+            onConnectViaNetwork = { _, _, _ -> }
+        )
+    }
+}
+
+@Preview(name = "Lobby - Sala de espera", showBackground = true, widthDp = 900, heightDp = 500)
+@Composable
+private fun WaitingLobbyScreenPreview() {
+    val context = LocalContext.current
+    val audioManager = remember { GameAudioManager(context) }
+    DisposableEffect(audioManager) { onDispose { audioManager.release() } }
+    val runners = RunnersPool.ALL.take(4)
+    val players = runners.mapIndexed { index, runner ->
+        PublicPlayerInfo(
+            id = "preview-player-$index",
+            name = "Jogador ${index + 1}",
+            activeRunner = runner,
+            ready = true,
+            isHost = index == 0
+        )
+    }
+    MagicalAthleteP2PTheme {
+        WaitingLobbyScreen(
+            publicState = PublicGameState(phase = "LOBBY", players = players),
+            isHost = true,
+            groupPassphrase = "MApreview2026",
+            networkName = "DIRECT-MA-DEMO",
+            audioManager = audioManager,
+            onStartGame = {},
+            onBackToHome = {}
+        )
     }
 }
