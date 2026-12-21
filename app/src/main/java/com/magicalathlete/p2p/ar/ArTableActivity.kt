@@ -153,35 +153,35 @@ class ArTableActivity : FragmentActivity() {
             finishMaterial,
             accentMaterial
         ).thenRun {
-            val renderables = BoardRenderables(
-                base = ShapeFactory.makeCube(
-                    Vector3(0.70f, 0.035f, 0.59f),
-                    Vector3.zero(),
-                    baseMaterial.join()
-                ),
-                regular = ShapeFactory.makeCube(
-                    Vector3(0.098f, 0.018f, 0.098f),
-                    Vector3.zero(),
-                    regularMaterial.join()
-                ),
-                start = ShapeFactory.makeCube(
-                    Vector3(0.098f, 0.022f, 0.098f),
-                    Vector3.zero(),
-                    startMaterial.join()
-                ),
-                finish = ShapeFactory.makeCube(
-                    Vector3(0.098f, 0.022f, 0.098f),
-                    Vector3.zero(),
-                    finishMaterial.join()
-                ),
-                accent = ShapeFactory.makeCube(
-                    Vector3(0.098f, 0.022f, 0.098f),
-                    Vector3.zero(),
-                    accentMaterial.join()
-                )
-            )
             runOnUiThread {
-                boardRenderables = renderables
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                boardRenderables = BoardRenderables(
+                    base = ShapeFactory.makeCube(
+                        Vector3(0.70f, 0.035f, 0.59f),
+                        Vector3.zero(),
+                        baseMaterial.join()
+                    ),
+                    regular = ShapeFactory.makeCube(
+                        Vector3(0.098f, 0.018f, 0.098f),
+                        Vector3.zero(),
+                        regularMaterial.join()
+                    ),
+                    start = ShapeFactory.makeCube(
+                        Vector3(0.098f, 0.022f, 0.098f),
+                        Vector3.zero(),
+                        startMaterial.join()
+                    ),
+                    finish = ShapeFactory.makeCube(
+                        Vector3(0.098f, 0.022f, 0.098f),
+                        Vector3.zero(),
+                        finishMaterial.join()
+                    ),
+                    accent = ShapeFactory.makeCube(
+                        Vector3(0.098f, 0.022f, 0.098f),
+                        Vector3.zero(),
+                        accentMaterial.join()
+                    )
+                )
                 boardLoading = false
                 statusLabel.text =
                     "Tabuleiro pronto. Aponte para uma mesa e toque na área detectada para posicioná-lo."
