@@ -258,7 +258,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                                 )
                                 if (!rotationTestShowingSummary) {
                                     statusView.text = if (rotationTestActive) {
-                                        "TESTE ATIVO: mantenha o QR visível e faça uma rotação lenta de 360°.\\n" +
+                                        "TESTE ATIVO: mantenha o QR visível e faça uma rotação lenta de 360°.\n" +
                                             pose.diagnostic
                                     } else pose.diagnostic
                                 }
@@ -276,7 +276,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                                 if (!rotationTestShowingSummary) {
                                     statusView.text = (lastPoseRejectionReason
                                         ?: "QR detectado, mas a pose não convergiu.") +
-                                        if (elapsed <= TRACKING_HOLD_MS) "\\nMantendo a última pose confiável (${elapsed} ms)." else "\\nTracking degradado; aguardando reacquisição."
+                                        if (elapsed <= TRACKING_HOLD_MS) "\nMantendo a última pose confiável (${elapsed} ms)." else "\nTracking degradado; aguardando reacquisição."
                                 }
                                 if (elapsed > TRACKING_HOLD_MS) axisOverlay.clearPose()
                             }
@@ -295,7 +295,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                         if (!isFinishing && !isDestroyed) {
                             if (!rotationTestShowingSummary) {
                                 statusView.text = if (rotationTestActive) {
-                                    "TESTE ATIVO: QR temporariamente não detectado (${elapsed} ms).\\n" +
+                                    "TESTE ATIVO: QR temporariamente não detectado (${elapsed} ms).\n" +
                                         if (elapsed <= TRACKING_HOLD_MS) "Mantendo a última pose confiável." else "Tracking perdido; procurando reacquisição…"
                                 } else "QR temporariamente não detectado (${elapsed} ms)."
                             }
