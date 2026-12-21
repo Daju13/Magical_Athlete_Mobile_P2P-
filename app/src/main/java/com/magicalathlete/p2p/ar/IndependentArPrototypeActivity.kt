@@ -68,6 +68,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
     // Analyzer is single-threaded, so this state needs no additional lock.
     private var previousQuaternion: DoubleArray? = null
     @Volatile private var rotationTestActive = false
+    @Volatile private var rotationTestShowingSummary = false
     private val rotationTestLock = Any()
     private var rotationTestSamples = 0
     private var rotationTestLostFrames = 0
@@ -140,11 +141,13 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                 setOnClickListener {
                     if (!rotationTestActive) {
                         resetRotationTest()
+                        rotationTestShowingSummary = false
                         rotationTestActive = true
                         text = "FINALIZAR E MOSTRAR RESULTADO"
                         statusView.text = "TESTE ATIVO: mantenha o QR visível e faça uma rotação lenta de 360°."
                     } else {
                         rotationTestActive = false
+                        rotationTestShowingSummary = true
                         text = "INICIAR NOVO TESTE"
                         statusView.text = rotationTestSummary()
                     }
@@ -243,14 +246,20 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                                     rotatedSize.width,
                                     rotatedSize.height
                                 )
-                                statusView.text = pose.diagnostic
+                                if (!rotationTestShowingSummary) {
+                                    statusView.text = if (rotationTestActive) {
+                                        "TESTE ATIVO: mantenha o QR visível e faça uma rotação lenta de 360°.\n" + pose.diagnostic
+                                    } else pose.diagnostic
+                                }
                             }
                         }
                     } else {
                         runOnUiThread {
                             if (!isFinishing && !isDestroyed) {
-                                statusView.text =
-                                    "QR detectado, mas a pose não convergiu. Ajuste distância e inclinação."
+                                if (!rotationTestShowingSummary) {
+                                    statusView.text =
+                                        "QR detectado, mas a pose não convergiu. Ajuste distância e inclinação."
+                                }
                                 axisOverlay.clearPose()
                             }
                         }
@@ -263,7 +272,11 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                     }
                     runOnUiThread {
                         if (!isFinishing && !isDestroyed) {
-                            statusView.text = "Procurando QR MAGICAL-ATHLETE-AR-TABLE:V1…"
+                            if (!rotationTestShowingSummary) {
+                                statusView.text = if (rotationTestActive) {
+                                    "TESTE ATIVO: QR não detectado. Reposicione a câmera.\nProcurando QR MAGICAL-ATHLETE-AR-TABLE:V1…"
+                                } else "Procurando QR MAGICAL-ATHLETE-AR-TABLE:V1…"
+                            }
                             axisOverlay.clearPose()
                         }
                     }
@@ -272,7 +285,9 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             .addOnFailureListener(analysisExecutor) { error ->
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed) {
-                        statusView.text = "Falha na análise: ${error.localizedMessage}"
+                        if (!rotationTestShowingSummary) {
+                            statusView.text = "Falha na análise: ${error.localizedMessage}"
+                        }
                     }
                 }
             }
