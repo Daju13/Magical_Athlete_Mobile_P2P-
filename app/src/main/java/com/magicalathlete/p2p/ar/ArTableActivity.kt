@@ -3,6 +3,7 @@ package com.magicalathlete.p2p.ar
 import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
+import android.os.Build
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
@@ -12,6 +13,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.fragment.app.FragmentActivity
 import com.google.ar.core.Anchor
+import com.google.ar.core.ArCoreApk
 import com.google.ar.core.AugmentedImage
 import com.google.ar.core.AugmentedImageDatabase
 import com.google.ar.core.Config
@@ -56,6 +58,34 @@ class ArTableActivity : FragmentActivity() {
             return
         }
 
+        // ARCore must be checked before ArFragment attempts to create a Session.
+        // This also records the official device-compatibility result instead of
+        // letting an unsupported device crash during Activity startup.
+        ArCoreApk.getInstance().checkAvailabilityAsync(this) { availability ->
+            if (isFinishing || isDestroyed) return@checkAvailabilityAsync
+
+            if (!availability.isSupported) {
+                val reason = when (availability) {
+                    ArCoreApk.Availability.UNSUPPORTED_DEVICE_NOT_CAPABLE ->
+                        "O Google ARCore não reconhece este modelo como dispositivo compatível."
+                    ArCoreApk.Availability.UNKNOWN_ERROR,
+                    ArCoreApk.Availability.UNKNOWN_TIMED_OUT ->
+                        "Não foi possível confirmar a compatibilidade com o ARCore. Verifique a conexão e tente novamente."
+                    else ->
+                        "O ARCore não está disponível neste dispositivo."
+                }
+                val device = "${Build.MANUFACTURER} ${Build.MODEL} (device=${Build.DEVICE})"
+                showMessageScreen(
+                    "$reason\n\nDispositivo: $device\nAndroid: ${Build.VERSION.RELEASE}\nResultado ARCore: $availability\n\nO modo Tradicional continua disponível."
+                )
+                return@checkAvailabilityAsync
+            }
+
+            initializeArExperience()
+        }
+    }
+
+    private fun initializeArExperience() {
         val root = FrameLayout(this).apply {
             setBackgroundColor(AndroidColor.rgb(8, 14, 28))
         }
