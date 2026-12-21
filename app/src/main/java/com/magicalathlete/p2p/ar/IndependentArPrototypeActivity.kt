@@ -276,7 +276,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                                 if (!rotationTestShowingSummary) {
                                     statusView.text = (lastPoseRejectionReason
                                         ?: "QR detectado, mas a pose não convergiu.") +
-                                        if (elapsed <= TRACKING_HOLD_MS) "\nMantendo a última pose confiável (${elapsed} ms)." else "\nTracking degradado; aguardando reacquisição."
+                                        if (elapsed <= POSE_REJECTION_HOLD_MS) "\nMantendo a última pose confiável (${elapsed} ms)." else "\nTracking degradado; aguardando reacquisição."
                                 }
                                 if (elapsed > POSE_REJECTION_HOLD_MS) axisOverlay.clearPose()
                             }
