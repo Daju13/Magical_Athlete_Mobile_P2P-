@@ -75,6 +75,10 @@
             android:name=".ar.CameraDiagnosticsActivity"
             android:exported="false" />
 
+        <activity
+            android:name=".ar.IndependentArPrototypeActivity"
+            android:exported="false" />
+
         <service
             android:name=".network.HostForegroundService"
             android:exported="false"
