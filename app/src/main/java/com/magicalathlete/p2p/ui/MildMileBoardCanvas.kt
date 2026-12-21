@@ -440,17 +440,9 @@ private fun DrawScope.drawDieFace(center: Offset, size: Float, value: Int, isRol
 @Preview(name = "Mild Mile - Tabuleiro", showBackground = true, widthDp = 900, heightDp = 500)
 @Composable
 private fun MildMileBoardOverlayPreview() {
-    val runners = RunnersPool.ALL.take(4)
+    val runners = PreviewDataFactory.runners.take(4)
     val positions = listOf(2, 9, 17, 25)
-    val players = runners.mapIndexed { index, runner ->
-        PublicPlayerInfo(
-            id = "preview-player-$index",
-            name = "Jogador ${index + 1}",
-            position = positions[index],
-            activeRunner = runner,
-            isHost = index == 0
-        )
-    }
+val players = PreviewDataFactory.players(4, positions = positions)
     MagicalAthleteP2PTheme {
         MildMileBoardOverlay(
             publicState = PublicGameState(phase = "RACING", raceNumber = 1, maxRaces = 4, currentTurnPlayerId = "preview-player-0", players = players, logs = listOf("Prévia estática do tabuleiro Mild Mile.")),
