@@ -73,6 +73,9 @@ class IndependentArPrototypeActivity : ComponentActivity() {
     private var rotationTestSamples = 0
     private var rotationTestLostFrames = 0
     private var rotationTestAccumulatedDegrees = 0.0
+    private var rotationTestNetOrbitDegrees = 0.0
+    private var rotationTestRejectedOrbitIntervals = 0
+    private var rotationTestLargePoseJumps = 0
     private var rotationTestMaxStepDegrees = 0.0
     private var rotationTestLastOrbitAzimuth: Double? = null
     private var rotationTestOrbitSamples = 0
@@ -313,6 +316,9 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             rotationTestSamples = 0
             rotationTestLostFrames = 0
             rotationTestAccumulatedDegrees = 0.0
+            rotationTestNetOrbitDegrees = 0.0
+            rotationTestRejectedOrbitIntervals = 0
+            rotationTestLargePoseJumps = 0
             rotationTestMaxStepDegrees = 0.0
             rotationTestLastOrbitAzimuth = null
             rotationTestOrbitSamples = 0
@@ -336,6 +342,9 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                 ).coerceIn(0.0, 1.0)
                 val orientationStep = Math.toDegrees(2.0 * kotlin.math.acos(dot))
                 rotationTestMaxStepDegrees = max(rotationTestMaxStepDegrees, orientationStep)
+                if (orientationStep > MAX_ACCEPTED_POSE_STEP_DEGREES) {
+                    rotationTestLargePoseJumps++
+                }
             }
             rotationTestLastQuaternion = pose.quaternion.copyOf()
 
@@ -346,8 +355,13 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                     var delta = currentAzimuth - previousAzimuth
                     while (delta > 180.0) delta -= 360.0
                     while (delta < -180.0) delta += 360.0
-                    rotationTestAccumulatedDegrees += kotlin.math.abs(delta)
-                    rotationTestOrbitSamples++
+                    if (kotlin.math.abs(delta) <= MAX_ORBIT_STEP_DEGREES) {
+                        rotationTestNetOrbitDegrees += delta
+                        rotationTestAccumulatedDegrees += kotlin.math.abs(delta)
+                        rotationTestOrbitSamples++
+                    } else {
+                        rotationTestRejectedOrbitIntervals++
+                    }
                 }
                 rotationTestLastOrbitAzimuth = currentAzimuth
             } else {
@@ -366,9 +380,11 @@ class IndependentArPrototypeActivity : ComponentActivity() {
         if (rotationTestSamples == 0) return@synchronized "Teste sem amostras válidas. Mantenha o QR visível."
         String.format(
             java.util.Locale.US,
-            "RESULTADO DO TESTE\nAmostras: %d | QR perdido: %d frames\nÓrbita estimada ao redor do QR: %.1f° (%d intervalos)\nMaior salto de orientação 3D: %.2f°\nErro reprojeção: mín %.2f / máx %.2f px\nInversões do sinal X×Y: %d\nA órbita é estimada pela posição da câmera no plano do marcador; faça uma volta mantendo o QR visível.",
-            rotationTestSamples, rotationTestLostFrames, rotationTestAccumulatedDegrees,
-            rotationTestOrbitSamples, rotationTestMaxStepDegrees,
+            "RESULTADO DO TESTE\nAmostras: %d | QR perdido: %d frames\nÓrbita líquida: %.1f° | percurso angular: %.1f°\nIntervalos válidos: %d | rejeitados: %d\nMaior salto 3D: %.2f° | saltos > %.0f°: %d\nErro reprojeção: mín %.2f / máx %.2f px\nInversões X×Y: %d\nÓrbita líquida considera o sentido do movimento; percurso angular soma mudanças absolutas.",
+            rotationTestSamples, rotationTestLostFrames, rotationTestNetOrbitDegrees,
+            rotationTestAccumulatedDegrees, rotationTestOrbitSamples,
+            rotationTestRejectedOrbitIntervals, rotationTestMaxStepDegrees,
+            MAX_ACCEPTED_POSE_STEP_DEGREES, rotationTestLargePoseJumps,
             rotationTestMinReprojection, rotationTestMaxReprojection,
             rotationTestCrossSignChanges
         )
@@ -470,7 +486,15 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             }
 
             val validCandidates = candidates.filter { it.positiveDepth && it.reprojection.isFinite() }
-            val selected = validCandidates.minByOrNull { it.score }
+            // Keep the same planar IPPE branch while motion is continuous.
+            val continuityCandidates = if (previous == null) validCandidates else
+                validCandidates.filter { it.continuityDegrees <= MAX_IPPE_CONTINUITY_DEGREES }
+            val selected = (continuityCandidates.ifEmpty { validCandidates })
+                .minWithOrNull(compareBy<Candidate> { candidate ->
+                    if (previous != null && candidate.continuityDegrees > MAX_IPPE_CONTINUITY_DEGREES) {
+                        1000.0 + candidate.continuityDegrees
+                    } else candidate.score
+                })
             if (selected == null) {
                 candidateRvecs.forEach { it.release() }
                 candidateTvecs.forEach { it.release() }
@@ -727,7 +751,10 @@ class IndependentArPrototypeActivity : ComponentActivity() {
         private const val AR_MARKER_PAYLOAD = "MAGICAL-ATHLETE-AR-TABLE:V1"
         private const val MARKER_SIZE_METERS = 0.15
         private const val AXIS_LENGTH_METERS = 0.05
-        private const val IPPE_CONTINUITY_WEIGHT = 0.08
+        private const val IPPE_CONTINUITY_WEIGHT = 0.50
+        private const val MAX_IPPE_CONTINUITY_DEGREES = 35.0
+        private const val MAX_ACCEPTED_POSE_STEP_DEGREES = 35.0
+        private const val MAX_ORBIT_STEP_DEGREES = 20.0
         private const val MIN_ORBIT_RADIUS_METERS = 0.04
     }
 }
