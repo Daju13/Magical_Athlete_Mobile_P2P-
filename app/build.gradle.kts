@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "com.magicalathlete.p2p"
-    compileSdk = 34
+    compileSdk = 35
 
     defaultConfig {
         applicationId = "com.magicalathlete.p2p"
@@ -81,15 +81,11 @@ dependencies {
     implementation("io.ktor:ktor-server-cio:$ktorVersion")
     implementation("io.ktor:ktor-server-websockets:$ktorVersion")
 
-    // Cliente WebSocket + JSON
-    implementation("com.squareup.okhttp3:okhttp:4.12.0")
-    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3")
-
     // QR generation on Host and Google Play services QR scanner on clients.
     implementation("com.google.zxing:core:3.5.3")
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
 
-    // Isolated optional AR prototype. Kept compatible with the current Kotlin 1.9 / AGP 8.5 toolchain.
+    // Isolated optional AR prototype. Uses Sceneform 1.24.1 with Kotlin 1.9 / AGP 8.6.1.
     implementation("com.gorisse.thomas.sceneform:sceneform:1.24.1")
 
     // Deterministic JVM tests for the authoritative game engine.
