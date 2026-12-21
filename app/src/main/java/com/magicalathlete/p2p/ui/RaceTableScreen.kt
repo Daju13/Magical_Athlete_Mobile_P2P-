@@ -619,7 +619,7 @@ private fun RaceTableScreenPreview() {
     DisposableEffect(audioManager) { onDispose { audioManager.release() } }
     val runners = PreviewDataFactory.runners.take(4)
     val positions = listOf(3, 9, 16, 24)
-val players = PreviewDataFactory.players(4, positions = positions, points = listOf(20, 15, 10, 5))
+    val players = PreviewDataFactory.players(4, positions = positions, points = listOf(20, 15, 10, 5))
     MagicalAthleteP2PTheme {
         RaceTableScreen(
             playerState = PrivatePlayerState(playerId = "preview-player-0", name = "Jogador 1", activeRunner = runners.first(), isMyTurn = true, position = 3),
