@@ -92,15 +92,15 @@ dependencies {
     // Isolated optional AR prototype. Uses Sceneform 1.24.1 with Kotlin 1.9 / AGP 8.6.1.
     implementation("com.gorisse.thomas.sceneform:sceneform:1.24.1")
 
-    // Keep the serialization runtime aligned with the Kotlin 1.9.24 compiler plugin.
-    configurations.configureEach {
-        resolutionStrategy.force(
-            "org.jetbrains.kotlinx:kotlinx-serialization-core:1.6.3",
-            "org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3"
-        )
-    }
-
     // Deterministic JVM tests for the authoritative game engine.
     testImplementation("junit:junit:4.13.2")
     testImplementation(kotlin("test"))
+}
+
+// Keep the serialization runtime aligned with the Kotlin 1.9.24 compiler plugin.
+configurations.configureEach {
+    resolutionStrategy.force(
+        "org.jetbrains.kotlinx:kotlinx-serialization-core:1.6.3",
+        "org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3"
+    )
 }
