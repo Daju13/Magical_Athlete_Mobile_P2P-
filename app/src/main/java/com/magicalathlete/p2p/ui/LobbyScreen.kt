@@ -253,7 +253,7 @@ fun LobbyConnectScreen(
                         )
                     }
                     MagicalText(
-                        "Para escanear, mostre o QR em outro celular ou imprima-o. A demonstração AR exige um aparelho compatível com ARCore.",
+                        "Imprima o QR com 15 cm de largura e coloque-o sobre a mesa. Depois, escaneie-o neste aparelho. A demonstração exige um dispositivo compatível com ARCore.",
                         color = Color(0xFF374151),
                         fontSize = 11.sp
                     )
