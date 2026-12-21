@@ -65,6 +65,8 @@ class IndependentArPrototypeActivity : ComponentActivity() {
     private var cameraProvider: ProcessCameraProvider? = null
     private var lastPoseText = "Aguardando marcador QR…"
     private var openCvReady = false
+    // Analyzer is single-threaded, so this state needs no additional lock.
+    private var previousQuaternion: DoubleArray? = null
 
     private val permissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -315,19 +317,58 @@ class IndependentArPrototypeActivity : ComponentActivity() {
 
             val rotationMatrix = Mat()
             Calib3d.Rodrigues(rvec, rotationMatrix)
-            val r00 = rotationMatrix.get(0, 0)[0]
-            val r10 = rotationMatrix.get(1, 0)[0]
-            val r20 = rotationMatrix.get(2, 0)[0]
-            val r21 = rotationMatrix.get(2, 1)[0]
-            val r22 = rotationMatrix.get(2, 2)[0]
+            val r = Array(3) { row ->
+                DoubleArray(3) { col -> rotationMatrix.get(row, col)[0] }
+            }
+            val c0 = doubleArrayOf(r[0][0], r[1][0], r[2][0])
+            val c1 = doubleArrayOf(r[0][1], r[1][1], r[2][1])
+            val c2 = doubleArrayOf(r[0][2], r[1][2], r[2][2])
+            fun dot(a: DoubleArray, b: DoubleArray) = a.indices.sumOf { a[it] * b[it] }
+            val orthogonalityError = max(
+                max(kotlin.math.abs(dot(c0, c0) - 1.0), kotlin.math.abs(dot(c1, c1) - 1.0)),
+                max(kotlin.math.abs(dot(c2, c2) - 1.0),
+                    max(kotlin.math.abs(dot(c0, c1)), max(kotlin.math.abs(dot(c0, c2)), kotlin.math.abs(dot(c1, c2)))))
+            )
+            val determinant =
+                r[0][0] * (r[1][1] * r[2][2] - r[1][2] * r[2][1]) -
+                r[0][1] * (r[1][0] * r[2][2] - r[1][2] * r[2][0]) +
+                r[0][2] * (r[1][0] * r[2][1] - r[1][1] * r[2][0])
+            val r00 = r[0][0]
+            val r10 = r[1][0]
+            val r20 = r[2][0]
+            val r21 = r[2][1]
+            val r22 = r[2][2]
             val yaw = Math.toDegrees(kotlin.math.atan2(r10, r00))
             val pitch = Math.toDegrees(kotlin.math.atan2(-r20, sqrt(r21 * r21 + r22 * r22)))
             val roll = Math.toDegrees(kotlin.math.atan2(r21, r22))
+            val quaternion = rotationMatrixToQuaternion(r)
+            val previous = previousQuaternion
+            val rotationStep = if (previous == null) Double.NaN else {
+                val qDot = kotlin.math.abs(quaternion.indices.sumOf { quaternion[it] * previous[it] })
+                    .coerceIn(0.0, 1.0)
+                Math.toDegrees(2.0 * kotlin.math.acos(qDot))
+            }
+            previousQuaternion = quaternion
 
+            val xDx = axisPoints[1].x - axisPoints[0].x
+            val xDy = axisPoints[1].y - axisPoints[0].y
+            val yDx = axisPoints[2].x - axisPoints[0].x
+            val yDy = axisPoints[2].y - axisPoints[0].y
+            val zDx = axisPoints[3].x - axisPoints[0].x
+            val zDy = axisPoints[3].y - axisPoints[0].y
+            val cross2d = xDx * yDy - xDy * yDx
+            val rotationQuality = if (
+                kotlin.math.abs(determinant - 1.0) < 0.02 && orthogonalityError < 0.02
+            ) "R OK" else "R SUSPEITA"
+            val continuity = if (rotationStep.isNaN()) "Δrot inicial" else
+                String.format(java.util.Locale.US, "Δrot %.1f°/frame", rotationStep)
             val diagnostic = String.format(
                 java.util.Locale.US,
-                "POSE 6DOF | distância %.2f m\nX %.3f m  Y %.3f m  Z %.3f m\nYaw %.1f°  Pitch %.1f°  Roll %.1f°\nErro reprojeção %.2f px | QR: 4 cantos",
-                distance, tx, ty, tz, yaw, pitch, roll, reprojectionError
+                "POSE 6DOF | distância %.2f m\\nX %.3f Y %.3f Z %.3f m | Z+ %s\\nYaw %.1f° Pitch %.1f° Roll %.1f°\\nReproj %.2f px | det(R) %.3f | ortho %.4f\\n%s | %s | X×Y %s\\nTela X(%.0f,%.0f) Y(%.0f,%.0f) Z(%.0f,%.0f) px",
+                distance, tx, ty, tz, if (tz > 0.0) "sim" else "NÃO",
+                yaw, pitch, roll, reprojectionError, determinant, orthogonalityError,
+                rotationQuality, continuity, if (cross2d >= 0.0) "+" else "−",
+                xDx, xDy, yDx, yDy, zDx, zDy
             )
             PoseResult(axisPoints, diagnostic).also {
                 rotationMatrix.release()
@@ -345,6 +386,38 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             rvec.release()
             tvec.release()
         }
+    }
+
+    private fun rotationMatrixToQuaternion(r: Array<DoubleArray>): DoubleArray {
+        val trace = r[0][0] + r[1][1] + r[2][2]
+        val q = DoubleArray(4)
+        if (trace > 0.0) {
+            val scale = sqrt(trace + 1.0) * 2.0
+            q[3] = 0.25 * scale
+            q[0] = (r[2][1] - r[1][2]) / scale
+            q[1] = (r[0][2] - r[2][0]) / scale
+            q[2] = (r[1][0] - r[0][1]) / scale
+        } else if (r[0][0] > r[1][1] && r[0][0] > r[2][2]) {
+            val scale = sqrt(1.0 + r[0][0] - r[1][1] - r[2][2]) * 2.0
+            q[3] = (r[2][1] - r[1][2]) / scale
+            q[0] = 0.25 * scale
+            q[1] = (r[0][1] + r[1][0]) / scale
+            q[2] = (r[0][2] + r[2][0]) / scale
+        } else if (r[1][1] > r[2][2]) {
+            val scale = sqrt(1.0 + r[1][1] - r[0][0] - r[2][2]) * 2.0
+            q[3] = (r[0][2] - r[2][0]) / scale
+            q[0] = (r[0][1] + r[1][0]) / scale
+            q[1] = 0.25 * scale
+            q[2] = (r[1][2] + r[2][1]) / scale
+        } else {
+            val scale = sqrt(1.0 + r[2][2] - r[0][0] - r[1][1]) * 2.0
+            q[3] = (r[1][0] - r[0][1]) / scale
+            q[0] = (r[0][2] + r[2][0]) / scale
+            q[1] = (r[1][2] + r[2][1]) / scale
+            q[2] = 0.25 * scale
+        }
+        val norm = sqrt(q.sumOf { it * it }).coerceAtLeast(1e-12)
+        return DoubleArray(4) { q[it] / norm }
     }
 
     /**
@@ -391,6 +464,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
     override fun onDestroy() {
         cameraProvider?.unbindAll()
         if (::barcodeScanner.isInitialized) barcodeScanner.close()
+        previousQuaternion = null
         if (::analysisExecutor.isInitialized) analysisExecutor.shutdown()
         super.onDestroy()
     }
