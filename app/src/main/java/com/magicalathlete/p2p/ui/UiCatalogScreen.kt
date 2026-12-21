@@ -1,7 +1,6 @@
 package com.magicalathlete.p2p.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -74,6 +73,7 @@ fun UiCatalogScreen(
             description = "Componente real RunnerCardItem, reutilizado nas telas de Draft e Escalação."
         ) {
             LazyRow(
+                modifier = Modifier.height(250.dp),
                 contentPadding = PaddingValues(vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
