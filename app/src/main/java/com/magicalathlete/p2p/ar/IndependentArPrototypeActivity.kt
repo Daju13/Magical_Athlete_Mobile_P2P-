@@ -67,6 +67,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
     private var openCvReady = false
     // Analyzer is single-threaded, so this state needs no additional lock.
     private var previousQuaternion: DoubleArray? = null
+    @Volatile private var lastPoseRejectionReason: String? = null
     @Volatile private var rotationTestActive = false
     @Volatile private var rotationTestShowingSummary = false
     private val rotationTestLock = Any()
@@ -263,7 +264,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                             if (!isFinishing && !isDestroyed) {
                                 if (!rotationTestShowingSummary) {
                                     statusView.text =
-                                        "QR detectado, mas a pose não convergiu. Ajuste distância e inclinação."
+                                        lastPoseRejectionReason ?: lastPoseRejectionReason ?: "QR detectado, mas a pose não convergiu. Ajuste distância e inclinação."
                                 }
                                 axisOverlay.clearPose()
                             }
@@ -487,19 +488,32 @@ class IndependentArPrototypeActivity : ComponentActivity() {
 
             val validCandidates = candidates.filter { it.positiveDepth && it.reprojection.isFinite() }
             // Keep the same planar IPPE branch while motion is continuous.
+            // Never switch planar IPPE branches merely because every candidate
+            // violates temporal continuity. That fallback was the source of the
+            // observed ~90 degree pose flips. Reject this frame and retain the
+            // last trusted pose; tracking can resume on the next consistent frame.
             val continuityCandidates = if (previous == null) validCandidates else
                 validCandidates.filter { it.continuityDegrees <= MAX_IPPE_CONTINUITY_DEGREES }
-            val selected = (continuityCandidates.ifEmpty { validCandidates })
-                .minWithOrNull(compareBy<Candidate> { candidate ->
-                    if (previous != null && candidate.continuityDegrees > MAX_IPPE_CONTINUITY_DEGREES) {
-                        1000.0 + candidate.continuityDegrees
-                    } else candidate.score
-                })
+            val selected = continuityCandidates.minWithOrNull(
+                compareBy<Candidate> { it.score }
+                    .thenBy { it.reprojection }
+            )
             if (selected == null) {
                 candidateRvecs.forEach { it.release() }
                 candidateTvecs.forEach { it.release() }
+                lastPoseRejectionReason = if (validCandidates.isEmpty()) {
+                    "Nenhuma solução IPPE com profundidade positiva."
+                } else {
+                    val smallestStep = validCandidates.minOf { it.continuityDegrees }
+                    String.format(
+                        java.util.Locale.US,
+                        "Pose rejeitada: salto mínimo %.1f° (limite %.1f°). Mantendo referência anterior.",
+                        smallestStep, MAX_IPPE_CONTINUITY_DEGREES
+                    )
+                }
                 return null
             }
+            lastPoseRejectionReason = null
 
             val rvec = selected.rvec
             val tvec = selected.tvec
@@ -696,6 +710,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
         cameraProvider?.unbindAll()
         if (::barcodeScanner.isInitialized) barcodeScanner.close()
         previousQuaternion = null
+        lastPoseRejectionReason = null
         if (::analysisExecutor.isInitialized) analysisExecutor.shutdown()
         super.onDestroy()
     }
