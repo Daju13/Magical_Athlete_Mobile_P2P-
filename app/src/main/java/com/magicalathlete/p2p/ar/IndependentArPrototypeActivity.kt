@@ -796,7 +796,8 @@ class IndependentArPrototypeActivity : ComponentActivity() {
         private const val MAX_ACCEPTED_POSE_STEP_DEGREES = 35.0
         private const val MAX_ORBIT_STEP_DEGREES = 20.0
         private const val MIN_ORBIT_RADIUS_METERS = 0.04
-        private const val TRACKING_HOLD_MS = 650L\n        private const val POSE_REJECTION_HOLD_MS = 1500L
+        private const val TRACKING_HOLD_MS = 650L
+        private const val POSE_REJECTION_HOLD_MS = 1500L
         private const val TRACKING_REFERENCE_RESET_MS = 1800L
     }
 }
