@@ -67,6 +67,17 @@ class IndependentArPrototypeActivity : ComponentActivity() {
     private var openCvReady = false
     // Analyzer is single-threaded, so this state needs no additional lock.
     private var previousQuaternion: DoubleArray? = null
+    @Volatile private var rotationTestActive = false
+    private val rotationTestLock = Any()
+    private var rotationTestSamples = 0
+    private var rotationTestLostFrames = 0
+    private var rotationTestAccumulatedDegrees = 0.0
+    private var rotationTestMaxStepDegrees = 0.0
+    private var rotationTestMinReprojection = Double.POSITIVE_INFINITY
+    private var rotationTestMaxReprojection = 0.0
+    private var rotationTestCrossSignChanges = 0
+    private var rotationTestPreviousCrossSign = 0
+    private var rotationTestLastQuaternion: DoubleArray? = null
 
     private val permissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -124,6 +135,21 @@ class IndependentArPrototypeActivity : ComponentActivity() {
         val overlay = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(statusView)
+            addView(android.widget.Button(this@IndependentArPrototypeActivity).apply {
+                text = "INICIAR TESTE DE ROTAÇÃO"
+                setOnClickListener {
+                    if (!rotationTestActive) {
+                        resetRotationTest()
+                        rotationTestActive = true
+                        text = "FINALIZAR E MOSTRAR RESULTADO"
+                        statusView.text = "TESTE ATIVO: mantenha o QR visível e faça uma rotação lenta de 360°."
+                    } else {
+                        rotationTestActive = false
+                        text = "INICIAR NOVO TESTE"
+                        statusView.text = rotationTestSummary()
+                    }
+                }
+            })
             addView(android.widget.Button(this@IndependentArPrototypeActivity).apply {
                 text = "VOLTAR"
                 setOnClickListener { finish() }
@@ -204,6 +230,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                         rotation
                     )
                     if (pose != null) {
+                        if (rotationTestActive) recordRotationTest(pose)
                         val rotatedSize = if (rotation == 90 || rotation == 270) {
                             android.util.Size(rawHeight, rawWidth)
                         } else {
@@ -230,6 +257,10 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                     }
                 } else {
                     previousQuaternion = null
+                    if (rotationTestActive) synchronized(rotationTestLock) {
+                        rotationTestLostFrames++
+                        rotationTestLastQuaternion = null
+                    }
                     runOnUiThread {
                         if (!isFinishing && !isDestroyed) {
                             statusView.text = "Procurando QR MAGICAL-ATHLETE-AR-TABLE:V1…"
@@ -253,8 +284,60 @@ class IndependentArPrototypeActivity : ComponentActivity() {
 
     private data class PoseResult(
         val axisPoints: List<Point>,
-        val diagnostic: String
+        val diagnostic: String,
+        val quaternion: DoubleArray,
+        val reprojectionError: Double,
+        val projectedCrossSign: Int
     )
+
+    private fun resetRotationTest() {
+        synchronized(rotationTestLock) {
+            rotationTestSamples = 0
+            rotationTestLostFrames = 0
+            rotationTestAccumulatedDegrees = 0.0
+            rotationTestMaxStepDegrees = 0.0
+            rotationTestMinReprojection = Double.POSITIVE_INFINITY
+            rotationTestMaxReprojection = 0.0
+            rotationTestCrossSignChanges = 0
+            rotationTestPreviousCrossSign = 0
+            rotationTestLastQuaternion = null
+        }
+    }
+
+    private fun recordRotationTest(pose: PoseResult) {
+        synchronized(rotationTestLock) {
+            rotationTestSamples++
+            rotationTestMinReprojection = minOf(rotationTestMinReprojection, pose.reprojectionError)
+            rotationTestMaxReprojection = maxOf(rotationTestMaxReprojection, pose.reprojectionError)
+            val previous = rotationTestLastQuaternion
+            if (previous != null) {
+                val dot = kotlin.math.abs(
+                    pose.quaternion.indices.sumOf { pose.quaternion[it] * previous[it] }
+                ).coerceIn(0.0, 1.0)
+                val step = Math.toDegrees(2.0 * kotlin.math.acos(dot))
+                rotationTestAccumulatedDegrees += step
+                rotationTestMaxStepDegrees = max(rotationTestMaxStepDegrees, step)
+            }
+            rotationTestLastQuaternion = pose.quaternion.copyOf()
+            if (pose.projectedCrossSign != 0) {
+                if (rotationTestPreviousCrossSign != 0 &&
+                    pose.projectedCrossSign != rotationTestPreviousCrossSign
+                ) rotationTestCrossSignChanges++
+                rotationTestPreviousCrossSign = pose.projectedCrossSign
+            }
+        }
+    }
+
+    private fun rotationTestSummary(): String = synchronized(rotationTestLock) {
+        if (rotationTestSamples == 0) return@synchronized "Teste sem amostras válidas. Mantenha o QR visível."
+        String.format(
+            java.util.Locale.US,
+            "RESULTADO DO TESTE\\nAmostras: %d | QR perdido: %d frames\\nRotação acumulada: %.1f° | maior salto: %.2f°\\nErro reprojeção: mín %.2f / máx %.2f px\\nInversões do sinal X×Y: %d\\nRepita se não completou a volta ou se o QR saiu do enquadramento.",
+            rotationTestSamples, rotationTestLostFrames, rotationTestAccumulatedDegrees,
+            rotationTestMaxStepDegrees, rotationTestMinReprojection,
+            rotationTestMaxReprojection, rotationTestCrossSignChanges
+        )
+    }
 
     private fun estimatePose(
         detectedCorners: List<Point>,
@@ -447,7 +530,10 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                 if (cross2d >= 0.0) "+" else "−", alternativeText,
                 xDx, xDy, yDx, yDy, zDx, zDy
             )
-            PoseResult(axisPoints, diagnostic).also {
+            PoseResult(
+                axisPoints, diagnostic, selected.quaternion.copyOf(),
+                reprojectionError, if (cross2d > 0.0) 1 else if (cross2d < 0.0) -1 else 0
+            ).also {
                 // Release both candidate sets after all projections are complete.
                 candidateRvecs.forEach { it.release() }
                 candidateTvecs.forEach { it.release() }
