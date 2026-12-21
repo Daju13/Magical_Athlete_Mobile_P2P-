@@ -364,15 +364,30 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             val alternative = candidates
                 .filter { it !== selected }
                 .minByOrNull { it.score }
+            val rejectedByDepth = candidates.count { !it.positiveDepth }
+            val alternativeAngle = if (alternative == null) Double.NaN else {
+                val qDot = kotlin.math.abs(
+                    selected.quaternion.indices.sumOf {
+                        selected.quaternion[it] * alternative.quaternion[it]
+                    }
+                ).coerceIn(0.0, 1.0)
+                Math.toDegrees(2.0 * kotlin.math.acos(qDot))
+            }
+            val reprojectionDelta = alternative?.let {
+                it.reprojection - selected.reprojection
+            } ?: Double.NaN
+            val continuityDelta = alternative?.let {
+                it.continuityDegrees - selected.continuityDegrees
+            } ?: Double.NaN
             val alternativeText = if (alternative == null) {
-                "IPPE 1 solução"
+                String.format(java.util.Locale.US,
+                    "IPPE %d solução | rejeitadas por Z: %d", candidateCount, rejectedByDepth)
             } else {
                 String.format(
                     java.util.Locale.US,
-                    "IPPE %d | Δerro %.2fpx | Δpose %.1f°",
-                    candidateCount,
-                    alternative.reprojection - selected.reprojection,
-                    alternative.continuityDegrees - selected.continuityDegrees
+                    "IPPE %d | erro sel %.2f alt %.2f px | Δerro %.2f px\\nΔângulo real %.1f° | Δcontinuidade %.1f° | rejeitadas Z: %d",
+                    candidateCount, selected.reprojection, alternative.reprojection,
+                    reprojectionDelta, alternativeAngle, continuityDelta, rejectedByDepth
                 )
             }
 
