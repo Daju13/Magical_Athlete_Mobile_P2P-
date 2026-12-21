@@ -1,5 +1,8 @@
 package com.magicalathlete.p2p.ui
 
+import androidx.compose.ui.tooling.preview.Preview
+import com.magicalathlete.p2p.model.PublicPlayerInfo
+import com.magicalathlete.p2p.model.RunnersPool
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -266,5 +269,41 @@ fun RunnerCardItem(
                 }
             }
         }
+    }
+}
+
+private object RunnerScreenPreviewData {
+    val runners = RunnersPool.ALL.take(8)
+    val players = listOf(
+        PublicPlayerInfo(id = "preview-player-1", name = "Jogador 1", ready = true, activeRunner = runners[0]),
+        PublicPlayerInfo(id = "preview-player-2", name = "Jogador 2", ready = true, activeRunner = runners[1]),
+        PublicPlayerInfo(id = "preview-player-3", name = "Jogador 3", ready = false),
+        PublicPlayerInfo(id = "preview-player-4", name = "Jogador 4", ready = true)
+    )
+}
+
+@Preview(name = "Draft - Seleção de corredores", showBackground = true, widthDp = 400, heightDp = 850)
+@Composable
+private fun DraftScreenPreview() {
+    val runners = RunnerScreenPreviewData.runners
+    MagicalAthleteP2PTheme {
+        DraftScreen(
+            playerState = PrivatePlayerState(playerId = "preview-player-1", name = "Jogador 1", isMyDraftTurn = true, roster = runners.take(3)),
+            publicState = PublicGameState(phase = "DRAFT", draftRound = 2, currentDraftPlayerId = "preview-player-1", draftPool = runners, players = RunnerScreenPreviewData.players),
+            onPickRunner = {}
+        )
+    }
+}
+
+@Preview(name = "Lineup - Escalação secreta", showBackground = true, widthDp = 400, heightDp = 850)
+@Composable
+private fun LineupSelectScreenPreview() {
+    val runners = RunnerScreenPreviewData.runners
+    MagicalAthleteP2PTheme {
+        LineupSelectScreen(
+            playerState = PrivatePlayerState(playerId = "preview-player-1", name = "Jogador 1", phase = "LINEUP", raceNumber = 2, maxRaces = 4, roster = runners, usedRunnerIds = listOf(runners[0].id)),
+            publicState = PublicGameState(phase = "LINEUP", raceNumber = 2, players = RunnerScreenPreviewData.players),
+            onSelectRunner = {}
+        )
     }
 }
