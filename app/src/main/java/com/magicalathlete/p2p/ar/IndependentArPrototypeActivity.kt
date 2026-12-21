@@ -8,7 +8,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AppCompatActivity
+import androidx.activity.ComponentActivity
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ExperimentalGetImage
 import androidx.camera.core.ImageAnalysis
@@ -33,7 +33,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Pose estimation and the independent 3D renderer are subsequent milestones,
  * after validating image orientation, marker geometry and camera calibration.
  */
-class IndependentArPrototypeActivity : AppCompatActivity() {
+class IndependentArPrototypeActivity : ComponentActivity() {
 
     private lateinit var previewView: PreviewView
     private lateinit var statusView: TextView
