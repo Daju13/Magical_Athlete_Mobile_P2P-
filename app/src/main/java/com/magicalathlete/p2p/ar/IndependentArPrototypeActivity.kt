@@ -229,6 +229,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                         }
                     }
                 } else {
+                    previousQuaternion = null
                     runOnUiThread {
                         if (!isFinishing && !isDestroyed) {
                             statusView.text = "Procurando QR MAGICAL-ATHLETE-AR-TABLE:V1…"
@@ -364,7 +365,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                 String.format(java.util.Locale.US, "Δrot %.1f°/frame", rotationStep)
             val diagnostic = String.format(
                 java.util.Locale.US,
-                "POSE 6DOF | distância %.2f m\\nX %.3f Y %.3f Z %.3f m | Z+ %s\\nYaw %.1f° Pitch %.1f° Roll %.1f°\\nReproj %.2f px | det(R) %.3f | ortho %.4f\\n%s | %s | X×Y %s\\nTela X(%.0f,%.0f) Y(%.0f,%.0f) Z(%.0f,%.0f) px",
+                "POSE 6DOF | distância %.2f m\nX %.3f Y %.3f Z %.3f m | Z+ %s\nYaw %.1f° Pitch %.1f° Roll %.1f°\nReproj %.2f px | det(R) %.3f | ortho %.4f\n%s | %s | X×Y %s\nTela X(%.0f,%.0f) Y(%.0f,%.0f) Z(%.0f,%.0f) px",
                 distance, tx, ty, tz, if (tz > 0.0) "sim" else "NÃO",
                 yaw, pitch, roll, reprojectionError, determinant, orthogonalityError,
                 rotationQuality, continuity, if (cross2d >= 0.0) "+" else "−",
