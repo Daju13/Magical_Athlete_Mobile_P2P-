@@ -11,10 +11,10 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.fragment.app.FragmentActivity
+import com.google.ar.core.Anchor
 import com.google.ar.core.AugmentedImage
 import com.google.ar.core.AugmentedImageDatabase
 import com.google.ar.core.Config
-import com.google.ar.core.HitResult
 import com.google.ar.core.Plane
 import com.google.ar.core.TrackingState
 import com.google.ar.sceneform.AnchorNode
@@ -42,6 +42,7 @@ class ArTableActivity : FragmentActivity() {
     private lateinit var fragmentContainer: FrameLayout
     private var arFragment: ArFragment? = null
     private var boardAnchorNode: AnchorNode? = null
+    private var pendingBoardAnchor: Anchor? = null
     private var boardRenderables: BoardRenderables? = null
     private var boardLoading = false
 
@@ -75,7 +76,7 @@ class ArTableActivity : FragmentActivity() {
             setBackgroundColor(0x99080E1C.toInt())
         }
         statusLabel = TextView(this).apply {
-            text = "Mova o celular lentamente para reconhecer a mesa. Depois, toque em uma superfície horizontal."
+            text = "Aponte a câmera para o QR Code impresso sobre a mesa. O tabuleiro será posicionado automaticamente."
             setTextColor(AndroidColor.WHITE)
             textSize = 14f
             gravity = Gravity.CENTER
@@ -201,7 +202,11 @@ class ArTableActivity : FragmentActivity() {
                 )
                 boardLoading = false
                 statusLabel.text =
-                    "Tabuleiro pronto. Aponte para uma mesa e toque na área detectada para posicioná-lo."
+                    "Tabuleiro pronto. Aponte a câmera para o QR Code impresso sobre a mesa."
+                pendingBoardAnchor?.let { pendingAnchor ->
+                    pendingBoardAnchor = null
+                    placeBoard(pendingAnchor)
+                }
             }
         }.exceptionally { error ->
             runOnUiThread {
@@ -218,7 +223,7 @@ class ArTableActivity : FragmentActivity() {
     }
 
     private fun detectTableMarker(fragment: ArFragment) {
-        if (boardAnchorNode != null) return
+        if (boardAnchorNode != null || pendingBoardAnchor != null) return
         val frame = fragment.arSceneView.arFrame ?: return
         frame.getUpdatedTrackables(AugmentedImage::class.java).forEach { image ->
             if (
@@ -232,13 +237,16 @@ class ArTableActivity : FragmentActivity() {
         }
     }
 
-    private fun placeBoard(anchor: com.google.ar.core.Anchor) {
+    private fun placeBoard(anchor: Anchor) {
         val fragment = arFragment ?: return
         val renderables = boardRenderables
         if (renderables == null) {
-            statusLabel.text = "Aguarde o carregamento do tabuleiro 3D."
+            pendingBoardAnchor?.detach()
+            pendingBoardAnchor = anchor
+            statusLabel.text = "QR Code/superfície reconhecida. Aguarde o carregamento do tabuleiro 3D."
             return
         }
+        pendingBoardAnchor = null
 
         boardAnchorNode?.let { oldNode ->
             oldNode.anchor = null
