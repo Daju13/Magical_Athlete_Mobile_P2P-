@@ -1,5 +1,8 @@
 package com.magicalathlete.p2p.ui
 
+import androidx.compose.ui.tooling.preview.Preview
+import com.magicalathlete.p2p.model.PublicPlayerInfo
+import com.magicalathlete.p2p.model.RunnersPool
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
@@ -312,5 +315,72 @@ fun PodiumScreen(
                 }
             }
         }
+    }
+}
+
+@Preview(name = "Corrida - Controles do jogador", showBackground = true, widthDp = 400, heightDp = 850)
+@Composable
+private fun RacingControlScreenPreview() {
+    val runners = RunnersPool.ALL.take(4)
+    val positions = listOf(5, 11, 17, 23)
+    val players = runners.mapIndexed { index, runner ->
+        PublicPlayerInfo(
+            id = "preview-player-$index",
+            name = "Jogador ${index + 1}",
+            points = (4 - index) * 5,
+            position = positions[index],
+            activeRunner = runner,
+            isHost = index == 0
+        )
+    }
+    MagicalAthleteP2PTheme {
+        RacingControlScreen(
+            playerState = PrivatePlayerState(
+                playerId = "preview-player-0",
+                name = "Jogador 1",
+                activeRunner = runners.first(),
+                effectiveRunnerId = runners.first().id,
+                position = 5,
+                isMyTurn = true,
+                rerollsLeft = 1
+            ),
+            publicState = PublicGameState(
+                phase = "RACING",
+                raceNumber = 2,
+                maxRaces = 4,
+                currentTurnPlayerId = "preview-player-0",
+                players = players,
+                logs = listOf("Jogador 1 iniciou seu turno.", "Jogador 2 avançou 3 casas.", "A disputa segue equilibrada.")
+            ),
+            onRollDice = { _, _, _ -> },
+            onPromptChoice = {},
+            onOpenBoard = {}
+        )
+    }
+}
+
+@Preview(name = "Corrida - Pódio final", showBackground = true, widthDp = 400, heightDp = 850)
+@Composable
+private fun PodiumScreenPreview() {
+    val runners = RunnersPool.ALL.take(4)
+    val points = listOf(42, 31, 24, 16)
+    val players = runners.mapIndexed { index, runner ->
+        PublicPlayerInfo(
+            id = "preview-player-$index",
+            name = "Jogador ${index + 1}",
+            points = points[index],
+            position = 30 - index,
+            activeRunner = runner,
+            finishedRank = index + 1,
+            isHost = index == 0
+        )
+    }
+    MagicalAthleteP2PTheme {
+        PodiumScreen(
+            publicState = PublicGameState(phase = "GAME_OVER", raceNumber = 4, maxRaces = 4, players = players, raceFinishers = players),
+            isHost = true,
+            onNextRace = {},
+            onResetLobby = {}
+        )
     }
 }
