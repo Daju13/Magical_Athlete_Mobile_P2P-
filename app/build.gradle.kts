@@ -89,6 +89,9 @@ dependencies {
     implementation("com.google.zxing:core:3.5.3")
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
 
+    // Isolated optional AR prototype. Kept compatible with the current Kotlin 1.9 / AGP 8.5 toolchain.
+    implementation("com.gorisse.thomas.sceneform:sceneform:1.24.1")
+
     // Deterministic JVM tests for the authoritative game engine.
     testImplementation("junit:junit:4.13.2")
     testImplementation(kotlin("test"))
