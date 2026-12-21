@@ -268,9 +268,9 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                         val now = SystemClock.elapsedRealtime()
                         if (trackingLossStartedAtMs == null) trackingLossStartedAtMs = now
                         val elapsed = now - (trackingLossStartedAtMs ?: now)
-                        if (elapsed > TRACKING_REFERENCE_RESET_MS) {
-                            previousQuaternion = null
-                        }
+                        // A rejected pose is not the same as a lost marker.
+                        // Keep IPPE's branch reference while the QR is still detected;
+                        // clearing it here lets the next frame choose the opposite planar solution.
                         runOnUiThread {
                             if (!isFinishing && !isDestroyed) {
                                 if (!rotationTestShowingSummary) {
@@ -278,7 +278,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                                         ?: "QR detectado, mas a pose não convergiu.") +
                                         if (elapsed <= TRACKING_HOLD_MS) "\nMantendo a última pose confiável (${elapsed} ms)." else "\nTracking degradado; aguardando reacquisição."
                                 }
-                                if (elapsed > TRACKING_HOLD_MS) axisOverlay.clearPose()
+                                if (elapsed > POSE_REJECTION_HOLD_MS) axisOverlay.clearPose()
                             }
                         }
                     }
@@ -289,8 +289,16 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                     if (rotationTestActive) synchronized(rotationTestLock) {
                         rotationTestLostFrames++
                     }
-                    // Brief QR misses must not reset IPPE's temporal branch reference.
-                    if (elapsed > TRACKING_REFERENCE_RESET_MS) previousQuaternion = null
+                    // Only a sustained QR absence releases the planar-pose branch.
+                    // Also break test continuity across this true tracking gap so reacquisition
+                    // is not misreported as an instantaneous 3D rotation.
+                    if (elapsed > TRACKING_REFERENCE_RESET_MS) {
+                        previousQuaternion = null
+                        synchronized(rotationTestLock) {
+                            rotationTestLastQuaternion = null
+                            rotationTestLastOrbitAzimuth = null
+                        }
+                    }
                     runOnUiThread {
                         if (!isFinishing && !isDestroyed) {
                             if (!rotationTestShowingSummary) {
@@ -788,7 +796,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
         private const val MAX_ACCEPTED_POSE_STEP_DEGREES = 35.0
         private const val MAX_ORBIT_STEP_DEGREES = 20.0
         private const val MIN_ORBIT_RADIUS_METERS = 0.04
-        private const val TRACKING_HOLD_MS = 650L
+        private const val TRACKING_HOLD_MS = 650L\n        private const val POSE_REJECTION_HOLD_MS = 1500L
         private const val TRACKING_REFERENCE_RESET_MS = 1800L
     }
 }
