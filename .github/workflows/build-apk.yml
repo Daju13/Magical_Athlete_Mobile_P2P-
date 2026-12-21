@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+      - feature/ar-mode-poc
   pull_request:
     branches:
       - main
