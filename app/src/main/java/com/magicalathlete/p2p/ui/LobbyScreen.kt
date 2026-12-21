@@ -553,16 +553,8 @@ private fun WaitingLobbyScreenPreview() {
     val context = LocalContext.current
     val audioManager = remember { GameAudioManager(context) }
     DisposableEffect(audioManager) { onDispose { audioManager.release() } }
-    val runners = RunnersPool.ALL.take(4)
-    val players = runners.mapIndexed { index, runner ->
-        PublicPlayerInfo(
-            id = "preview-player-$index",
-            name = "Jogador ${index + 1}",
-            activeRunner = runner,
-            ready = true,
-            isHost = index == 0
-        )
-    }
+    val runners = PreviewDataFactory.runners.take(4)
+val players = PreviewDataFactory.players(4)
     MagicalAthleteP2PTheme {
         WaitingLobbyScreen(
             publicState = PublicGameState(phase = "LOBBY", players = players),
