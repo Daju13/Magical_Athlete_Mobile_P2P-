@@ -1,5 +1,8 @@
 package com.magicalathlete.p2p.ui
 
+import androidx.compose.ui.tooling.preview.Preview
+import com.magicalathlete.p2p.model.PublicPlayerInfo
+import com.magicalathlete.p2p.model.RunnersPool
 import android.graphics.BitmapFactory
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
@@ -430,6 +433,31 @@ private fun DrawScope.drawDieFace(center: Offset, size: Float, value: Int, isRol
             color = if (value == 1 || value == 6) Color(0xFFDC2626) else Color(0xFF0F172A),
             radius = pipRadius,
             center = Offset(center.x + delta.x, center.y + delta.y)
+        )
+    }
+}
+
+@Preview(name = "Mild Mile - Tabuleiro", showBackground = true, widthDp = 900, heightDp = 500)
+@Composable
+private fun MildMileBoardOverlayPreview() {
+    val runners = RunnersPool.ALL.take(4)
+    val positions = listOf(2, 9, 17, 25)
+    val players = runners.mapIndexed { index, runner ->
+        PublicPlayerInfo(
+            id = "preview-player-$index",
+            name = "Jogador ${index + 1}",
+            position = positions[index],
+            activeRunner = runner,
+            isHost = index == 0
+        )
+    }
+    MagicalAthleteP2PTheme {
+        MildMileBoardOverlay(
+            publicState = PublicGameState(phase = "RACING", raceNumber = 1, maxRaces = 4, currentTurnPlayerId = "preview-player-0", players = players, logs = listOf("Prévia estática do tabuleiro Mild Mile.")),
+            animationEvent = null,
+            isManualView = true,
+            onAnimationFinished = {},
+            onCloseManual = {}
         )
     }
 }
