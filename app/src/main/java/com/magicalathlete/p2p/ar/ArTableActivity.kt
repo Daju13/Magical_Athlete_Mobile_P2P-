@@ -358,6 +358,12 @@ class ArTableActivity : FragmentActivity() {
             gravity = Gravity.CENTER
         })
         root.addView(Button(this).apply {
+            text = "DIAGNÓSTICO DA CÂMERA"
+            setOnClickListener {
+                startActivity(android.content.Intent(this@ArTableActivity, CameraDiagnosticsActivity::class.java))
+            }
+        })
+        root.addView(Button(this).apply {
             text = "VOLTAR"
             setOnClickListener { finish() }
         })
