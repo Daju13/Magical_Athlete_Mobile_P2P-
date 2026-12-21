@@ -74,6 +74,8 @@ class IndependentArPrototypeActivity : ComponentActivity() {
     private var rotationTestLostFrames = 0
     private var rotationTestAccumulatedDegrees = 0.0
     private var rotationTestMaxStepDegrees = 0.0
+    private var rotationTestLastOrbitAzimuth: Double? = null
+    private var rotationTestOrbitSamples = 0
     private var rotationTestMinReprojection = Double.POSITIVE_INFINITY
     private var rotationTestMaxReprojection = 0.0
     private var rotationTestCrossSignChanges = 0
@@ -302,7 +304,8 @@ class IndependentArPrototypeActivity : ComponentActivity() {
         val diagnostic: String,
         val quaternion: DoubleArray,
         val reprojectionError: Double,
-        val projectedCrossSign: Int
+        val projectedCrossSign: Int,
+        val orbitAzimuthDegrees: Double
     )
 
     private fun resetRotationTest() {
@@ -311,6 +314,8 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             rotationTestLostFrames = 0
             rotationTestAccumulatedDegrees = 0.0
             rotationTestMaxStepDegrees = 0.0
+            rotationTestLastOrbitAzimuth = null
+            rotationTestOrbitSamples = 0
             rotationTestMinReprojection = Double.POSITIVE_INFINITY
             rotationTestMaxReprojection = 0.0
             rotationTestCrossSignChanges = 0
@@ -329,11 +334,20 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                 val dot = kotlin.math.abs(
                     pose.quaternion.indices.sumOf { pose.quaternion[it] * previous[it] }
                 ).coerceIn(0.0, 1.0)
-                val step = Math.toDegrees(2.0 * kotlin.math.acos(dot))
-                rotationTestAccumulatedDegrees += step
-                rotationTestMaxStepDegrees = max(rotationTestMaxStepDegrees, step)
+                val orientationStep = Math.toDegrees(2.0 * kotlin.math.acos(dot))
+                rotationTestMaxStepDegrees = max(rotationTestMaxStepDegrees, orientationStep)
             }
             rotationTestLastQuaternion = pose.quaternion.copyOf()
+
+            val previousAzimuth = rotationTestLastOrbitAzimuth
+            if (previousAzimuth != null) {
+                var delta = pose.orbitAzimuthDegrees - previousAzimuth
+                while (delta > 180.0) delta -= 360.0
+                while (delta < -180.0) delta += 360.0
+                rotationTestAccumulatedDegrees += kotlin.math.abs(delta)
+                rotationTestOrbitSamples++
+            }
+            rotationTestLastOrbitAzimuth = pose.orbitAzimuthDegrees
             if (pose.projectedCrossSign != 0) {
                 if (rotationTestPreviousCrossSign != 0 &&
                     pose.projectedCrossSign != rotationTestPreviousCrossSign
@@ -347,10 +361,11 @@ class IndependentArPrototypeActivity : ComponentActivity() {
         if (rotationTestSamples == 0) return@synchronized "Teste sem amostras válidas. Mantenha o QR visível."
         String.format(
             java.util.Locale.US,
-            "RESULTADO DO TESTE\nAmostras: %d | QR perdido: %d frames\nRotação acumulada: %.1f° | maior salto: %.2f°\nErro reprojeção: mín %.2f / máx %.2f px\nInversões do sinal X×Y: %d\nRepita se não completou a volta ou se o QR saiu do enquadramento.",
+            "RESULTADO DO TESTE\nAmostras: %d | QR perdido: %d frames\nÓrbita estimada ao redor do QR: %.1f° (%d intervalos)\nMaior salto de orientação 3D: %.2f°\nErro reprojeção: mín %.2f / máx %.2f px\nInversões do sinal X×Y: %d\nA órbita é estimada pela posição da câmera no plano do marcador; faça uma volta mantendo o QR visível.",
             rotationTestSamples, rotationTestLostFrames, rotationTestAccumulatedDegrees,
-            rotationTestMaxStepDegrees, rotationTestMinReprojection,
-            rotationTestMaxReprojection, rotationTestCrossSignChanges
+            rotationTestOrbitSamples, rotationTestMaxStepDegrees,
+            rotationTestMinReprojection, rotationTestMaxReprojection,
+            rotationTestCrossSignChanges
         )
     }
 
@@ -436,9 +451,10 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                         ).coerceIn(0.0, 1.0)
                         Math.toDegrees(2.0 * kotlin.math.acos(qDot))
                     }
-                    // Reprojection remains dominant. Continuity only breaks near-ties.
+                    // During continuous tracking, penalize pose flips strongly.
+                    // Reprojection remains relevant, but should not trigger IPPE branch changes.
                     val score = reprojection + if (previous == null) 0.0 else
-                        minOf(continuity, 45.0) * IPPE_CONTINUITY_WEIGHT
+                        minOf(continuity, 120.0) * IPPE_CONTINUITY_WEIGHT
                     Candidate(rv, tv, rotation, quaternion, reprojection, positiveDepth, continuity, score)
                 } catch (_: Exception) {
                     null
@@ -519,6 +535,11 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                 r[0][0] * (r[1][1] * r[2][2] - r[1][2] * r[2][1]) -
                 r[0][1] * (r[1][0] * r[2][2] - r[1][2] * r[2][0]) +
                 r[0][2] * (r[1][0] * r[2][1] - r[1][1] * r[2][0])
+            // Camera center in marker coordinates: C = -R^T * t.
+            // XY azimuth measures orbit around the QR, excluding pitch/roll path length.
+            val cameraX = -(r[0][0] * tx + r[1][0] * ty + r[2][0] * tz)
+            val cameraY = -(r[0][1] * tx + r[1][1] * ty + r[2][1] * tz)
+            val orbitAzimuth = Math.toDegrees(kotlin.math.atan2(cameraY, cameraX))
             val yaw = Math.toDegrees(kotlin.math.atan2(r[1][0], r[0][0]))
             val pitch = Math.toDegrees(kotlin.math.atan2(-r[2][0], sqrt(r[2][1] * r[2][1] + r[2][2] * r[2][2])))
             val roll = Math.toDegrees(kotlin.math.atan2(r[2][1], r[2][2]))
@@ -547,7 +568,8 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             )
             PoseResult(
                 axisPoints, diagnostic, selected.quaternion.copyOf(),
-                reprojectionError, if (cross2d > 0.0) 1 else if (cross2d < 0.0) -1 else 0
+                reprojectionError, if (cross2d > 0.0) 1 else if (cross2d < 0.0) -1 else 0,
+                orbitAzimuth
             ).also {
                 // Release both candidate sets after all projections are complete.
                 candidateRvecs.forEach { it.release() }
@@ -697,6 +719,6 @@ class IndependentArPrototypeActivity : ComponentActivity() {
         private const val AR_MARKER_PAYLOAD = "MAGICAL-ATHLETE-AR-TABLE:V1"
         private const val MARKER_SIZE_METERS = 0.15
         private const val AXIS_LENGTH_METERS = 0.05
-        private const val IPPE_CONTINUITY_WEIGHT = 0.015
+        private const val IPPE_CONTINUITY_WEIGHT = 0.08
     }
 }
