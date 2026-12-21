@@ -1,5 +1,6 @@
 package com.magicalathlete.p2p.ui
 
+import androidx.compose.ui.tooling.preview.Preview
 import android.graphics.BitmapFactory
 import android.content.pm.ActivityInfo
 import android.app.Activity
@@ -607,5 +608,44 @@ fun BoardDemoPreview(onDismiss: () -> Unit) {
                 MagicalText("FECHAR", color = Color.White, fontWeight = FontWeight.Black)
             }
         }
+    }
+}
+
+@Preview(name = "Tabuleiro - Corrida", showBackground = true, widthDp = 900, heightDp = 500)
+@Composable
+private fun RaceTableScreenPreview() {
+    val context = LocalContext.current
+    val audioManager = remember { GameAudioManager(context) }
+    DisposableEffect(audioManager) { onDispose { audioManager.release() } }
+    val runners = RunnersPool.ALL.take(4)
+    val positions = listOf(3, 9, 16, 24)
+    val players = runners.mapIndexed { index, runner ->
+        PublicPlayerInfo(
+            id = "preview-player-$index",
+            name = "Jogador ${index + 1}",
+            position = positions[index],
+            activeRunner = runner,
+            points = (4 - index) * 5,
+            isHost = index == 0
+        )
+    }
+    MagicalAthleteP2PTheme {
+        RaceTableScreen(
+            playerState = PrivatePlayerState(playerId = "preview-player-0", name = "Jogador 1", activeRunner = runners.first(), isMyTurn = true, position = 3),
+            publicState = PublicGameState(
+                phase = "RACING",
+                raceNumber = 1,
+                maxRaces = 4,
+                currentTurnPlayerId = "preview-player-0",
+                players = players,
+                logs = listOf("Jogador 1 está pronto para rolar o dado.", "Jogador 2 avançou para a casa 9.", "A corrida está em andamento.")
+            ),
+            animationEvent = null,
+            onAnimationFinished = {},
+            onRollDice = { _, _, _ -> },
+            onPromptChoice = {},
+            audioManager = audioManager,
+            demoMode = true
+        )
     }
 }
