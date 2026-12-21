@@ -131,8 +131,16 @@ class ArTableActivity : FragmentActivity() {
                 placeBoard(hitResult.createAnchor())
             }
         }
-        fragment.arSceneView.scene.addOnUpdateListener {
-            detectTableMarker(fragment)
+        // ArFragment creates its ArSceneView as part of its view lifecycle.
+        // Accessing it immediately after the Fragment transaction can return null
+        // on some devices / Android versions, crashing Activity startup.
+        fragment.viewLifecycleOwnerLiveData.observe(this) { viewLifecycleOwner ->
+            if (viewLifecycleOwner != null) {
+                val sceneView = fragment.arSceneView ?: return@observe
+                sceneView.scene.addOnUpdateListener {
+                    detectTableMarker(fragment)
+                }
+            }
         }
 
         prepareBoardRenderables()
