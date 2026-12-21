@@ -1,5 +1,6 @@
 package com.magicalathlete.p2p.ui
 
+import androidx.compose.ui.tooling.preview.Preview
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -61,6 +62,7 @@ private data class DownloadResult(
     val sha256: String
 )
 
+@Preview(name = "Atualizador - Verificar versão", showBackground = true, widthDp = 360)
 @Composable
 fun AppUpdateButton() {
     val context = LocalContext.current
