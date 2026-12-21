@@ -323,7 +323,7 @@ fun PodiumScreen(
 private fun RacingControlScreenPreview() {
     val runners = PreviewDataFactory.runners.take(4)
     val positions = listOf(5, 11, 17, 23)
-    val players = PreviewDataFactory.players(4, positions = positions, points = listOf(20, 15, 10, 5))
+        val players = PreviewDataFactory.players(4, positions = positions, points = listOf(20, 15, 10, 5))
     MagicalAthleteP2PTheme {
         RacingControlScreen(
             playerState = PrivatePlayerState(
@@ -355,7 +355,7 @@ private fun RacingControlScreenPreview() {
 private fun PodiumScreenPreview() {
     val runners = PreviewDataFactory.runners.take(4)
     val points = listOf(42, 31, 24, 16)
-    val players = PreviewDataFactory.players(4, positions = listOf(30, 29, 28, 27), points = points, finished = true)
+        val players = PreviewDataFactory.players(4, positions = listOf(30, 29, 28, 27), points = points, finished = true)
     MagicalAthleteP2PTheme {
         PodiumScreen(
             publicState = PublicGameState(phase = "GAME_OVER", raceNumber = 4, maxRaces = 4, players = players, raceFinishers = players),
