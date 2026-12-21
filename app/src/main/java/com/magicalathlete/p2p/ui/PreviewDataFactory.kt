@@ -41,7 +41,7 @@ object PreviewDataFactory {
         phase: String = "LOBBY",
         raceNumber: Int = 1,
         draftRound: Int = 1,
-        players: List<PublicPlayerInfo> = players(),
+        samplePlayers: List<PublicPlayerInfo> = players(),
         logs: List<String> = listOf(
             "Prévia de demonstração.",
             "Os dados são fictícios e não afetam partidas."
@@ -52,12 +52,12 @@ object PreviewDataFactory {
             raceNumber = raceNumber,
             maxRaces = 4,
             trackLength = 30,
-            currentDraftPlayerId = players.firstOrNull()?.id,
-            currentTurnPlayerId = players.firstOrNull()?.id,
+            currentDraftPlayerId = samplePlayers.firstOrNull()?.id,
+            currentTurnPlayerId = samplePlayers.firstOrNull()?.id,
             draftRound = draftRound,
             draftPool = runners,
-            players = players,
-            raceFinishers = players.sortedByDescending { it.position },
+            players = samplePlayers,
+            raceFinishers = samplePlayers.sortedByDescending { it.position },
             logs = logs
         )
     }
