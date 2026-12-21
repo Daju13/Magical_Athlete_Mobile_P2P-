@@ -17,14 +17,20 @@ object PreviewDataFactory {
     val runners: List<Runner>
         get() = RunnersPool.ALL.take(8)
 
-    fun players(count: Int = 4): List<PublicPlayerInfo> {
+    fun players(
+        count: Int = 4,
+        positions: List<Int>? = null,
+        points: List<Int>? = null,
+        finished: Boolean = false
+    ): List<PublicPlayerInfo> {
         return runners.take(count.coerceIn(0, runners.size)).mapIndexed { index, runner ->
             PublicPlayerInfo(
                 id = "preview-player-${index + 1}",
                 name = "Jogador ${index + 1}",
-                points = (count - index).coerceAtLeast(0),
-                position = index * 3,
+                points = points?.getOrNull(index) ?: (count - index).coerceAtLeast(0),
+                position = positions?.getOrNull(index) ?: index * 3,
                 activeRunner = runner,
+                finishedRank = if (finished) index + 1 else null,
                 ready = index != 2,
                 isHost = index == 0
             )
