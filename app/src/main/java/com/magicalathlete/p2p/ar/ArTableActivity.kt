@@ -1,5 +1,6 @@
 package com.magicalathlete.p2p.ar
 
+import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import android.view.Gravity
@@ -10,9 +11,12 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.fragment.app.FragmentActivity
+import com.google.ar.core.AugmentedImage
+import com.google.ar.core.AugmentedImageDatabase
 import com.google.ar.core.Config
 import com.google.ar.core.HitResult
 import com.google.ar.core.Plane
+import com.google.ar.core.TrackingState
 import com.google.ar.sceneform.AnchorNode
 import com.google.ar.sceneform.Node
 import com.google.ar.sceneform.Sceneform
@@ -22,6 +26,9 @@ import com.google.ar.sceneform.rendering.MaterialFactory
 import com.google.ar.sceneform.rendering.ModelRenderable
 import com.google.ar.sceneform.rendering.ShapeFactory
 import com.google.ar.sceneform.ux.ArFragment
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.EncodeHintType
+import com.google.zxing.qrcode.QRCodeWriter
 import java.util.concurrent.CompletableFuture
 
 /**
@@ -108,13 +115,23 @@ class ArTableActivity : FragmentActivity() {
         supportFragmentManager.executePendingTransactions()
         arFragment = fragment
 
-        fragment.setOnSessionConfigurationListener { _, config ->
+        fragment.setOnSessionConfigurationListener { session, config ->
             config.planeFindingMode = Config.PlaneFindingMode.HORIZONTAL
+            val imageDatabase = AugmentedImageDatabase(session)
+            imageDatabase.addImage(
+                AR_TABLE_IMAGE_NAME,
+                createArMarkerBitmap(),
+                AR_MARKER_WIDTH_METERS
+            )
+            config.augmentedImageDatabase = imageDatabase
         }
         fragment.setOnTapArPlaneListener { hitResult, plane, _ ->
             if (plane.type == Plane.Type.HORIZONTAL_UPWARD_FACING) {
-                placeBoard(hitResult)
+                placeBoard(hitResult.createAnchor())
             }
+        }
+        fragment.arSceneView.scene.addOnUpdateListener {
+            detectTableMarker(fragment)
         }
 
         prepareBoardRenderables()
@@ -200,7 +217,22 @@ class ArTableActivity : FragmentActivity() {
         }
     }
 
-    private fun placeBoard(hitResult: HitResult) {
+    private fun detectTableMarker(fragment: ArFragment) {
+        if (boardAnchorNode != null) return
+        val frame = fragment.arSceneView.arFrame ?: return
+        frame.getUpdatedTrackables(AugmentedImage::class.java).forEach { image ->
+            if (
+                image.name == AR_TABLE_IMAGE_NAME &&
+                image.trackingState == TrackingState.TRACKING
+            ) {
+                statusLabel.text = "QR Code reconhecido. Posicionando o tabuleiro na mesa..."
+                placeBoard(image.createAnchor(image.centerPose))
+                return
+            }
+        }
+    }
+
+    private fun placeBoard(anchor: com.google.ar.core.Anchor) {
         val fragment = arFragment ?: return
         val renderables = boardRenderables
         if (renderables == null) {
@@ -213,7 +245,7 @@ class ArTableActivity : FragmentActivity() {
             oldNode.setParent(null)
         }
 
-        val anchorNode = AnchorNode(hitResult.createAnchor()).apply {
+        val anchorNode = AnchorNode(anchor).apply {
             setParent(fragment.arSceneView.scene)
         }
         Node().apply {
@@ -249,6 +281,23 @@ class ArTableActivity : FragmentActivity() {
             "Tabuleiro 3D posicionado na mesa. Toque em outra superfície para reposicioná-lo."
     }
 
+    private fun createArMarkerBitmap(): Bitmap {
+        val matrix = QRCodeWriter().encode(
+            AR_TABLE_QR_PAYLOAD,
+            BarcodeFormat.QR_CODE,
+            560,
+            560,
+            mapOf(EncodeHintType.MARGIN to 2)
+        )
+        return Bitmap.createBitmap(matrix.width, matrix.height, Bitmap.Config.ARGB_8888).apply {
+            for (y in 0 until matrix.height) {
+                for (x in 0 until matrix.width) {
+                    setPixel(x, y, if (matrix[x, y]) AndroidColor.BLACK else AndroidColor.WHITE)
+                }
+            }
+        }
+    }
+
     private fun showMessageScreen(message: String) {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -282,5 +331,8 @@ class ArTableActivity : FragmentActivity() {
 
     companion object {
         private const val AR_FRAGMENT_TAG = "magical_athlete_ar_fragment"
+        private const val AR_TABLE_IMAGE_NAME = "magical-athlete-table-qr"
+        private const val AR_TABLE_QR_PAYLOAD = "MAGICAL-ATHLETE-AR-TABLE:V1"
+        private const val AR_MARKER_WIDTH_METERS = 0.15f
     }
 }
