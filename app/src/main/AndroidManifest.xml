@@ -71,6 +71,10 @@
             android:exported="false"
             android:configChanges="orientation|screenSize|keyboardHidden" />
 
+        <activity
+            android:name=".ar.CameraDiagnosticsActivity"
+            android:exported="false" />
+
         <service
             android:name=".network.HostForegroundService"
             android:exported="false"
