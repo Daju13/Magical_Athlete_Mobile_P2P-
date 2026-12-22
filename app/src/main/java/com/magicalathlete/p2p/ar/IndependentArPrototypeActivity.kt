@@ -124,6 +124,10 @@ class IndependentArPrototypeActivity : ComponentActivity() {
     private var openCvReady = false
     // Analyzer is single-threaded, so this state needs no additional lock.
     private var previousQuaternion: DoubleArray? = null
+    // ML Kit reports QR corners clockwise from the image's top-left, so its first
+    // corner can change when the marker crosses an image quadrant. Keep a temporal
+    // cyclic correspondence to the same physical marker corners (never mirror them).
+    private var previousCornerSignature: List<Point>? = null
     // Last trusted OpenCV extrinsics seed ITERATIVE PnP through planar edge-on views.
     private var previousRvec: Mat? = null
     private var previousTvec: Mat? = null
@@ -338,8 +342,11 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                 if (marker != null) {
                     val corners = marker.cornerPoints!!
                     val poseSolveStartNs = SystemClock.elapsedRealtimeNanos()
+                    val orderedCorners = orderCornersContinuously(
+                        corners.map { Point(it.x.toDouble(), it.y.toDouble()) }
+                    )
                     val pose = estimatePose(
-                        corners.map { Point(it.x.toDouble(), it.y.toDouble()) },
+                        orderedCorners,
                         rawWidth,
                         rawHeight,
                         rotation
@@ -378,6 +385,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                         // let the next frame reacquire the best positive-depth solution.
                         if (elapsed > POSE_BRANCH_RECOVERY_MS && !poseReferenceResetForRecovery) {
                             previousQuaternion = null
+                            previousCornerSignature = null
                             previousRvec?.release()
                             previousRvec = null
                             previousTvec?.release()
@@ -417,6 +425,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                     // is not misreported as an instantaneous 3D rotation.
                     if (elapsed > TRACKING_REFERENCE_RESET_MS) {
                         previousQuaternion = null
+                        previousCornerSignature = null
                         previousRvec?.release()
                         previousRvec = null
                         previousTvec?.release()
@@ -626,6 +635,49 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             if (uiDispatchCount > 0) uiDispatchLatencyTotalMs / uiDispatchCount else 0.0,
             uiDispatchLatencyMaxMs
         )
+    }
+
+    /**
+     * Stabilizes the physical identity of the four QR corners across image-quadrant
+     * transitions. Only cyclic shifts are considered: winding is preserved, so a
+     * mirrored correspondence can never be introduced. The normalized signature
+     * removes translation and scale while retaining in-image rotation continuity.
+     */
+    private fun orderCornersContinuously(corners: List<Point>): List<Point> {
+        if (corners.size != 4) return corners
+        fun signature(points: List<Point>): List<Point> {
+            val cx = points.sumOf { it.x } / 4.0
+            val cy = points.sumOf { it.y } / 4.0
+            val scale = sqrt(points.sumOf {
+                val dx = it.x - cx
+                val dy = it.y - cy
+                dx * dx + dy * dy
+            } / 4.0).coerceAtLeast(1e-9)
+            return points.map { Point((it.x - cx) / scale, (it.y - cy) / scale) }
+        }
+
+        val previous = previousCornerSignature
+        var best = corners
+        var bestSignature = signature(corners)
+        if (previous != null && previous.size == 4) {
+            var bestCost = Double.POSITIVE_INFINITY
+            for (shift in 0 until 4) {
+                val candidate = List(4) { index -> corners[(index + shift) % 4] }
+                val candidateSignature = signature(candidate)
+                val cost = (0 until 4).sumOf { index ->
+                    val dx = candidateSignature[index].x - previous[index].x
+                    val dy = candidateSignature[index].y - previous[index].y
+                    dx * dx + dy * dy
+                }
+                if (cost < bestCost) {
+                    bestCost = cost
+                    best = candidate
+                    bestSignature = candidateSignature
+                }
+            }
+        }
+        previousCornerSignature = bestSignature.map { Point(it.x, it.y) }
+        return best
     }
 
     private fun estimatePose(
@@ -973,6 +1025,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
         cameraProvider?.unbindAll()
         if (::barcodeScanner.isInitialized) barcodeScanner.close()
         previousQuaternion = null
+        previousCornerSignature = null
         previousRvec?.release()
         previousRvec = null
         previousTvec?.release()
