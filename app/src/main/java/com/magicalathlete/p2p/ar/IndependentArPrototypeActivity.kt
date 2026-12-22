@@ -661,7 +661,8 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                     if (kotlin.math.abs(delta) <= MAX_ORBIT_STEP_DEGREES) {
                         rotationTestNetOrbitDegrees += delta
                         rotationTestAccumulatedDegrees += kotlin.math.abs(delta)
-                        rotationTestOrbitSamples++                    } else {
+                        rotationTestOrbitSamples++
+                    } else {
                         rotationTestRejectedOrbitIntervals++
                     }
                 }
@@ -694,7 +695,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
         }) else 0.0
         String.format(
             java.util.Locale.US,
-            "RESULTADO DO TESTE\\nAmostras: %d | AprilTag perdida: %d frames\\nÓrbita líquida: %.1f° | percurso angular: %.1f°\\nIntervalos válidos: %d | rejeitados: %d\\nMaior salto 3D: %.2f° | saltos > %.0f°: %d\\nErro reprojeção: mín %.2f / máx %.2f px\\nTranslação média X/Y/Z: %.4f / %.4f / %.4f m\\nDesvio padrão X/Y/Z: %.4f / %.4f / %.4f m\\nDeriva início-fim: %.4f m | maior afastamento inicial: %.4f m\\nInversões X×Y: %d\\nFrame: %dx%d | rotação %d° | cropRect [%s] | strides %d/%d\\nCâmera: intervalo médio/máx %.1f/%.1f ms | análise média/máx %.1f/%.1f ms\\nGiroscópio: %d amostras | percurso integrado %.1f° | maior intervalo %.1f ms\\nPoses válidas/rejeitadas: %d/%d | PnP médio/máx %.1f/%.1f ms\\nFila UI média/máx %.1f/%.1f ms | render média/máx %.1f/%.1f ms\\nIntrínsecos usam crop central estimado do active array; cropRect é o recorte do ImageProxy e não comprova o crop físico do sensor.",
+            "RESULTADO DO TESTE\nAmostras: %d | AprilTag perdida: %d frames\nÓrbita líquida: %.1f° | percurso angular: %.1f°\nIntervalos válidos: %d | rejeitados: %d\nMaior salto 3D: %.2f° | saltos > %.0f°: %d\nErro reprojeção: mín %.2f / máx %.2f px\nTranslação média X/Y/Z: %.4f / %.4f / %.4f m\nDesvio padrão X/Y/Z: %.4f / %.4f / %.4f m\nDeriva início-fim: %.4f m | maior afastamento inicial: %.4f m\nInversões X×Y: %d\nFrame: %dx%d | rotação %d° | cropRect [%s] | strides %d/%d\nCâmera: intervalo médio/máx %.1f/%.1f ms | análise média/máx %.1f/%.1f ms\nGiroscópio: %d amostras | percurso integrado %.1f° | maior intervalo %.1f ms\nPoses válidas/rejeitadas: %d/%d | PnP médio/máx %.1f/%.1f ms\nFila UI média/máx %.1f/%.1f ms | render média/máx %.1f/%.1f ms\nIntrínsecos usam crop central estimado do active array; cropRect é o recorte do ImageProxy e não comprova o crop físico do sensor.",
             rotationTestSamples, rotationTestLostFrames, rotationTestNetOrbitDegrees,
             rotationTestAccumulatedDegrees, rotationTestOrbitSamples,
             rotationTestRejectedOrbitIntervals, rotationTestMaxStepDegrees,
@@ -742,7 +743,8 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             dx * dx + dy * dy
         } / 4.0).coerceAtLeast(1e-9)
         previousCornerSignature = corners.map {
-            Point((it.x - cx) / scale, (it.y - cy) / scale)        }
+            Point((it.x - cx) / scale, (it.y - cy) / scale)
+        }
         return corners
     }
 
@@ -1181,7 +1183,8 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             val firstPose = points == null || boardPoints == null || dimensionsChanged || trackingDegraded
             targetPoints = projected.map { Point(it.x, it.y) }
             targetBoardPoints = projectedBoard.map { Point(it.x, it.y) }
-            if (firstPose) {                points = projected.map { Point(it.x, it.y) }
+            if (firstPose) {
+                points = projected.map { Point(it.x, it.y) }
                 boardPoints = projectedBoard.map { Point(it.x, it.y) }
                 lastRenderFrameNs = 0L
             }
