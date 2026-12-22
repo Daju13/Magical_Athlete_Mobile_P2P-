@@ -753,8 +753,28 @@ class IndependentArPrototypeActivity : ComponentActivity() {
         private var sourceWidth = 0
         private var sourceHeight = 0
 
+        // Smooth small frame-to-frame detector/PnP jitter without allowing a
+        // stale pose to drag the axes after a genuine reacquisition.
         fun updatePose(projected: List<Point>, width: Int, height: Int) {
-            points = projected
+            val previous = points
+            val canSmooth = previous != null &&
+                previous.size == projected.size &&
+                sourceWidth == width && sourceHeight == height &&
+                previous.indices.all { i ->
+                    kotlin.math.hypot(
+                        projected[i].x - previous[i].x,
+                        projected[i].y - previous[i].y
+                    ) < 90.0
+                }
+            points = if (canSmooth) {
+                val alpha = AXIS_SMOOTHING_ALPHA
+                projected.indices.map { i ->
+                    Point(
+                        previous!![i].x + (projected[i].x - previous[i].x) * alpha,
+                        previous[i].y + (projected[i].y - previous[i].y) * alpha
+                    )
+                }
+            } else projected
             sourceWidth = width
             sourceHeight = height
             invalidate()
@@ -762,6 +782,8 @@ class IndependentArPrototypeActivity : ComponentActivity() {
 
         fun clearPose() {
             points = null
+            sourceWidth = 0
+            sourceHeight = 0
             invalidate()
         }
 
@@ -790,14 +812,14 @@ class IndependentArPrototypeActivity : ComponentActivity() {
     companion object {
         private const val AR_MARKER_PAYLOAD = "MAGICAL-ATHLETE-AR-TABLE:V1"
         private const val MARKER_SIZE_METERS = 0.15
-        private const val AXIS_LENGTH_METERS = 0.05
+        private const val AXIS_LENGTH_METERS = 0.05\n        private const val AXIS_SMOOTHING_ALPHA = 0.42
         private const val IPPE_CONTINUITY_WEIGHT = 0.50
         private const val MAX_IPPE_CONTINUITY_DEGREES = 55.0
         private const val MAX_ACCEPTED_POSE_STEP_DEGREES = 55.0
         private const val MAX_ORBIT_STEP_DEGREES = 30.0
         private const val MIN_ORBIT_RADIUS_METERS = 0.04
-        private const val TRACKING_HOLD_MS = 650L
-        private const val POSE_REJECTION_HOLD_MS = 1500L
-        private const val TRACKING_REFERENCE_RESET_MS = 1800L
+        private const val TRACKING_HOLD_MS = 1500L
+        private const val POSE_REJECTION_HOLD_MS = 2000L
+        private const val TRACKING_REFERENCE_RESET_MS = 2500L
     }
 }
