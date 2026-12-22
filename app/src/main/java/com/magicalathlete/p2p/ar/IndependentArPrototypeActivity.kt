@@ -31,19 +31,11 @@ import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
-import com.google.mlkit.vision.barcode.common.Barcode
-import com.google.mlkit.vision.barcode.BarcodeScanner
-import com.google.mlkit.vision.barcode.BarcodeScannerOptions
-import com.google.mlkit.vision.barcode.BarcodeScanning
-import com.google.mlkit.vision.common.InputImage
 import com.caverock.androidsvg.SVG
 import org.opencv.android.OpenCVLoader
-import com.google.zxing.BinaryBitmap
-import com.google.zxing.DecodeHintType
-import com.google.zxing.MultiFormatReader
-import com.google.zxing.BarcodeFormat
-import com.google.zxing.PlanarYUVLuminanceSource
-import com.google.zxing.common.HybridBinarizer
+import org.opencv.aruco.Aruco
+import org.opencv.aruco.DetectorParameters
+import org.opencv.aruco.Dictionary
 import org.opencv.calib3d.Calib3d
 import org.opencv.core.CvType
 import org.opencv.core.Mat
@@ -78,7 +70,6 @@ class IndependentArPrototypeActivity : ComponentActivity() {
     private lateinit var trackingView: TextView
     private lateinit var axisOverlay: AxisOverlayView
     private lateinit var analysisExecutor: ExecutorService
-    private lateinit var barcodeScanner: BarcodeScanner
     private val processingFrame = AtomicBoolean(false)
     private val pendingPoseUi = AtomicReference<PendingPoseUi?>(null)
     private val poseUiDispatchPending = AtomicBoolean(false)
@@ -130,8 +121,10 @@ class IndependentArPrototypeActivity : ComponentActivity() {
         override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
     }
     private var cameraProvider: ProcessCameraProvider? = null
-    private var lastPoseText = "Aguardando marcador QR…"
+    private var lastPoseText = "Aguardando AprilTag 36h11 ID 0…"
     private var openCvReady = false
+    private var aprilTagDictionary: Dictionary? = null
+    private var aprilTagParameters: DetectorParameters? = null
     // Analyzer is single-threaded, so this state needs no additional lock.
     private var previousQuaternion: DoubleArray? = null
     // ML Kit reports QR corners clockwise from the image's top-left, so its first
@@ -174,10 +167,10 @@ class IndependentArPrototypeActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         analysisExecutor = Executors.newSingleThreadExecutor()
         openCvReady = OpenCVLoader.initLocal()
-        val options = BarcodeScannerOptions.Builder()
-            .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
-            .build()
-        barcodeScanner = BarcodeScanning.getClient(options)
+        if (openCvReady) {
+            aprilTagDictionary = Aruco.getPredefinedDictionary(Aruco.DICT_APRILTAG_36h11)
+            aprilTagParameters = DetectorParameters.create()
+        }
         createLayout()
         sensorManager = getSystemService(SENSOR_SERVICE) as SensorManager
         gyroSensor = sensorManager.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
@@ -329,7 +322,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                     preview,
                     analysis
                 )
-                statusView.text = "Câmera ativa. Aponte para o QR de 15 cm."
+                statusView.text = "Câmera ativa. Aponte para AprilTag 36h11 ID 0 (15 cm)."
             } catch (error: Exception) {
                 statusView.text =
                     "Não foi possível iniciar a câmera: ${error.javaClass.simpleName}: ${error.message}"
@@ -337,7 +330,6 @@ class IndependentArPrototypeActivity : ComponentActivity() {
         }, ContextCompat.getMainExecutor(this))
     }
 
-    @OptIn(ExperimentalGetImage::class)
     private fun analyzeFrame(imageProxy: androidx.camera.core.ImageProxy) {
         val frameStartNs = SystemClock.elapsedRealtimeNanos()
         val previousFrameNs = lastAnalyzerFrameNs
@@ -350,158 +342,147 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             }
         }
         lastAnalyzerFrameNs = frameStartNs
-        val mediaImage = imageProxy.image
-        if (mediaImage == null || !processingFrame.compareAndSet(false, true)) {
+        if (!processingFrame.compareAndSet(false, true)) {
             imageProxy.close()
             return
         }
+
         val rotation = imageProxy.imageInfo.rotationDegrees
         val rawWidth = imageProxy.width
         val rawHeight = imageProxy.height
-        val input = InputImage.fromMediaImage(mediaImage, rotation)
-        barcodeScanner.process(input)
-            .addOnSuccessListener(analysisExecutor) { barcodes ->
-                val marker = barcodes.firstOrNull {
-                    it.rawValue == AR_MARKER_PAYLOAD && it.cornerPoints?.size == 4
+        var gray: Mat? = null
+        var ids: Mat? = null
+        val markerCorners = mutableListOf<Mat>()
+        try {
+            val plane = imageProxy.planes.firstOrNull()
+                ?: throw IllegalStateException("Plano Y da câmera indisponível")
+            val source = plane.buffer.duplicate()
+            val base = source.position()
+            val luminance = ByteArray(rawWidth * rawHeight)
+            for (y in 0 until rawHeight) {
+                val rowOffset = base + y * plane.rowStride
+                for (x in 0 until rawWidth) {
+                    luminance[y * rawWidth + x] = source.get(rowOffset + x * plane.pixelStride)
                 }
-                if (marker != null) {
-                    val corners = marker.cornerPoints!!
-                    val poseSolveStartNs = SystemClock.elapsedRealtimeNanos()
-                    val detectedCorners = corners.map { Point(it.x.toDouble(), it.y.toDouble()) }
-                    // The printed marker is intentionally asymmetric: QR finder patterns
-                    // occupy three corners and the fourth corner has no large finder square.
-                    // Decode the three finder centers from the camera luminance plane and use
-                    // that physical signature to establish the canonical marker orientation.
-                    val canonicalCorners = resolveAsymmetricMarkerOrientation(
-                        imageProxy, detectedCorners, rotation
-                    )
-                    val orderedCorners = canonicalCorners?.let { orderCornersContinuously(it) }
-                    val pose = orderedCorners?.let {
-                        estimatePose(it, rawWidth, rawHeight, rotation)
+            }
+
+            gray = Mat(rawHeight, rawWidth, CvType.CV_8UC1)
+            gray.put(0, 0, luminance)
+            ids = Mat()
+            val dictionary = aprilTagDictionary
+                ?: throw IllegalStateException("Dicionário AprilTag 36h11 não inicializado")
+            val parameters = aprilTagParameters
+                ?: throw IllegalStateException("Parâmetros AprilTag não inicializados")
+            Aruco.detectMarkers(gray, dictionary, markerCorners, ids, parameters)
+
+            val markerIndex = (0 until ids.rows()).firstOrNull {
+                ids.get(it, 0)?.firstOrNull()?.toInt() == APRILTAG_ID
+            }
+            val poseSolveStartNs = SystemClock.elapsedRealtimeNanos()
+            val pose = if (markerIndex != null) {
+                val rawCorners = org.opencv.core.MatOfPoint2f(markerCorners[markerIndex]).toArray()
+                // OpenCV AprilTag detector returns corners clockwise, starting at the
+                // top-left of the generated OpenCV AprilTag image. Convert CameraX's
+                // raw Y-plane coordinates to the upright image used by camera intrinsics.
+                val uprightCorners = rawCorners.map { point ->
+                    when (rotation) {
+                        90 -> Point(rawHeight - point.y, point.x)
+                        180 -> Point(rawWidth - point.x, rawHeight - point.y)
+                        270 -> Point(point.y, rawWidth - point.x)
+                        else -> Point(point.x, point.y)
                     }
-                    val poseSolveMs = (SystemClock.elapsedRealtimeNanos() - poseSolveStartNs) / 1_000_000.0
-                    synchronized(rotationTestLock) {
-                        if (rotationTestActive) {
-                            if (pose != null) validPoseCount++ else rejectedPoseCount++
-                            poseSolveDurationTotalMs += poseSolveMs
-                            poseSolveDurationMaxMs = max(poseSolveDurationMaxMs, poseSolveMs)
-                        }
-                    }
-                    if (pose != null) {
-                        trackingLossStartedAtMs = null
-                        poseReferenceResetForRecovery = false
-                        if (rotationTestActive) recordRotationTest(pose)
-                        val rotatedSize = if (rotation == 90 || rotation == 270) {
-                            android.util.Size(rawHeight, rawWidth)
-                        } else {
-                            android.util.Size(rawWidth, rawHeight)
-                        }
-                        dispatchPoseToUi(
-                            PendingPoseUi(pose, rotatedSize.width, rotatedSize.height, frameStartNs)
-                        )
-                    } else {
-                        val now = SystemClock.elapsedRealtime()
-                        if (trackingLossStartedAtMs == null) trackingLossStartedAtMs = now
-                        val elapsed = now - (trackingLossStartedAtMs ?: now)
-                        // A rejected pose is not the same as a lost marker.
-                        // Keep IPPE's branch reference while the QR is still detected;
-                        // clearing it here lets the next frame choose the opposite planar solution.
-                        // A persistent IPPE rejection means the old planar branch is no longer
-                        // compatible with the observed view. Keeping its quaternion forever
-                        // deadlocks tracking: every new frame is rejected against stale history.
-                        // After a short grace period, release that reference exactly once and
-                        // let the next frame reacquire the best positive-depth solution.
-                        if (elapsed > POSE_BRANCH_RECOVERY_MS && !poseReferenceResetForRecovery) {
-                            previousQuaternion = null
-                            previousCornerSignature = null
-                            previousRvec?.release()
-                            previousRvec = null
-                            previousTvec?.release()
-                            previousTvec = null
-                            poseReferenceResetForRecovery = true
-                            synchronized(rotationTestLock) {
-                                rotationTestLastQuaternion = null
-                                rotationTestLastOrbitAzimuth = null
-                            }
-                        }
-                        runOnUiThread {
-                            if (!isFinishing && !isDestroyed) {
-                                if (!rotationTestShowingSummary) {
-                                    val trackingLabel = when {
-                                        elapsed <= TRACKING_HOLD_MS -> "TRACKING | pose anterior mantida"
-                                        elapsed <= TRACKING_HOLD_MS + TRACKING_FADE_MS -> "RECUPERAÇÃO | aguardando pose válida"
-                                        else -> "TRACKING LOST | procurando marcador"
-                                    }
-                                    trackingView.text = (lastPoseRejectionReason
-                                        ?: "QR detectado, mas a pose não convergiu.") +
-                                        "\n$trackingLabel (${elapsed} ms)." +
-                                        if (elapsed > POSE_BRANCH_RECOVERY_MS) "\nReferência geométrica liberada para reacquisição." else ""
-                                }
-                                axisOverlay.markTrackingLost()
-                            }
-                        }
-                    }
+                }
+                orderCornersContinuously(uprightCorners).let {
+                    estimatePose(it, rawWidth, rawHeight, rotation)
+                }
+            } else null
+            val poseSolveMs = (SystemClock.elapsedRealtimeNanos() - poseSolveStartNs) / 1_000_000.0
+
+            synchronized(rotationTestLock) {
+                if (rotationTestActive) {
+                    if (pose != null) validPoseCount++ else rejectedPoseCount++
+                    poseSolveDurationTotalMs += poseSolveMs
+                    poseSolveDurationMaxMs = max(poseSolveDurationMaxMs, poseSolveMs)
+                }
+            }
+
+            if (pose != null) {
+                trackingLossStartedAtMs = null
+                poseReferenceResetForRecovery = false
+                lastPoseRejectionReason = null
+                if (rotationTestActive) recordRotationTest(pose)
+                val rotatedSize = if (rotation == 90 || rotation == 270) {
+                    android.util.Size(rawHeight, rawWidth)
                 } else {
-                    val now = SystemClock.elapsedRealtime()
-                    if (trackingLossStartedAtMs == null) trackingLossStartedAtMs = now
-                    val elapsed = now - (trackingLossStartedAtMs ?: now)
-                    if (rotationTestActive) synchronized(rotationTestLock) {
-                        rotationTestLostFrames++
-                    }
-                    // Only a sustained QR absence releases the planar-pose branch.
-                    // Also break test continuity across this true tracking gap so reacquisition
-                    // is not misreported as an instantaneous 3D rotation.
-                    if (elapsed > TRACKING_REFERENCE_RESET_MS) {
-                        previousQuaternion = null
-                        previousCornerSignature = null
-                        previousRvec?.release()
-                        previousRvec = null
-                        previousTvec?.release()
-                        previousTvec = null
-                        poseReferenceResetForRecovery = true
-                        synchronized(rotationTestLock) {
-                            rotationTestLastQuaternion = null
-                            rotationTestLastOrbitAzimuth = null
-                        }
-                    }
+                    android.util.Size(rawWidth, rawHeight)
+                }
+                dispatchPoseToUi(
+                    PendingPoseUi(pose, rotatedSize.width, rotatedSize.height, frameStartNs)
+                )
+                val now = SystemClock.elapsedRealtime()
+                if (!rotationTestShowingSummary && now - lastStatusUpdateAtMs >= STATUS_UPDATE_INTERVAL_MS) {
+                    lastStatusUpdateAtMs = now
                     runOnUiThread {
-                        if (!isFinishing && !isDestroyed) {
-                            if (!rotationTestShowingSummary) {
-                                val trackingLabel = when {
-                                    elapsed <= TRACKING_HOLD_MS -> "TRACKING | mantendo pose anterior"
-                                    elapsed <= TRACKING_HOLD_MS + TRACKING_FADE_MS -> "RECUPERAÇÃO | QR ausente"
-                                    else -> "TRACKING LOST | aguardando reacquisição"
-                                }
-                                trackingView.text = (if (rotationTestActive) "TESTE ATIVO: " else "") +
-                                    "QR temporariamente não detectado (${elapsed} ms).\n$trackingLabel"
-                            }
-                            axisOverlay.markTrackingLost()
+                        if (!isFinishing && !isDestroyed && !rotationTestShowingSummary) {
+                            trackingView.text = "APRILTAG ID $APRILTAG_ID | tracking estável"
                         }
                     }
                 }
-            }
-            .addOnFailureListener(analysisExecutor) { error ->
-                runOnUiThread {
-                    if (!isFinishing && !isDestroyed) {
-                        if (!rotationTestShowingSummary) {
-                            trackingView.text = "Falha na análise: ${error.localizedMessage}"
-                        }
-                    }
+            } else {
+                val now = SystemClock.elapsedRealtime()
+                if (trackingLossStartedAtMs == null) trackingLossStartedAtMs = now
+                val elapsed = now - (trackingLossStartedAtMs ?: now)
+                if (rotationTestActive) synchronized(rotationTestLock) {
+                    rotationTestLostFrames++
                 }
-            }
-            .addOnCompleteListener(analysisExecutor) {
-                val completedNs = SystemClock.elapsedRealtimeNanos()
-                if (completedNs >= frameStartNs && rotationTestActive) {
-                    val durationMs = (completedNs - frameStartNs) / 1_000_000.0
+                if (elapsed > TRACKING_REFERENCE_RESET_MS) {
+                    previousQuaternion = null
+                    previousCornerSignature = null
+                    previousRvec?.release()
+                    previousRvec = null
+                    previousTvec?.release()
+                    previousTvec = null
+                    poseReferenceResetForRecovery = true
                     synchronized(rotationTestLock) {
-                        analysisDurationCount++
-                        analysisDurationTotalMs += durationMs
-                        analysisDurationMaxMs = max(analysisDurationMaxMs, durationMs)
+                        rotationTestLastQuaternion = null
+                        rotationTestLastOrbitAzimuth = null
                     }
                 }
-                processingFrame.set(false)
-                imageProxy.close()
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed && !rotationTestShowingSummary) {
+                        val trackingLabel = when {
+                            elapsed <= TRACKING_HOLD_MS -> "TRACKING | mantendo pose anterior"
+                            elapsed <= TRACKING_HOLD_MS + TRACKING_FADE_MS -> "RECUPERAÇÃO | AprilTag ausente"
+                            else -> "TRACKING LOST | procurando AprilTag ID $APRILTAG_ID"
+                        }
+                        trackingView.text = (if (rotationTestActive) "TESTE ATIVO: " else "") +
+                            "AprilTag não detectada (${elapsed} ms).\n$trackingLabel"
+                    }
+                    axisOverlay.markTrackingLost()
+                }
             }
+        } catch (error: Exception) {
+            lastPoseRejectionReason = "Falha no detector AprilTag: ${error.javaClass.simpleName}"
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed && !rotationTestShowingSummary) {
+                    trackingView.text = lastPoseRejectionReason ?: "Falha no detector AprilTag."
+                }
+            }
+        } finally {
+            markerCorners.forEach { it.release() }
+            ids?.release()
+            gray?.release()
+            if (rotationTestActive) {
+                val durationMs = (SystemClock.elapsedRealtimeNanos() - frameStartNs) / 1_000_000.0
+                synchronized(rotationTestLock) {
+                    analysisDurationCount++
+                    analysisDurationTotalMs += durationMs
+                    analysisDurationMaxMs = max(analysisDurationMaxMs, durationMs)
+                }
+            }
+            processingFrame.set(false)
+            imageProxy.close()
+        }
     }
 
     /**
@@ -643,7 +624,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
     }
 
     private fun rotationTestSummary(): String = synchronized(rotationTestLock) {
-        if (rotationTestSamples == 0) return@synchronized "Teste sem amostras válidas. Mantenha o QR visível."
+        if (rotationTestSamples == 0) return@synchronized "Teste sem amostras válidas. Mantenha a AprilTag visível."
         String.format(
             java.util.Locale.US,
             "RESULTADO DO TESTE\nAmostras: %d | QR perdido: %d frames\nÓrbita líquida: %.1f° | percurso angular: %.1f°\nIntervalos válidos: %d | rejeitados: %d\nMaior salto 3D: %.2f° | saltos > %.0f°: %d\nErro reprojeção: mín %.2f / máx %.2f px\nInversões X×Y: %d\nÓrbita líquida considera o sentido do movimento; percurso angular soma mudanças absolutas.\nCâmera: intervalo médio/máx %.1f/%.1f ms | análise média/máx %.1f/%.1f ms\nGiroscópio: %d amostras | percurso integrado %.1f° | maior intervalo %.1f ms\nPoses válidas/rejeitadas: %d/%d | PnP médio/máx %.1f/%.1f ms\nFila UI média/máx %.1f/%.1f ms\nIMU registrada para diagnóstico; fusão de pose aguarda calibração dos referenciais.",
@@ -664,82 +645,6 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             if (uiDispatchCount > 0) uiDispatchLatencyTotalMs / uiDispatchCount else 0.0,
             uiDispatchLatencyMaxMs
         )
-    }
-
-    /**
-     * Resolves the marker's absolute quarter-turn using the QR's three finder patterns.
-     * ML Kit cornerPoints are in the upright image coordinate system; ZXing finder
-     * centers are measured in the raw Y plane. The corner without a nearby finder is
-     * the marker's canonical bottom-right corner. We rotate the cyclic corner list so
-     * that this unique corner maps to IPPE_SQUARE point #2 (bottom-right).
-     *
-     * If the asymmetric signature cannot be verified, the frame is rejected rather
-     * than allowing a visually plausible but 90-degree-wrong pose into the renderer.
-     */
-    private fun resolveAsymmetricMarkerOrientation(
-        imageProxy: androidx.camera.core.ImageProxy,
-        uprightCorners: List<Point>,
-        rotationDegrees: Int
-    ): List<Point>? {
-        if (uprightCorners.size != 4) return null
-        val plane = imageProxy.planes.firstOrNull() ?: return null
-        val width = imageProxy.width
-        val height = imageProxy.height
-        val rowStride = plane.rowStride
-        val pixelStride = plane.pixelStride
-        val source = plane.buffer.duplicate()
-        val base = source.position()
-        val luminance = ByteArray(width * height)
-        for (y in 0 until height) {
-            val rowOffset = base + y * rowStride
-            for (x in 0 until width) {
-                luminance[y * width + x] = source.get(rowOffset + x * pixelStride)
-            }
-        }
-
-        val finderPoints = try {
-            val bitmap = BinaryBitmap(
-                HybridBinarizer(
-                    PlanarYUVLuminanceSource(
-                        luminance, width, height, 0, 0, width, height, false
-                    )
-                )
-            )
-            val hints = mapOf(
-                DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE),
-                DecodeHintType.TRY_HARDER to true
-            )
-            val decoded = MultiFormatReader().decode(bitmap, hints)
-            decoded.resultPoints
-                ?.takeIf { it.size >= 3 }
-                ?.take(3)
-                ?: return null
-        } catch (_: Exception) {
-            return null
-        }
-
-        fun uprightToRaw(point: Point): Point = when (rotationDegrees) {
-            90 -> Point(point.y, height - point.x)
-            180 -> Point(width - point.x, height - point.y)
-            270 -> Point(width - point.y, point.x)
-            else -> Point(point.x, point.y)
-        }
-
-        val rawCorners = uprightCorners.map(::uprightToRaw)
-        val matchedCorners = mutableSetOf<Int>()
-        for (finder in finderPoints) {
-            val nearest = rawCorners.indices.minByOrNull { index ->
-                val dx = rawCorners[index].x - finder.x.toDouble()
-                val dy = rawCorners[index].y - finder.y.toDouble()
-                dx * dx + dy * dy
-            } ?: return null
-            if (!matchedCorners.add(nearest)) return null
-        }
-        if (matchedCorners.size != 3) return null
-        val missingCorner = (0..3).firstOrNull { it !in matchedCorners } ?: return null
-        // IPPE_SQUARE requires TL, TR, BR, BL. The unique no-finder corner is BR.
-        val shift = (missingCorner - 2 + 4) % 4
-        return List(4) { index -> uprightCorners[(index + shift) % 4] }
     }
 
     /**
@@ -1123,8 +1028,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
 
     override fun onDestroy() {
         cameraProvider?.unbindAll()
-        if (::barcodeScanner.isInitialized) barcodeScanner.close()
-        previousQuaternion = null
+                previousQuaternion = null
         previousCornerSignature = null
         previousRvec?.release()
         previousRvec = null
@@ -1300,7 +1204,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
     }
 
     companion object {
-        private const val AR_MARKER_PAYLOAD = "MAGICAL-ATHLETE-AR-TABLE:V1"
+        private const val APRILTAG_ID = 0
         private const val MARKER_SIZE_METERS = 0.15
         private const val BOARD_WIDTH_METERS = 0.42
         private const val BOARD_SVG_WIDTH = 1852.0
