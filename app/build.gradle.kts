@@ -89,7 +89,13 @@ dependencies {
     implementation("com.google.zxing:core:3.5.3")
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
 
-    // Isolated optional AR prototype. Uses Sceneform 1.24.1 with Kotlin 1.9 / AGP 8.6.1.
+    // Filament runtime and glTF 2.0 loader for native 3D board / runner assets.
+    val filamentVersion = "1.82.0"
+    implementation("com.google.android.filament:filament-android:$filamentVersion")
+    implementation("com.google.android.filament:gltfio-android:$filamentVersion")
+    implementation("com.google.android.filament:filament-utils-android:$filamentVersion")
+
+    // Legacy ARCore/Sceneform remains optional while the independent backend is validated.
     implementation("com.gorisse.thomas.sceneform:sceneform:1.24.1")
 
     // Independent camera pipeline: AprilTag fiducial detection and pose estimation without ARCore.
