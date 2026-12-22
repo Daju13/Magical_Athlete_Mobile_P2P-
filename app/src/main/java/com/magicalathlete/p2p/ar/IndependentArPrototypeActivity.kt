@@ -344,7 +344,11 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                     preview,
                     analysis
                 )
-                statusView.text = if (filamentBoardView.isModelLoaded()) {\n                    "Filament: tabuleiro GLB carregado na escala original. Aponte para AprilTag 36h11 ID 0 (15 cm)."\n                } else {\n                    "Câmera ativa, mas o tabuleiro GLB não foi carregado. Verifique o log FilamentBoardView."\n                }
+                statusView.text = if (filamentBoardView.isModelLoaded()) {
+                    "Filament: tabuleiro GLB carregado na escala original. Aponte para AprilTag 36h11 ID 0 (15 cm)."
+                } else {
+                    "Câmera ativa, mas o tabuleiro GLB não foi carregado. Verifique o log FilamentBoardView."
+                }
             } catch (error: Exception) {
                 statusView.text =
                     "Não foi possível iniciar a câmera: ${error.javaClass.simpleName}: ${error.message}"
