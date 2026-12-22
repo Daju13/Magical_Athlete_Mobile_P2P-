@@ -111,6 +111,9 @@ dependencies {
 
 // Keep the serialization runtime aligned with the Kotlin 1.9.24 compiler plugin.
 configurations.configureEach {
+    // RobotCore 12.0.0 bundles org.slf4j API classes; exclude the separate transitive JAR to avoid duplicate DEX classes.
+    exclude(group = "org.slf4j", module = "slf4j-api")
+
     resolutionStrategy.force(
         "org.jetbrains.kotlinx:kotlinx-serialization-core:1.6.3",
         "org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3"
