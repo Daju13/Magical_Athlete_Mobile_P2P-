@@ -52,8 +52,8 @@ import kotlin.math.sqrt
 /**
  * Independent marker-pose diagnostic.
  *
- * CameraX supplies frames, ML Kit locates the four QR corners and OpenCV estimates
- * the marker pose. No ARCore Session or Sceneform renderer is used here.
+ * CameraX supplies frames, OpenFTC AprilTag locates the marker and OpenCV estimates
+ * its pose. No ARCore Session or Sceneform renderer is used here.
  *
  * Calibration values are the POCO X6 Pro rear-camera Camera2 values supplied
  * during device diagnostics. The active-array crop is estimated from the stream
@@ -152,6 +152,22 @@ class IndependentArPrototypeActivity : ComponentActivity() {
     private var rotationTestCrossSignChanges = 0
     private var rotationTestPreviousCrossSign = 0
     private var rotationTestLastQuaternion: DoubleArray? = null
+    private var translationSamples = 0
+    private var translationSumX = 0.0
+    private var translationSumY = 0.0
+    private var translationSumZ = 0.0
+    private var translationSumSqX = 0.0
+    private var translationSumSqY = 0.0
+    private var translationSumSqZ = 0.0
+    private var translationFirst: DoubleArray? = null
+    private var translationLast: DoubleArray? = null
+    private var translationMaxOffsetMeters = 0.0
+    private var diagnosticFrameWidth = 0
+    private var diagnosticFrameHeight = 0
+    private var diagnosticRotationDegrees = 0
+    private var diagnosticCropRect = "não disponível"
+    private var diagnosticRowStride = 0
+    private var diagnosticPixelStride = 0
 
     private val permissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -217,8 +233,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             setBackgroundColor(0xCC080E1C.toInt())
         }
 
-        trackingView = TextView(this).apply {
-            text = "Aguardando pose válida…"
+        trackingView = TextView(this).apply {            text = "Aguardando pose válida…"
             textSize = 12f
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
@@ -349,6 +364,17 @@ class IndependentArPrototypeActivity : ComponentActivity() {
         val rotation = imageProxy.imageInfo.rotationDegrees
         val rawWidth = imageProxy.width
         val rawHeight = imageProxy.height
+        val crop = imageProxy.cropRect
+        if (rotationTestActive) synchronized(rotationTestLock) {
+            diagnosticFrameWidth = rawWidth
+            diagnosticFrameHeight = rawHeight
+            diagnosticRotationDegrees = rotation
+            diagnosticCropRect = "${crop.left},${crop.top},${crop.right},${crop.bottom}"
+            imageProxy.planes.firstOrNull()?.let { plane ->
+                diagnosticRowStride = plane.rowStride
+                diagnosticPixelStride = plane.pixelStride
+            }
+        }
         var gray: Mat? = null
         try {
             val plane = imageProxy.planes.firstOrNull()
@@ -437,8 +463,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                     previousTvec = null
                     poseReferenceResetForRecovery = true
                     synchronized(rotationTestLock) {
-                        rotationTestLastQuaternion = null
-                        rotationTestLastOrbitAzimuth = null
+                        rotationTestLastQuaternion = null                        rotationTestLastOrbitAzimuth = null
                     }
                 }
                 runOnUiThread {
@@ -527,6 +552,9 @@ class IndependentArPrototypeActivity : ComponentActivity() {
         val diagnostic: String,
         val quaternion: DoubleArray,
         val reprojectionError: Double,
+        val translationX: Double,
+        val translationY: Double,
+        val translationZ: Double,
         val projectedCrossSign: Int,
         val orbitAzimuthDegrees: Double?
     )
@@ -547,6 +575,22 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             rotationTestCrossSignChanges = 0
             rotationTestPreviousCrossSign = 0
             rotationTestLastQuaternion = null
+            translationSamples = 0
+            translationSumX = 0.0
+            translationSumY = 0.0
+            translationSumZ = 0.0
+            translationSumSqX = 0.0
+            translationSumSqY = 0.0
+            translationSumSqZ = 0.0
+            translationFirst = null
+            translationLast = null
+            translationMaxOffsetMeters = 0.0
+            diagnosticFrameWidth = 0
+            diagnosticFrameHeight = 0
+            diagnosticRotationDegrees = 0
+            diagnosticCropRect = "não disponível"
+            diagnosticRowStride = 0
+            diagnosticPixelStride = 0
             gyroSamples = 0
             gyroIntegratedDegrees = 0.0
             gyroMaxGapMs = 0.0
@@ -571,6 +615,23 @@ class IndependentArPrototypeActivity : ComponentActivity() {
     private fun recordRotationTest(pose: PoseResult) {
         synchronized(rotationTestLock) {
             rotationTestSamples++
+            val translation = doubleArrayOf(pose.translationX, pose.translationY, pose.translationZ)
+            translationSamples++
+            translationSumX += translation[0]
+            translationSumY += translation[1]
+            translationSumZ += translation[2]
+            translationSumSqX += translation[0] * translation[0]
+            translationSumSqY += translation[1] * translation[1]
+            translationSumSqZ += translation[2] * translation[2]
+            if (translationFirst == null) translationFirst = translation.copyOf()
+            translationLast = translation.copyOf()
+            translationFirst?.let { first ->
+                val offset = sqrt(translation.indices.sumOf { i ->
+                    val delta = translation[i] - first[i]
+                    delta * delta
+                })
+                translationMaxOffsetMeters = max(translationMaxOffsetMeters, offset)
+            }
             rotationTestMinReprojection = minOf(rotationTestMinReprojection, pose.reprojectionError)
             rotationTestMaxReprojection = maxOf(rotationTestMaxReprojection, pose.reprojectionError)
             val previous = rotationTestLastQuaternion
@@ -616,15 +677,34 @@ class IndependentArPrototypeActivity : ComponentActivity() {
 
     private fun rotationTestSummary(): String = synchronized(rotationTestLock) {
         if (rotationTestSamples == 0) return@synchronized "Teste sem amostras válidas. Mantenha a AprilTag visível."
+        val meanX = if (translationSamples > 0) translationSumX / translationSamples else 0.0
+        val meanY = if (translationSamples > 0) translationSumY / translationSamples else 0.0
+        val meanZ = if (translationSamples > 0) translationSumZ / translationSamples else 0.0
+        fun stdDev(sum: Double, sumSq: Double): Double = if (translationSamples > 1) {
+            sqrt(((sumSq - sum * sum / translationSamples) / (translationSamples - 1)).coerceAtLeast(0.0))
+        } else 0.0
+        val first = translationFirst
+        val last = translationLast
+        val netDrift = if (first != null && last != null) sqrt(last.indices.sumOf { i ->
+            val delta = last[i] - first[i]
+            delta * delta
+        }) else 0.0
         String.format(
             java.util.Locale.US,
-            "RESULTADO DO TESTE\nAmostras: %d | AprilTag perdida: %d frames\nÓrbita líquida: %.1f° | percurso angular: %.1f°\nIntervalos válidos: %d | rejeitados: %d\nMaior salto 3D: %.2f° | saltos > %.0f°: %d\nErro reprojeção: mín %.2f / máx %.2f px\nInversões X×Y: %d\nÓrbita líquida considera o sentido do movimento; percurso angular soma mudanças absolutas.\nCâmera: intervalo médio/máx %.1f/%.1f ms | análise média/máx %.1f/%.1f ms\nGiroscópio: %d amostras | percurso integrado %.1f° | maior intervalo %.1f ms\nPoses válidas/rejeitadas: %d/%d | PnP médio/máx %.1f/%.1f ms\nFila UI média/máx %.1f/%.1f ms\nIMU registrada para diagnóstico; fusão de pose aguarda calibração dos referenciais.",
+            "RESULTADO DO TESTE\\nAmostras: %d | AprilTag perdida: %d frames\\nÓrbita líquida: %.1f° | percurso angular: %.1f°\\nIntervalos válidos: %d | rejeitados: %d\\nMaior salto 3D: %.2f° | saltos > %.0f°: %d\\nErro reprojeção: mín %.2f / máx %.2f px\\nTranslação média X/Y/Z: %.4f / %.4f / %.4f m\\nDesvio padrão X/Y/Z: %.4f / %.4f / %.4f m\\nDeriva início-fim: %.4f m | maior afastamento inicial: %.4f m\\nInversões X×Y: %d\\nFrame: %dx%d | rotação %d° | cropRect [%s] | strides %d/%d\\nCâmera: intervalo médio/máx %.1f/%.1f ms | análise média/máx %.1f/%.1f ms\\nGiroscópio: %d amostras | percurso integrado %.1f° | maior intervalo %.1f ms\\nPoses válidas/rejeitadas: %d/%d | PnP médio/máx %.1f/%.1f ms\\nFila UI média/máx %.1f/%.1f ms\\nIntrínsecos usam crop central estimado do active array; cropRect é o recorte do ImageProxy e não comprova o crop físico do sensor.",
             rotationTestSamples, rotationTestLostFrames, rotationTestNetOrbitDegrees,
             rotationTestAccumulatedDegrees, rotationTestOrbitSamples,
             rotationTestRejectedOrbitIntervals, rotationTestMaxStepDegrees,
             MAX_ACCEPTED_POSE_STEP_DEGREES, rotationTestLargePoseJumps,
             rotationTestMinReprojection, rotationTestMaxReprojection,
+            meanX, meanY, meanZ,
+            stdDev(translationSumX, translationSumSqX),
+            stdDev(translationSumY, translationSumSqY),
+            stdDev(translationSumZ, translationSumSqZ),
+            netDrift, translationMaxOffsetMeters,
             rotationTestCrossSignChanges,
+            diagnosticFrameWidth, diagnosticFrameHeight, diagnosticRotationDegrees,
+            diagnosticCropRect, diagnosticRowStride, diagnosticPixelStride,
             if (frameIntervalCount > 0) frameIntervalTotalMs / frameIntervalCount else 0.0,
             frameIntervalMaxMs,
             if (analysisDurationCount > 0) analysisDurationTotalMs / analysisDurationCount else 0.0,
@@ -657,8 +737,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             dx * dx + dy * dy
         } / 4.0).coerceAtLeast(1e-9)
         previousCornerSignature = corners.map {
-            Point((it.x - cx) / scale, (it.y - cy) / scale)
-        }
+            Point((it.x - cx) / scale, (it.y - cy) / scale)        }
         return corners
     }
 
@@ -877,8 +956,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             val c2 = doubleArrayOf(r[0][2], r[1][2], r[2][2])
             fun dot(a: DoubleArray, b: DoubleArray) = a.indices.sumOf { a[it] * b[it] }
             val orthogonalityError = max(
-                max(kotlin.math.abs(dot(c0, c0) - 1.0), kotlin.math.abs(dot(c1, c1) - 1.0)),
-                max(kotlin.math.abs(dot(c2, c2) - 1.0),
+                max(kotlin.math.abs(dot(c0, c0) - 1.0), kotlin.math.abs(dot(c1, c1) - 1.0)),                max(kotlin.math.abs(dot(c2, c2) - 1.0),
                     max(kotlin.math.abs(dot(c0, c1)), max(kotlin.math.abs(dot(c0, c2)), kotlin.math.abs(dot(c1, c2)))))
             )
             val determinant =
@@ -925,7 +1003,8 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             )
             PoseResult(
                 axisPoints, boardPoints, diagnostic, selected.quaternion.copyOf(),
-                reprojectionError, if (cross2d > 0.0) 1 else if (cross2d < 0.0) -1 else 0,
+                reprojectionError, tx, ty, tz,
+                if (cross2d > 0.0) 1 else if (cross2d < 0.0) -1 else 0,
                 orbitAzimuth
             ).also {
                 // Release both candidate sets after all projections are complete.
@@ -978,8 +1057,8 @@ class IndependentArPrototypeActivity : ComponentActivity() {
 
     /**
      * Scales the supplied native Camera2 intrinsics from the 4624x3472 active
-     * array into the actual analysis stream, estimating a centered sensor crop.
-     * Then rotates K into ML Kit's upright image coordinate system.
+     * array into the analysis stream using an estimated centered sensor crop.
+     * The actual CameraX cropRect is logged separately for physical validation.
      */
     private fun createCameraMatrix(
         frameWidth: Int,
@@ -1097,8 +1176,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             val firstPose = points == null || boardPoints == null || dimensionsChanged || trackingDegraded
             targetPoints = projected.map { Point(it.x, it.y) }
             targetBoardPoints = projectedBoard.map { Point(it.x, it.y) }
-            if (firstPose) {
-                points = projected.map { Point(it.x, it.y) }
+            if (firstPose) {                points = projected.map { Point(it.x, it.y) }
                 boardPoints = projectedBoard.map { Point(it.x, it.y) }
                 lastRenderFrameNs = 0L
             }
