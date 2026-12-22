@@ -101,6 +101,8 @@ dependencies {
     implementation("org.opencv:opencv:4.10.0")
     // Native AprilTag 36h11 detector; OpenCV AAR does not ship the ArUco contrib module.
     implementation("org.openftc:apriltag:2.2.0")
+    // OpenFTC AprilTag Java wrapper references GeneralMatrixF from the FTC RobotCore runtime.
+    implementation("org.firstinspires.ftc:RobotCore:12.0.0")
 
     // Deterministic JVM tests for the authoritative game engine.
     testImplementation("junit:junit:4.13.2")
