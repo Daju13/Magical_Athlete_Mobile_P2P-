@@ -45,6 +45,7 @@ import org.opencv.core.Size
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.max
 import kotlin.math.sqrt
 
@@ -67,6 +68,10 @@ class IndependentArPrototypeActivity : ComponentActivity() {
     private lateinit var analysisExecutor: ExecutorService
     private lateinit var barcodeScanner: BarcodeScanner
     private val processingFrame = AtomicBoolean(false)
+    private val pendingPoseUi = AtomicReference<PendingPoseUi?>(null)
+    private val poseUiDispatchPending = AtomicBoolean(false)
+    @Volatile private var lastStatusUpdateAtMs = 0L
+    private var uiDispatchCount = 0
     private lateinit var sensorManager: SensorManager
     private var gyroSensor: Sensor? = null
     private var gyroRegistered = false
@@ -340,26 +345,9 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                         } else {
                             android.util.Size(rawWidth, rawHeight)
                         }
-                        runOnUiThread {
-                            val uiLatencyMs = (SystemClock.elapsedRealtimeNanos() - frameStartNs) / 1_000_000.0
-                            if (rotationTestActive) synchronized(rotationTestLock) {
-                                uiDispatchLatencyTotalMs += uiLatencyMs
-                                uiDispatchLatencyMaxMs = max(uiDispatchLatencyMaxMs, uiLatencyMs)
-                            }
-                            if (!isFinishing && !isDestroyed) {
-                                axisOverlay.updatePose(
-                                    pose.axisPoints,
-                                    rotatedSize.width,
-                                    rotatedSize.height
-                                )
-                                if (!rotationTestShowingSummary) {
-                                    statusView.text = if (rotationTestActive) {
-                                        "TESTE ATIVO: mantenha o QR visível e faça uma rotação lenta de 360°.\n" +
-                                            pose.diagnostic
-                                    } else pose.diagnostic
-                                }
-                            }
-                        }
+                        dispatchPoseToUi(
+                            PendingPoseUi(pose, rotatedSize.width, rotatedSize.height, frameStartNs)
+                        )
                     } else {
                         val now = SystemClock.elapsedRealtime()
                         if (trackingLossStartedAtMs == null) trackingLossStartedAtMs = now
@@ -455,6 +443,43 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             }
     }
 
+    /**
+     * Keeps only the newest camera pose waiting for the main thread.
+     * This prevents a backlog of stale runOnUiThread callbacks during rotation.
+     */
+    private fun dispatchPoseToUi(update: PendingPoseUi) {
+        pendingPoseUi.set(update)
+        if (!poseUiDispatchPending.compareAndSet(false, true)) return
+        runOnUiThread {
+            while (true) {
+                val latest = pendingPoseUi.getAndSet(null)
+                if (latest != null && !isFinishing && !isDestroyed) {
+                    val latencyMs = (SystemClock.elapsedRealtimeNanos() - latest.frameStartNs) / 1_000_000.0
+                    if (rotationTestActive) synchronized(rotationTestLock) {
+                        uiDispatchCount++
+                        uiDispatchLatencyTotalMs += latencyMs
+                        uiDispatchLatencyMaxMs = max(uiDispatchLatencyMaxMs, latencyMs)
+                    }
+                    axisOverlay.updatePose(latest.pose.axisPoints, latest.width, latest.height)
+                    val now = SystemClock.elapsedRealtime()
+                    if (!rotationTestShowingSummary && now - lastStatusUpdateAtMs >= STATUS_UPDATE_INTERVAL_MS) {
+                        lastStatusUpdateAtMs = now
+                        statusView.text = if (rotationTestActive) {
+                            "TESTE ATIVO: mantenha o QR visível e faça uma rotação lenta de 360°.\\n" +
+                                latest.pose.diagnostic
+                        } else latest.pose.diagnostic
+                    }
+                }
+                poseUiDispatchPending.set(false)
+                if (pendingPoseUi.get() == null ||
+                    !poseUiDispatchPending.compareAndSet(false, true)
+                ) break
+            }
+        }
+    }
+
+    private data class PendingPoseUi(val pose: PoseResult, val width: Int, val height: Int, val frameStartNs: Long)
+
     private data class PoseResult(
         val axisPoints: List<Point>,
         val diagnostic: String,
@@ -497,6 +522,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             poseSolveDurationMaxMs = 0.0
             uiDispatchLatencyTotalMs = 0.0
             uiDispatchLatencyMaxMs = 0.0
+            uiDispatchCount = 0
         }
     }
 
@@ -565,7 +591,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             validPoseCount, rejectedPoseCount,
             if (validPoseCount + rejectedPoseCount > 0) poseSolveDurationTotalMs / (validPoseCount + rejectedPoseCount) else 0.0,
             poseSolveDurationMaxMs,
-            if (validPoseCount > 0) uiDispatchLatencyTotalMs / validPoseCount else 0.0,
+            if (uiDispatchCount > 0) uiDispatchLatencyTotalMs / uiDispatchCount else 0.0,
             uiDispatchLatencyMaxMs
         )
     }
@@ -985,7 +1011,8 @@ class IndependentArPrototypeActivity : ComponentActivity() {
         private const val AR_MARKER_PAYLOAD = "MAGICAL-ATHLETE-AR-TABLE:V1"
         private const val MARKER_SIZE_METERS = 0.15
         private const val AXIS_LENGTH_METERS = 0.05
-        private const val AXIS_SMOOTHING_ALPHA = 0.82
+        private const val AXIS_SMOOTHING_ALPHA = 1.0
+        private const val STATUS_UPDATE_INTERVAL_MS = 200L
         private const val IPPE_CONTINUITY_WEIGHT = 0.50
         private const val MAX_IPPE_CONTINUITY_DEGREES = 55.0
         private const val MAX_ACCEPTED_POSE_STEP_DEGREES = 55.0
