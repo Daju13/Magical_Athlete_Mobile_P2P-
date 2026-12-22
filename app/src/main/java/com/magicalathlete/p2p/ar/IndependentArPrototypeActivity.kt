@@ -928,16 +928,33 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                 )
             }
 
+            // OpenCV IPPE_SQUARE uses the conventional marker frame (+Y up, +Z
+            // away from the printed face). The app's board frame is defined with
+            // +Y down on the printed surface and +Z out of the face toward camera.
+            // Convert by a proper 180-degree rotation around X: Q = diag(1,-1,-1).
+            // This preserves handedness (det=+1); it is NOT a mirror/reflection.
+            val rawRotation = selected.rotation
+            val displayRotation = Array(3) { row ->
+                doubleArrayOf(rawRotation[row][0], -rawRotation[row][1], -rawRotation[row][2])
+            }
+            val displayRotationMat = Mat(3, 3, CvType.CV_64F).apply {
+                put(0, 0, *displayRotation.flatMap { it.toList() }.toDoubleArray())
+            }
+            val displayRvec = Mat()
+            Calib3d.Rodrigues(displayRotationMat, displayRvec)
+
             val boardWidth = BOARD_WIDTH_METERS
             val boardHeight = boardWidth * BOARD_SVG_HEIGHT / BOARD_SVG_WIDTH
+            // Bitmap corners remain TL, TR, BR, BL. In the corrected board frame,
+            // +Y points down the printed face and +Z points out toward the camera.
             val boardObjectPoints = MatOfPoint3f(
-                Point3(-boardWidth / 2.0, boardHeight / 2.0, 0.0),
-                Point3(boardWidth / 2.0, boardHeight / 2.0, 0.0),
+                Point3(-boardWidth / 2.0, -boardHeight / 2.0, 0.0),
                 Point3(boardWidth / 2.0, -boardHeight / 2.0, 0.0),
-                Point3(-boardWidth / 2.0, -boardHeight / 2.0, 0.0)
+                Point3(boardWidth / 2.0, boardHeight / 2.0, 0.0),
+                Point3(-boardWidth / 2.0, boardHeight / 2.0, 0.0)
             )
             val projectedBoard = MatOfPoint2f()
-            Calib3d.projectPoints(boardObjectPoints, rvec, tvec, cameraMatrix, distortion, projectedBoard)
+            Calib3d.projectPoints(boardObjectPoints, displayRvec, tvec, cameraMatrix, distortion, projectedBoard)
             val boardPoints = projectedBoard.toList()
             boardObjectPoints.release()
             projectedBoard.release()
@@ -950,15 +967,17 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             )
             val projectedAxes = MatOfPoint2f()
             Calib3d.projectPoints(
-                axisObjectPoints, rvec, tvec, cameraMatrix, distortion, projectedAxes
+                axisObjectPoints, displayRvec, tvec, cameraMatrix, distortion, projectedAxes
             )
             val axisPoints = projectedAxes.toList()
+            displayRotationMat.release()
+            displayRvec.release()
             val tx = tvec.get(0, 0)[0]
             val ty = tvec.get(1, 0)[0]
             val tz = tvec.get(2, 0)[0]
             val distance = sqrt(tx * tx + ty * ty + tz * tz)
 
-            val r = selected.rotation
+            val r = displayRotation
             val c0 = doubleArrayOf(r[0][0], r[1][0], r[2][0])
             val c1 = doubleArrayOf(r[0][1], r[1][1], r[2][1])
             val c2 = doubleArrayOf(r[0][2], r[1][2], r[2][2])
@@ -1010,7 +1029,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                 xDx, xDy, yDx, yDy, zDx, zDy
             )
             PoseResult(
-                axisPoints, boardPoints, diagnostic, selected.quaternion.copyOf(),
+                axisPoints, boardPoints, diagnostic, rotationMatrixToQuaternion(displayRotation),
                 reprojectionError, tx, ty, tz,
                 if (cross2d > 0.0) 1 else if (cross2d < 0.0) -1 else 0,
                 orbitAzimuth
