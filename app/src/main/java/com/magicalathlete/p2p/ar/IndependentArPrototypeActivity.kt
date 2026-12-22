@@ -727,39 +727,20 @@ class IndependentArPrototypeActivity : ComponentActivity() {
      */
     private fun orderCornersContinuously(corners: List<Point>): List<Point> {
         if (corners.size != 4) return corners
-        fun signature(points: List<Point>): List<Point> {
-            val cx = points.sumOf { it.x } / 4.0
-            val cy = points.sumOf { it.y } / 4.0
-            val scale = sqrt(points.sumOf {
-                val dx = it.x - cx
-                val dy = it.y - cy
-                dx * dx + dy * dy
-            } / 4.0).coerceAtLeast(1e-9)
-            return points.map { Point((it.x - cx) / scale, (it.y - cy) / scale) }
+        // Absolute corner identity is now supplied by the asymmetric finder-pattern
+        // signature. Do not cyclically rotate this list again: doing so would undo
+        // the physical orientation decision exactly at image-quadrant transitions.
+        val cx = corners.sumOf { it.x } / 4.0
+        val cy = corners.sumOf { it.y } / 4.0
+        val scale = sqrt(corners.sumOf {
+            val dx = it.x - cx
+            val dy = it.y - cy
+            dx * dx + dy * dy
+        } / 4.0).coerceAtLeast(1e-9)
+        previousCornerSignature = corners.map {
+            Point((it.x - cx) / scale, (it.y - cy) / scale)
         }
-
-        val previous = previousCornerSignature
-        var best = corners
-        var bestSignature = signature(corners)
-        if (previous != null && previous.size == 4) {
-            var bestCost = Double.POSITIVE_INFINITY
-            for (shift in 0 until 4) {
-                val candidate = List(4) { index -> corners[(index + shift) % 4] }
-                val candidateSignature = signature(candidate)
-                val cost = (0 until 4).sumOf { index ->
-                    val dx = candidateSignature[index].x - previous[index].x
-                    val dy = candidateSignature[index].y - previous[index].y
-                    dx * dx + dy * dy
-                }
-                if (cost < bestCost) {
-                    bestCost = cost
-                    best = candidate
-                    bestSignature = candidateSignature
-                }
-            }
-        }
-        previousCornerSignature = bestSignature.map { Point(it.x, it.y) }
-        return best
+        return corners
     }
 
     private fun estimatePose(
