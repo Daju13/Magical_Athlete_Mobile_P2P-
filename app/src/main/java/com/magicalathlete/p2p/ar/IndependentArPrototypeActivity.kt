@@ -774,7 +774,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
         // stale pose to drag the axes after a genuine reacquisition.
         fun updatePose(projected: List<Point>, width: Int, height: Int) {
             val previous = points
-            val canSmooth = previous != null &&
+            val canSmooth = !trackingDegraded && previous != null &&
                 previous.size == projected.size &&
                 sourceWidth == width && sourceHeight == height &&
                 previous.indices.all { i ->
