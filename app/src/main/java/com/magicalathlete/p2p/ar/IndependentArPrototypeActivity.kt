@@ -690,7 +690,10 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                 DecodeHintType.TRY_HARDER to true
             )
             val decoded = MultiFormatReader().decode(bitmap, hints)
-            decoded.resultPoints?.takeIf { it.size == 3 } ?: return null
+            decoded.resultPoints
+                ?.takeIf { it.size >= 3 }
+                ?.take(3)
+                ?: return null
         } catch (_: Exception) {
             return null
         }
