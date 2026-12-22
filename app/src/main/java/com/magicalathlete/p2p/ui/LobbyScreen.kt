@@ -32,14 +32,13 @@ import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 import com.magicalathlete.p2p.audio.GameAudioManager
-import com.magicalathlete.p2p.ar.ArTableActivity
+import com.magicalathlete.p2p.ar.IndependentArPrototypeActivity
 import com.magicalathlete.p2p.model.PublicGameState
 import com.magicalathlete.p2p.network.WifiDirectUiState
 import org.json.JSONObject
 import java.security.SecureRandom
 
 private const val WIFI_QR_TYPE = "magical-athlete-wifi"
-private const val AR_TABLE_QR_PAYLOAD = "MAGICAL-ATHLETE-AR-TABLE:V1"
 
 @Composable
 fun LobbyConnectScreen(
@@ -62,7 +61,6 @@ fun LobbyConnectScreen(
     var showAudioSettings by remember { mutableStateOf(false) }
     var playIntroVideo by remember { mutableStateOf(IntroVideoPreferences.isEnabled(context)) }
     var selectedMode by remember { mutableStateOf("TRADICIONAL") }
-    var showArQr by remember { mutableStateOf(false) }
 
     val hostSsidValid = Regex("^DIRECT-[A-Za-z0-9]{2}[A-Za-z0-9_-]{0,23}$").matches(hostSsid.trim())
     val hostPassValid = hostPassphrase.length in 8..63 && hostPassphrase.all { it.code in 33..126 }
@@ -207,53 +205,25 @@ fun LobbyConnectScreen(
                         fontSize = 16.sp
                     )
                     MagicalText(
-                        "Este teste usa um QR Code para identificar a mesa e o ARCore para reconhecer uma superfície horizontal. Depois, toque na mesa para posicionar um tabuleiro 3D estático.",
+                        "O modo AR utiliza AprilTag 36h11 (ID 0) como referência espacial. Posicione a tag impressa sobre uma superfície plana e mantenha-a visível para a câmera traseira.",
                         color = MagicalPalette.Ink,
                         fontSize = 13.sp
                     )
                     Button(
-                        onClick = { showArQr = true },
+                        onClick = {
+                            context.startActivity(Intent(context, IndependentArPrototypeActivity::class.java))
+                        },
                         modifier = Modifier.fillMaxWidth(),
                         colors = ButtonDefaults.buttonColors(containerColor = MagicalPalette.Yellow)
                     ) {
                         MagicalText(
-                            "EXIBIR QR CODE DA MESA",
+                            "INICIAR AR COM APRILTAG",
                             color = MagicalPalette.Ink,
                             fontWeight = FontWeight.Black
                         )
                     }
-                    OutlinedButton(
-                        onClick = {
-                            GmsBarcodeScanning.getClient(context).startScan()
-                                .addOnSuccessListener { barcode ->
-                                    if (barcode.rawValue?.trim() == AR_TABLE_QR_PAYLOAD) {
-                                        context.startActivity(Intent(context, ArTableActivity::class.java))
-                                    } else {
-                                        Toast.makeText(
-                                            context,
-                                            "QR Code não reconhecido. Use o QR Code desta demonstração.",
-                                            Toast.LENGTH_LONG
-                                        ).show()
-                                    }
-                                }
-                                .addOnFailureListener {
-                                    Toast.makeText(
-                                        context,
-                                        "Não foi possível abrir o leitor de QR Code.",
-                                        Toast.LENGTH_LONG
-                                    ).show()
-                                }
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        MagicalText(
-                            "ESCANEAR QR CODE E ABRIR AR",
-                            color = MagicalPalette.Green,
-                            fontWeight = FontWeight.Black
-                        )
-                    }
                     MagicalText(
-                        "Imprima o QR com 15 cm de largura e coloque-o sobre a mesa. Depois, escaneie-o neste aparelho. A demonstração exige um dispositivo compatível com ARCore.",
+                        "Use a AprilTag 36h11 ID 0 impressa com área codificada de exatamente 15 × 15 cm. Imprima em tamanho real (100%), sem ajustar à página. A demonstração utiliza CameraX e OpenCV, sem depender de ARCore.",
                         color = Color(0xFF374151),
                         fontSize = 11.sp
                     )
@@ -402,39 +372,6 @@ fun LobbyConnectScreen(
             }
         }
         }
-    }
-
-    if (showArQr) {
-        val arQrBitmap = remember { createArTableQrBitmap() }
-        AlertDialog(
-            onDismissRequest = { showArQr = false },
-            title = { MagicalText("QR Code da mesa AR") },
-            text = {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    if (arQrBitmap != null) {
-                        Image(
-                            bitmap = arQrBitmap.asImageBitmap(),
-                            contentDescription = "QR Code de identificação da mesa AR",
-                            modifier = Modifier.size(220.dp),
-                            contentScale = ContentScale.Fit
-                        )
-                    }
-                    MagicalText(
-                        "Use outro celular para exibir este código ou imprima a imagem. Depois, escaneie-o neste aparelho.",
-                        color = Color.White,
-                        fontSize = 12.sp
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showArQr = false }) {
-                    MagicalText("FECHAR")
-                }
-            },
-            containerColor = MagicalPalette.Panel,
-            titleContentColor = Color.White,
-            textContentColor = Color(0xFFCBD5E1)
-        )
     }
 
     if (showBoardPreview) {
@@ -646,23 +583,6 @@ fun WaitingLobbyScreen(
 
     if (showAudioSettings) AudioSettingsDialog(audioManager, onDismiss = { showAudioSettings = false })
 }
-
-private fun createArTableQrBitmap(): Bitmap? = runCatching {
-    val matrix = QRCodeWriter().encode(
-        AR_TABLE_QR_PAYLOAD,
-        BarcodeFormat.QR_CODE,
-        560,
-        560,
-        mapOf(EncodeHintType.MARGIN to 2)
-    )
-    Bitmap.createBitmap(matrix.width, matrix.height, Bitmap.Config.ARGB_8888).apply {
-        for (y in 0 until matrix.height) {
-            for (x in 0 until matrix.width) {
-                setPixel(x, y, if (matrix[x, y]) AndroidColor.BLACK else AndroidColor.WHITE)
-            }
-        }
-    }
-}.getOrNull()
 
 private fun createWifiQrBitmap(ssid: String, passphrase: String): Bitmap? = runCatching {
     val payload = JSONObject()
