@@ -65,6 +65,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
 
     private lateinit var previewView: PreviewView
     private lateinit var statusView: TextView
+    private lateinit var trackingView: TextView
     private lateinit var axisOverlay: AxisOverlayView
     private lateinit var analysisExecutor: ExecutorService
     private lateinit var barcodeScanner: BarcodeScanner
@@ -192,6 +193,15 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             setBackgroundColor(0xCC080E1C.toInt())
         }
 
+        trackingView = TextView(this).apply {
+            text = "Aguardando pose válida…"
+            textSize = 12f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+            setBackgroundColor(0xAA080E1C.toInt())
+        }
+
         val root = FrameLayout(this)
         root.addView(previewView, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
@@ -204,6 +214,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
         val overlay = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(statusView)
+            addView(trackingView)
             addView(android.widget.Button(this@IndependentArPrototypeActivity).apply {
                 text = "INICIAR TESTE DE ROTAÇÃO"
                 setOnClickListener {
@@ -212,12 +223,13 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                         rotationTestShowingSummary = false
                         rotationTestActive = true
                         text = "FINALIZAR E MOSTRAR RESULTADO"
-                        statusView.text = "TESTE ATIVO: mantenha o QR visível e faça uma rotação lenta de 360°."
+                        trackingView.text = "TESTE ATIVO: mantenha o QR visível e faça uma rotação lenta de 360°."
                     } else {
                         rotationTestActive = false
                         rotationTestShowingSummary = true
                         text = "INICIAR NOVO TESTE"
                         statusView.text = rotationTestSummary()
+                        trackingView.text = "Teste finalizado."
                     }
                 }
             })
@@ -377,7 +389,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                                         elapsed <= TRACKING_HOLD_MS + TRACKING_FADE_MS -> "RECUPERAÇÃO | aguardando pose válida"
                                         else -> "TRACKING LOST | procurando marcador"
                                     }
-                                    statusView.text = (lastPoseRejectionReason
+                                    trackingView.text = (lastPoseRejectionReason
                                         ?: "QR detectado, mas a pose não convergiu.") +
                                         "\n$trackingLabel (${elapsed} ms)." +
                                         if (elapsed > POSE_BRANCH_RECOVERY_MS) "\nReferência geométrica liberada para reacquisição." else ""
@@ -412,7 +424,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                                     elapsed <= TRACKING_HOLD_MS + TRACKING_FADE_MS -> "RECUPERAÇÃO | QR ausente"
                                     else -> "TRACKING LOST | aguardando reacquisição"
                                 }
-                                statusView.text = (if (rotationTestActive) "TESTE ATIVO: " else "") +
+                                trackingView.text = (if (rotationTestActive) "TESTE ATIVO: " else "") +
                                     "QR temporariamente não detectado (${elapsed} ms).\n$trackingLabel"
                             }
                             axisOverlay.markTrackingLost()
@@ -424,7 +436,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed) {
                         if (!rotationTestShowingSummary) {
-                            statusView.text = "Falha na análise: ${error.localizedMessage}"
+                            trackingView.text = "Falha na análise: ${error.localizedMessage}"
                         }
                     }
                 }
@@ -476,10 +488,8 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                     val now = SystemClock.elapsedRealtime()
                     if (!rotationTestShowingSummary && now - lastStatusUpdateAtMs >= STATUS_UPDATE_INTERVAL_MS) {
                         lastStatusUpdateAtMs = now
-                        statusView.text = if (rotationTestActive) {
-                            "TESTE ATIVO: mantenha o QR visível e faça uma rotação lenta de 360°.\\n" +
-                                latest.pose.diagnostic
-                        } else latest.pose.diagnostic
+                        statusView.text = latest.pose.diagnostic
+                        trackingView.text = if (rotationTestActive) "TRACKING OK | teste de rotação ativo" else "TRACKING OK | pose atualizada"
                     }
                 }
                 // If analysis produced a newer pose during this frame, schedule exactly
