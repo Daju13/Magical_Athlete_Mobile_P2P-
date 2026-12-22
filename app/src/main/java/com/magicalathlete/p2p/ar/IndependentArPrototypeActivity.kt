@@ -5,6 +5,8 @@ import android.content.pm.PackageManager
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Matrix
+import android.graphics.Path
 import android.os.Bundle
 import android.os.SystemClock
 import android.hardware.Sensor
@@ -33,6 +35,7 @@ import com.google.mlkit.vision.barcode.BarcodeScanner
 import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.common.InputImage
+import com.caverock.androidsvg.SVG
 import org.opencv.android.OpenCVLoader
 import com.google.zxing.BinaryBitmap
 import com.google.zxing.DecodeHintType
@@ -191,12 +194,27 @@ class IndependentArPrototypeActivity : ComponentActivity() {
         }
     }
 
+    private fun createBoardTexture(): Bitmap? {
+        return try {
+            val svg = SVG.getFromAsset(assets, "BoardMagical.svg")
+            val bitmapWidth = 1200
+            val bitmapHeight = (bitmapWidth * 566.0 / 1852.0).toInt().coerceAtLeast(1)
+            svg.setDocumentWidth(bitmapWidth.toFloat())
+            svg.setDocumentHeight(bitmapHeight.toFloat())
+            Bitmap.createBitmap(bitmapWidth, bitmapHeight, Bitmap.Config.ARGB_8888).also {
+                svg.renderToCanvas(Canvas(it))
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     private fun createLayout() {
         previewView = PreviewView(this).apply {
             implementationMode = PreviewView.ImplementationMode.COMPATIBLE
             scaleType = PreviewView.ScaleType.FILL_CENTER
         }
-        axisOverlay = AxisOverlayView(this)
+        axisOverlay = AxisOverlayView(this, createBoardTexture())
         statusView = TextView(this).apply {
             text = "Inicializando OpenCV e câmera…"
             textSize = 13f
@@ -513,7 +531,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                         uiDispatchLatencyTotalMs += latencyMs
                         uiDispatchLatencyMaxMs = max(uiDispatchLatencyMaxMs, latencyMs)
                     }
-                    axisOverlay.updatePose(latest.pose.axisPoints, latest.width, latest.height)
+                    axisOverlay.updatePose(latest.pose.axisPoints, latest.pose.boardPoints, latest.width, latest.height)
                     val now = SystemClock.elapsedRealtime()
                     if (!rotationTestShowingSummary && now - lastStatusUpdateAtMs >= STATUS_UPDATE_INTERVAL_MS) {
                         lastStatusUpdateAtMs = now
@@ -532,6 +550,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
 
     private data class PoseResult(
         val axisPoints: List<Point>,
+        val boardPoints: List<Point>,
         val diagnostic: String,
         val quaternion: DoubleArray,
         val reprojectionError: Double,
@@ -925,6 +944,20 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                 )
             }
 
+            val boardWidth = BOARD_WIDTH_METERS
+            val boardHeight = boardWidth * BOARD_SVG_HEIGHT / BOARD_SVG_WIDTH
+            val boardObjectPoints = MatOfPoint3f(
+                Point3(-boardWidth / 2.0, boardHeight / 2.0, 0.0),
+                Point3(boardWidth / 2.0, boardHeight / 2.0, 0.0),
+                Point3(boardWidth / 2.0, -boardHeight / 2.0, 0.0),
+                Point3(-boardWidth / 2.0, -boardHeight / 2.0, 0.0)
+            )
+            val projectedBoard = MatOfPoint2f()
+            Calib3d.projectPoints(boardObjectPoints, rvec, tvec, cameraMatrix, distortion, projectedBoard)
+            val boardPoints = projectedBoard.toList()
+            boardObjectPoints.release()
+            projectedBoard.release()
+
             val axisObjectPoints = MatOfPoint3f(
                 Point3(0.0, 0.0, 0.0),
                 Point3(AXIS_LENGTH_METERS, 0.0, 0.0),
@@ -994,7 +1027,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                 xDx, xDy, yDx, yDy, zDx, zDy
             )
             PoseResult(
-                axisPoints, diagnostic, selected.quaternion.copyOf(),
+                axisPoints, boardPoints, diagnostic, selected.quaternion.copyOf(),
                 reprojectionError, if (cross2d > 0.0) 1 else if (cross2d < 0.0) -1 else 0,
                 orbitAzimuth
             ).also {
@@ -1105,7 +1138,16 @@ class IndependentArPrototypeActivity : ComponentActivity() {
     private fun dp(value: Int): Int =
         (value * resources.displayMetrics.density).toInt()
 
-    private inner class AxisOverlayView(context: android.content.Context) : View(context) {
+    private inner class AxisOverlayView(context: android.content.Context, private val boardBitmap: Bitmap?) : View(context) {
+        private val boardMatrix = Matrix()
+        private val boardPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { isFilterBitmap = true }
+        private val boardShadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x99000000.toInt() }
+        private val boardEdgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xCC172033.toInt()
+            style = Paint.Style.STROKE
+            strokeWidth = dp(2).toFloat()
+        }
+        private var boardPoints: List<Point>? = null
         private val axisPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = dp(3).toFloat()
@@ -1119,26 +1161,28 @@ class IndependentArPrototypeActivity : ComponentActivity() {
 
         // Smooth small frame-to-frame detector/PnP jitter without allowing a
         // stale pose to drag the axes after a genuine reacquisition.
-        fun updatePose(projected: List<Point>, width: Int, height: Int) {
+        fun updatePose(projected: List<Point>, projectedBoard: List<Point>, width: Int, height: Int) {
             val previous = points
-            val canSmooth = !trackingDegraded && previous != null &&
-                previous.size == projected.size &&
+            val previousBoard = boardPoints
+            val canSmooth = !trackingDegraded && previous != null && previousBoard != null &&
+                previous.size == projected.size && previousBoard.size == projectedBoard.size &&
                 sourceWidth == width && sourceHeight == height &&
-                previous.indices.all { i ->
-                    kotlin.math.hypot(
-                        projected[i].x - previous[i].x,
-                        projected[i].y - previous[i].y
-                    ) < 90.0
-                }
+                (previous.indices.map { i -> kotlin.math.hypot(projected[i].x - previous[i].x, projected[i].y - previous[i].y) } +
+                    previousBoard.indices.map { i -> kotlin.math.hypot(projectedBoard[i].x - previousBoard[i].x, projectedBoard[i].y - previousBoard[i].y) })
+                    .all { it < 120.0 }
             points = if (canSmooth) {
                 // Adaptive screen-space low-pass: suppress detector jitter at low speed,
                 // but increase response as the marker moves faster to limit visual lag.
                 val displacement = kotlin.math.sqrt(
-                    projected.indices.sumOf { i ->
+                    (projected.indices.sumOf { i ->
                         val dx = projected[i].x - previous!![i].x
                         val dy = projected[i].y - previous[i].y
                         dx * dx + dy * dy
-                    } / projected.size
+                    } + projectedBoard.indices.sumOf { i ->
+                        val dx = projectedBoard[i].x - previousBoard!![i].x
+                        val dy = projectedBoard[i].y - previousBoard[i].y
+                        dx * dx + dy * dy
+                    }) / (projected.size + projectedBoard.size)
                 )
                 val alpha = (
                     AXIS_SMOOTHING_MIN_ALPHA +
@@ -1151,11 +1195,42 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                     )
                 }
             } else projected
+            boardPoints = if (canSmooth) projectedBoard.indices.map { i ->
+                Point(
+                    previousBoard!![i].x + (projectedBoard[i].x - previousBoard[i].x) * alpha,
+                    previousBoard[i].y + (projectedBoard[i].y - previousBoard[i].y) * alpha
+                )
+            } else projectedBoard
             sourceWidth = width
             sourceHeight = height
             lastValidPoseAtMs = SystemClock.elapsedRealtime()
             trackingDegraded = false
             invalidate()
+        }
+
+        private fun drawBoardSurface(canvas: Canvas, projected: List<Point>?, sx: (Point) -> Float, sy: (Point) -> Float) {
+            val bitmap = boardBitmap ?: return
+            val p = projected ?: return
+            if (p.size != 4) return
+            val src = floatArrayOf(0f, 0f, bitmap.width.toFloat(), 0f, bitmap.width.toFloat(), bitmap.height.toFloat(), 0f, bitmap.height.toFloat())
+            val dst = FloatArray(8)
+            p.forEachIndexed { i, point -> dst[i * 2] = sx(point); dst[i * 2 + 1] = sy(point) }
+            if (!boardMatrix.setPolyToPoly(src, 0, dst, 0, 4)) return
+            val outline = Path().apply {
+                moveTo(dst[0], dst[1]); lineTo(dst[2], dst[3]); lineTo(dst[4], dst[5]); lineTo(dst[6], dst[7]); close()
+            }
+            val lost = if (trackingDegraded && lastValidPoseAtMs > 0L) SystemClock.elapsedRealtime() - lastValidPoseAtMs else 0L
+            val fade = if (lost <= TRACKING_HOLD_MS) 1f else (1f - (lost - TRACKING_HOLD_MS).toFloat() / TRACKING_FADE_MS).coerceIn(0f, 1f)
+            val oldShadow = boardShadowPaint.alpha
+            val oldEdge = boardEdgePaint.alpha
+            val oldBitmap = boardPaint.alpha
+            boardShadowPaint.alpha = (oldShadow * fade).toInt()
+            boardEdgePaint.alpha = (oldEdge * fade).toInt()
+            boardPaint.alpha = (255f * fade).toInt()
+            canvas.save(); canvas.translate(0f, dp(5).toFloat()); canvas.drawPath(outline, boardShadowPaint); canvas.restore()
+            canvas.drawBitmap(bitmap, boardMatrix, boardPaint)
+            canvas.drawPath(outline, boardEdgePaint)
+            boardShadowPaint.alpha = oldShadow; boardEdgePaint.alpha = oldEdge; boardPaint.alpha = oldBitmap
         }
 
         // Preserve the last valid pose briefly, then fade it while reacquisition runs.
@@ -1188,6 +1263,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             fun sx(point: Point) = offsetX + point.x.toFloat() * scale
             fun sy(point: Point) = offsetY + point.y.toFloat() * scale
 
+            drawBoardSurface(canvas, boardPoints, ::sx, ::sy)
             axisPaint.color = Color.WHITE
             canvas.drawCircle(sx(p[0]), sy(p[0]), dp(5).toFloat(), axisPaint)
             axisPaint.color = Color.RED
@@ -1203,10 +1279,13 @@ class IndependentArPrototypeActivity : ComponentActivity() {
     companion object {
         private const val AR_MARKER_PAYLOAD = "MAGICAL-ATHLETE-AR-TABLE:V1"
         private const val MARKER_SIZE_METERS = 0.15
+        private const val BOARD_WIDTH_METERS = 0.42
+        private const val BOARD_SVG_WIDTH = 1852.0
+        private const val BOARD_SVG_HEIGHT = 566.0
         private const val AXIS_LENGTH_METERS = 0.05
-        private const val AXIS_SMOOTHING_MIN_ALPHA = 0.32
-        private const val AXIS_SMOOTHING_MAX_ALPHA = 0.88
-        private const val AXIS_SMOOTHING_SPEED_SCALE = 18.0
+        private const val AXIS_SMOOTHING_MIN_ALPHA = 0.24
+        private const val AXIS_SMOOTHING_MAX_ALPHA = 0.90
+        private const val AXIS_SMOOTHING_SPEED_SCALE = 14.0
         private const val STATUS_UPDATE_INTERVAL_MS = 200L
         private const val IPPE_CONTINUITY_WEIGHT = 0.50
         private const val MAX_IPPE_CONTINUITY_DEGREES = 85.0
