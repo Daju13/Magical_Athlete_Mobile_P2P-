@@ -124,6 +124,9 @@ class IndependentArPrototypeActivity : ComponentActivity() {
     private var openCvReady = false
     // Analyzer is single-threaded, so this state needs no additional lock.
     private var previousQuaternion: DoubleArray? = null
+    // Last trusted OpenCV extrinsics seed ITERATIVE PnP through planar edge-on views.
+    private var previousRvec: Mat? = null
+    private var previousTvec: Mat? = null
     // Keep temporal pose history across short QR detector interruptions.
     private var trackingLossStartedAtMs: Long? = null
     // Prevents repeatedly resetting the IPPE branch during one recovery episode.
@@ -375,6 +378,10 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                         // let the next frame reacquire the best positive-depth solution.
                         if (elapsed > POSE_BRANCH_RECOVERY_MS && !poseReferenceResetForRecovery) {
                             previousQuaternion = null
+                            previousRvec?.release()
+                            previousRvec = null
+                            previousTvec?.release()
+                            previousTvec = null
                             poseReferenceResetForRecovery = true
                             synchronized(rotationTestLock) {
                                 rotationTestLastQuaternion = null
@@ -410,6 +417,10 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                     // is not misreported as an instantaneous 3D rotation.
                     if (elapsed > TRACKING_REFERENCE_RESET_MS) {
                         previousQuaternion = null
+                        previousRvec?.release()
+                        previousRvec = null
+                        previousTvec?.release()
+                        previousTvec = null
                         poseReferenceResetForRecovery = true
                         synchronized(rotationTestLock) {
                             rotationTestLastQuaternion = null
@@ -645,7 +656,29 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                 false,
                 Calib3d.SOLVEPNP_IPPE_SQUARE
             )
-            if (candidateCount <= 0 || candidateRvecs.isEmpty() || candidateTvecs.isEmpty()) {
+            // Near a marker edge, planar IPPE can return two similarly plausible
+            // poses. Refine from the last trusted extrinsics first so the solution
+            // follows the physical trajectory instead of changing planar branches.
+            val trustedRvec = previousRvec
+            val trustedTvec = previousTvec
+            if (trustedRvec != null && trustedTvec != null) {
+                val iterativeRvec = trustedRvec.clone()
+                val iterativeTvec = trustedTvec.clone()
+                val refined = try {
+                    Calib3d.solvePnP(
+                        objectPoints, imagePoints, cameraMatrix, distortion,
+                        iterativeRvec, iterativeTvec, true, Calib3d.SOLVEPNP_ITERATIVE
+                    )
+                } catch (_: Exception) { false }
+                if (refined) {
+                    candidateRvecs.add(0, iterativeRvec)
+                    candidateTvecs.add(0, iterativeTvec)
+                } else {
+                    iterativeRvec.release()
+                    iterativeTvec.release()
+                }
+            }
+            if (candidateRvecs.isEmpty() || candidateTvecs.isEmpty()) {
                 candidateRvecs.forEach { it.release() }
                 candidateTvecs.forEach { it.release() }
                 return null
@@ -816,7 +849,11 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             val pitch = Math.toDegrees(kotlin.math.atan2(-r[2][0], sqrt(r[2][1] * r[2][1] + r[2][2] * r[2][2])))
             val roll = Math.toDegrees(kotlin.math.atan2(r[2][1], r[2][2]))
             val rotationStep = if (previous == null) Double.NaN else selected.continuityDegrees
-            previousQuaternion = selected.quaternion
+            previousQuaternion = selected.quaternion.copyOf()
+            previousRvec?.release()
+            previousTvec?.release()
+            previousRvec = selected.rvec.clone()
+            previousTvec = selected.tvec.clone()
 
             val xDx = axisPoints[1].x - axisPoints[0].x
             val xDy = axisPoints[1].y - axisPoints[0].y
@@ -936,6 +973,10 @@ class IndependentArPrototypeActivity : ComponentActivity() {
         cameraProvider?.unbindAll()
         if (::barcodeScanner.isInitialized) barcodeScanner.close()
         previousQuaternion = null
+        previousRvec?.release()
+        previousRvec = null
+        previousTvec?.release()
+        previousTvec = null
         trackingLossStartedAtMs = null
         lastPoseRejectionReason = null
         if (::analysisExecutor.isInitialized) analysisExecutor.shutdown()
@@ -1035,7 +1076,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
         private const val AXIS_SMOOTHING_ALPHA = 1.0
         private const val STATUS_UPDATE_INTERVAL_MS = 200L
         private const val IPPE_CONTINUITY_WEIGHT = 0.50
-        private const val MAX_IPPE_CONTINUITY_DEGREES = 55.0
+        private const val MAX_IPPE_CONTINUITY_DEGREES = 85.0
         private const val MAX_ACCEPTED_POSE_STEP_DEGREES = 55.0
         private const val MAX_ORBIT_STEP_DEGREES = 30.0
         private const val MIN_ORBIT_RADIUS_METERS = 0.04
