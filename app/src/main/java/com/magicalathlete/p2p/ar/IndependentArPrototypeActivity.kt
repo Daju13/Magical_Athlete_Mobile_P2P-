@@ -439,7 +439,8 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                 }
                 dispatchPoseToUi(
                     PendingPoseUi(pose, rotatedSize.width, rotatedSize.height, frameStartNs)
-                )                val now = SystemClock.elapsedRealtime()
+                )
+                val now = SystemClock.elapsedRealtime()
                 if (!rotationTestShowingSummary && now - lastStatusUpdateAtMs >= STATUS_UPDATE_INTERVAL_MS) {
                     lastStatusUpdateAtMs = now
                     runOnUiThread {
@@ -464,7 +465,8 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                     previousTvec = null
                     poseReferenceResetForRecovery = true
                     synchronized(rotationTestLock) {
-                        rotationTestLastQuaternion = null                        rotationTestLastOrbitAzimuth = null
+                        rotationTestLastQuaternion = null
+                        rotationTestLastOrbitAzimuth = null
                     }
                 }
                 runOnUiThread {
@@ -1336,3 +1338,8 @@ class IndependentArPrototypeActivity : ComponentActivity() {
         private const val MIN_ORBIT_RADIUS_METERS = 0.04
         private const val TRACKING_HOLD_MS = 300L
         private const val TRACKING_FADE_MS = 600L
+        private const val POSE_BRANCH_RECOVERY_MS = 750L
+        private const val TRACKING_REFERENCE_RESET_MS = 2500L
+        private const val MAX_GYRO_INTEGRATION_GAP_MS = 50.0
+    }
+}
