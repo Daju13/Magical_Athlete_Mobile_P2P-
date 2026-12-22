@@ -23,7 +23,6 @@ import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.ComponentActivity
 import androidx.camera.core.CameraSelector
-import androidx.camera.core.ExperimentalGetImage
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
 import androidx.camera.core.resolutionselector.ResolutionSelector
@@ -248,7 +247,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                         rotationTestShowingSummary = false
                         rotationTestActive = true
                         text = "FINALIZAR E MOSTRAR RESULTADO"
-                        trackingView.text = "TESTE ATIVO: mantenha o QR visível e faça uma rotação lenta de 360°."
+                        trackingView.text = "TESTE ATIVO: mantenha o AprilTag visível e faça uma rotação lenta de 360°."
                     } else {
                         rotationTestActive = false
                         rotationTestShowingSummary = true
@@ -627,7 +626,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
         if (rotationTestSamples == 0) return@synchronized "Teste sem amostras válidas. Mantenha a AprilTag visível."
         String.format(
             java.util.Locale.US,
-            "RESULTADO DO TESTE\nAmostras: %d | QR perdido: %d frames\nÓrbita líquida: %.1f° | percurso angular: %.1f°\nIntervalos válidos: %d | rejeitados: %d\nMaior salto 3D: %.2f° | saltos > %.0f°: %d\nErro reprojeção: mín %.2f / máx %.2f px\nInversões X×Y: %d\nÓrbita líquida considera o sentido do movimento; percurso angular soma mudanças absolutas.\nCâmera: intervalo médio/máx %.1f/%.1f ms | análise média/máx %.1f/%.1f ms\nGiroscópio: %d amostras | percurso integrado %.1f° | maior intervalo %.1f ms\nPoses válidas/rejeitadas: %d/%d | PnP médio/máx %.1f/%.1f ms\nFila UI média/máx %.1f/%.1f ms\nIMU registrada para diagnóstico; fusão de pose aguarda calibração dos referenciais.",
+            "RESULTADO DO TESTE\nAmostras: %d | AprilTag perdida: %d frames\nÓrbita líquida: %.1f° | percurso angular: %.1f°\nIntervalos válidos: %d | rejeitados: %d\nMaior salto 3D: %.2f° | saltos > %.0f°: %d\nErro reprojeção: mín %.2f / máx %.2f px\nInversões X×Y: %d\nÓrbita líquida considera o sentido do movimento; percurso angular soma mudanças absolutas.\nCâmera: intervalo médio/máx %.1f/%.1f ms | análise média/máx %.1f/%.1f ms\nGiroscópio: %d amostras | percurso integrado %.1f° | maior intervalo %.1f ms\nPoses válidas/rejeitadas: %d/%d | PnP médio/máx %.1f/%.1f ms\nFila UI média/máx %.1f/%.1f ms\nIMU registrada para diagnóstico; fusão de pose aguarda calibração dos referenciais.",
             rotationTestSamples, rotationTestLostFrames, rotationTestNetOrbitDegrees,
             rotationTestAccumulatedDegrees, rotationTestOrbitSamples,
             rotationTestRejectedOrbitIntervals, rotationTestMaxStepDegrees,
