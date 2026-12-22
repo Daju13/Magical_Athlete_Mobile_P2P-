@@ -1131,9 +1131,19 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                     ) < 90.0
                 }
             points = if (canSmooth) {
-                // Favor responsiveness: heavy screen-space smoothing made the axes visibly
-                // trail behind the marker during continuous rotation.
-                val alpha = AXIS_SMOOTHING_ALPHA
+                // Adaptive screen-space low-pass: suppress detector jitter at low speed,
+                // but increase response as the marker moves faster to limit visual lag.
+                val displacement = kotlin.math.sqrt(
+                    projected.indices.sumOf { i ->
+                        val dx = projected[i].x - previous!![i].x
+                        val dy = projected[i].y - previous[i].y
+                        dx * dx + dy * dy
+                    } / projected.size
+                )
+                val alpha = (
+                    AXIS_SMOOTHING_MIN_ALPHA +
+                        displacement / AXIS_SMOOTHING_SPEED_SCALE
+                ).coerceIn(AXIS_SMOOTHING_MIN_ALPHA, AXIS_SMOOTHING_MAX_ALPHA)
                 projected.indices.map { i ->
                     Point(
                         previous!![i].x + (projected[i].x - previous[i].x) * alpha,
@@ -1167,6 +1177,8 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             if (lostForMs > TRACKING_HOLD_MS) {
                 val remaining = 1.0 - (lostForMs - TRACKING_HOLD_MS).toDouble() / TRACKING_FADE_MS
                 axisPaint.alpha = (originalAlpha * remaining.coerceIn(0.0, 1.0)).toInt()
+            }
+            if (trackingDegraded && lostForMs < fadeEndMs) {
                 postInvalidateDelayed(32L)
             }
             // PreviewView uses FILL_CENTER, so apply the same center-crop mapping.
@@ -1192,7 +1204,9 @@ class IndependentArPrototypeActivity : ComponentActivity() {
         private const val AR_MARKER_PAYLOAD = "MAGICAL-ATHLETE-AR-TABLE:V1"
         private const val MARKER_SIZE_METERS = 0.15
         private const val AXIS_LENGTH_METERS = 0.05
-        private const val AXIS_SMOOTHING_ALPHA = 1.0
+        private const val AXIS_SMOOTHING_MIN_ALPHA = 0.32
+        private const val AXIS_SMOOTHING_MAX_ALPHA = 0.88
+        private const val AXIS_SMOOTHING_SPEED_SCALE = 18.0
         private const val STATUS_UPDATE_INTERVAL_MS = 200L
         private const val IPPE_CONTINUITY_WEIGHT = 0.50
         private const val MAX_IPPE_CONTINUITY_DEGREES = 85.0
