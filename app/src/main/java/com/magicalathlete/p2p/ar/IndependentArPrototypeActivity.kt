@@ -290,11 +290,17 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                         runOnUiThread {
                             if (!isFinishing && !isDestroyed) {
                                 if (!rotationTestShowingSummary) {
+                                    val trackingLabel = when {
+                                        elapsed <= TRACKING_HOLD_MS -> "TRACKING | pose anterior mantida"
+                                        elapsed <= TRACKING_HOLD_MS + TRACKING_FADE_MS -> "RECUPERAÇÃO | aguardando pose válida"
+                                        else -> "TRACKING LOST | procurando marcador"
+                                    }
                                     statusView.text = (lastPoseRejectionReason
                                         ?: "QR detectado, mas a pose não convergiu.") +
-                                        if (elapsed <= POSE_BRANCH_RECOVERY_MS) "\nMantendo a última pose confiável (${elapsed} ms)." else "\nReiniciando referência de pose para recuperar o tracking…"
+                                        "\n$trackingLabel (${elapsed} ms)." +
+                                        if (elapsed > POSE_BRANCH_RECOVERY_MS) "\nReferência geométrica liberada para reacquisição." else ""
                                 }
-                                if (elapsed > POSE_BRANCH_RECOVERY_MS) axisOverlay.clearPose()
+                                axisOverlay.markTrackingLost()
                             }
                         }
                     }
@@ -319,12 +325,15 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                     runOnUiThread {
                         if (!isFinishing && !isDestroyed) {
                             if (!rotationTestShowingSummary) {
-                                statusView.text = if (rotationTestActive) {
-                                    "TESTE ATIVO: QR temporariamente não detectado (${elapsed} ms).\n" +
-                                        if (elapsed <= TRACKING_HOLD_MS) "Mantendo a última pose confiável." else "Tracking perdido; procurando reacquisição…"
-                                } else "QR temporariamente não detectado (${elapsed} ms)."
+                                val trackingLabel = when {
+                                    elapsed <= TRACKING_HOLD_MS -> "TRACKING | mantendo pose anterior"
+                                    elapsed <= TRACKING_HOLD_MS + TRACKING_FADE_MS -> "RECUPERAÇÃO | QR ausente"
+                                    else -> "TRACKING LOST | aguardando reacquisição"
+                                }
+                                statusView.text = (if (rotationTestActive) "TESTE ATIVO: " else "") +
+                                    "QR temporariamente não detectado (${elapsed} ms).\n$trackingLabel"
                             }
-                            if (elapsed > TRACKING_HOLD_MS) axisOverlay.clearPose()
+                            axisOverlay.markTrackingLost()
                         }
                     }
                 }
@@ -769,6 +778,8 @@ class IndependentArPrototypeActivity : ComponentActivity() {
         private var points: List<Point>? = null
         private var sourceWidth = 0
         private var sourceHeight = 0
+        private var lastValidPoseAtMs = 0L
+        private var trackingDegraded = false
 
         // Smooth small frame-to-frame detector/PnP jitter without allowing a
         // stale pose to drag the axes after a genuine reacquisition.
@@ -796,13 +807,14 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             } else projected
             sourceWidth = width
             sourceHeight = height
+            lastValidPoseAtMs = SystemClock.elapsedRealtime()
+            trackingDegraded = false
             invalidate()
         }
 
-        fun clearPose() {
-            points = null
-            sourceWidth = 0
-            sourceHeight = 0
+        // Preserve the last valid pose briefly, then fade it while reacquisition runs.
+        fun markTrackingLost() {
+            trackingDegraded = true
             invalidate()
         }
 
@@ -810,6 +822,17 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             super.onDraw(canvas)
             val p = points ?: return
             if (p.size != 4 || sourceWidth == 0 || sourceHeight == 0) return
+            val lostForMs = if (trackingDegraded && lastValidPoseAtMs > 0L) {
+                SystemClock.elapsedRealtime() - lastValidPoseAtMs
+            } else 0L
+            val fadeEndMs = TRACKING_HOLD_MS + TRACKING_FADE_MS
+            if (lostForMs >= fadeEndMs) return
+            val originalAlpha = axisPaint.alpha
+            if (lostForMs > TRACKING_HOLD_MS) {
+                val remaining = 1.0 - (lostForMs - TRACKING_HOLD_MS).toDouble() / TRACKING_FADE_MS
+                axisPaint.alpha = (originalAlpha * remaining.coerceIn(0.0, 1.0)).toInt()
+                postInvalidateDelayed(32L)
+            }
             // PreviewView uses FILL_CENTER, so apply the same center-crop mapping.
             val scale = max(width.toFloat() / sourceWidth, height.toFloat() / sourceHeight)
             val offsetX = (width - sourceWidth * scale) / 2f
@@ -825,6 +848,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             canvas.drawLine(sx(p[0]), sy(p[0]), sx(p[2]), sy(p[2]), axisPaint)
             axisPaint.color = Color.BLUE
             canvas.drawLine(sx(p[0]), sy(p[0]), sx(p[3]), sy(p[3]), axisPaint)
+            axisPaint.alpha = originalAlpha
         }
     }
 
@@ -838,7 +862,8 @@ class IndependentArPrototypeActivity : ComponentActivity() {
         private const val MAX_ACCEPTED_POSE_STEP_DEGREES = 55.0
         private const val MAX_ORBIT_STEP_DEGREES = 30.0
         private const val MIN_ORBIT_RADIUS_METERS = 0.04
-        private const val TRACKING_HOLD_MS = 1500L
+        private const val TRACKING_HOLD_MS = 300L
+        private const val TRACKING_FADE_MS = 600L
         private const val POSE_BRANCH_RECOVERY_MS = 750L
         private const val TRACKING_REFERENCE_RESET_MS = 2500L
     }
