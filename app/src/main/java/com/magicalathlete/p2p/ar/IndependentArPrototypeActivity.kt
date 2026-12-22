@@ -70,6 +70,8 @@ class IndependentArPrototypeActivity : ComponentActivity() {
     private var previousQuaternion: DoubleArray? = null
     // Keep temporal pose history across short QR detector interruptions.
     private var trackingLossStartedAtMs: Long? = null
+    // Prevents repeatedly resetting the IPPE branch during one recovery episode.
+    private var poseReferenceResetForRecovery = false
     @Volatile private var lastPoseRejectionReason: String? = null
     @Volatile private var rotationTestActive = false
     @Volatile private var rotationTestShowingSummary = false
@@ -243,6 +245,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                     )
                     if (pose != null) {
                         trackingLossStartedAtMs = null
+                        poseReferenceResetForRecovery = false
                         if (rotationTestActive) recordRotationTest(pose)
                         val rotatedSize = if (rotation == 90 || rotation == 270) {
                             android.util.Size(rawHeight, rawWidth)
@@ -271,14 +274,27 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                         // A rejected pose is not the same as a lost marker.
                         // Keep IPPE's branch reference while the QR is still detected;
                         // clearing it here lets the next frame choose the opposite planar solution.
+                        // A persistent IPPE rejection means the old planar branch is no longer
+                        // compatible with the observed view. Keeping its quaternion forever
+                        // deadlocks tracking: every new frame is rejected against stale history.
+                        // After a short grace period, release that reference exactly once and
+                        // let the next frame reacquire the best positive-depth solution.
+                        if (elapsed > POSE_BRANCH_RECOVERY_MS && !poseReferenceResetForRecovery) {
+                            previousQuaternion = null
+                            poseReferenceResetForRecovery = true
+                            synchronized(rotationTestLock) {
+                                rotationTestLastQuaternion = null
+                                rotationTestLastOrbitAzimuth = null
+                            }
+                        }
                         runOnUiThread {
                             if (!isFinishing && !isDestroyed) {
                                 if (!rotationTestShowingSummary) {
                                     statusView.text = (lastPoseRejectionReason
                                         ?: "QR detectado, mas a pose não convergiu.") +
-                                        if (elapsed <= POSE_REJECTION_HOLD_MS) "\nMantendo a última pose confiável (${elapsed} ms)." else "\nTracking degradado; aguardando reacquisição."
+                                        if (elapsed <= POSE_BRANCH_RECOVERY_MS) "\nMantendo a última pose confiável (${elapsed} ms)." else "\nReiniciando referência de pose para recuperar o tracking…"
                                 }
-                                if (elapsed > POSE_REJECTION_HOLD_MS) axisOverlay.clearPose()
+                                if (elapsed > POSE_BRANCH_RECOVERY_MS) axisOverlay.clearPose()
                             }
                         }
                     }
@@ -294,6 +310,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                     // is not misreported as an instantaneous 3D rotation.
                     if (elapsed > TRACKING_REFERENCE_RESET_MS) {
                         previousQuaternion = null
+                        poseReferenceResetForRecovery = true
                         synchronized(rotationTestLock) {
                             rotationTestLastQuaternion = null
                             rotationTestLastOrbitAzimuth = null
@@ -767,6 +784,8 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                     ) < 90.0
                 }
             points = if (canSmooth) {
+                // Favor responsiveness: heavy screen-space smoothing made the axes visibly
+                // trail behind the marker during continuous rotation.
                 val alpha = AXIS_SMOOTHING_ALPHA
                 projected.indices.map { i ->
                     Point(
@@ -813,14 +832,14 @@ class IndependentArPrototypeActivity : ComponentActivity() {
         private const val AR_MARKER_PAYLOAD = "MAGICAL-ATHLETE-AR-TABLE:V1"
         private const val MARKER_SIZE_METERS = 0.15
         private const val AXIS_LENGTH_METERS = 0.05
-        private const val AXIS_SMOOTHING_ALPHA = 0.42
+        private const val AXIS_SMOOTHING_ALPHA = 0.82
         private const val IPPE_CONTINUITY_WEIGHT = 0.50
         private const val MAX_IPPE_CONTINUITY_DEGREES = 55.0
         private const val MAX_ACCEPTED_POSE_STEP_DEGREES = 55.0
         private const val MAX_ORBIT_STEP_DEGREES = 30.0
         private const val MIN_ORBIT_RADIUS_METERS = 0.04
         private const val TRACKING_HOLD_MS = 1500L
-        private const val POSE_REJECTION_HOLD_MS = 2000L
+        private const val POSE_BRANCH_RECOVERY_MS = 750L
         private const val TRACKING_REFERENCE_RESET_MS = 2500L
     }
 }
