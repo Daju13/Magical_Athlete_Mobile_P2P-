@@ -11,6 +11,7 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.view.Choreographer
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
@@ -444,15 +445,26 @@ class IndependentArPrototypeActivity : ComponentActivity() {
     }
 
     /**
-     * Keeps only the newest camera pose waiting for the main thread.
-     * This prevents a backlog of stale runOnUiThread callbacks during rotation.
+     * Keeps only the newest camera pose and presents at most one pose per display
+     * frame. Camera analysis never floods the main queue with stale UI callbacks.
      */
     private fun dispatchPoseToUi(update: PendingPoseUi) {
         pendingPoseUi.set(update)
+        schedulePoseUiFrame()
+    }
+
+    private fun schedulePoseUiFrame() {
         if (!poseUiDispatchPending.compareAndSet(false, true)) return
         runOnUiThread {
-            while (true) {
+            if (isFinishing || isDestroyed) {
+                pendingPoseUi.set(null)
+                poseUiDispatchPending.set(false)
+                return@runOnUiThread
+            }
+            Choreographer.getInstance().postFrameCallback {
+                // Take one snapshot only. Any newer pose is rendered on the next vsync.
                 val latest = pendingPoseUi.getAndSet(null)
+                poseUiDispatchPending.set(false)
                 if (latest != null && !isFinishing && !isDestroyed) {
                     val latencyMs = (SystemClock.elapsedRealtimeNanos() - latest.frameStartNs) / 1_000_000.0
                     if (rotationTestActive) synchronized(rotationTestLock) {
@@ -470,10 +482,9 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                         } else latest.pose.diagnostic
                     }
                 }
-                poseUiDispatchPending.set(false)
-                if (pendingPoseUi.get() == null ||
-                    !poseUiDispatchPending.compareAndSet(false, true)
-                ) break
+                // If analysis produced a newer pose during this frame, schedule exactly
+                // one callback for the next display refresh. Never spin on the UI thread.
+                if (pendingPoseUi.get() != null) schedulePoseUiFrame()
             }
         }
     }
