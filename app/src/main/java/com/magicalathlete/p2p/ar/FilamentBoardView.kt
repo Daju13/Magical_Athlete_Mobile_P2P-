@@ -3,7 +3,7 @@ package com.magicalathlete.p2p.ar
 import android.content.Context
 import android.view.Choreographer
 import android.view.SurfaceView
-import com.google.android.filament.Viewport
+import com.google.android.filament.Filament
 import com.google.android.filament.android.UiHelper
 import com.google.android.filament.utils.ModelViewer
 import java.nio.ByteBuffer
@@ -95,6 +95,11 @@ class FilamentBoardView(context: Context) : SurfaceView(context), Choreographer.
     }
 
     companion object {
+        // Load Filament's JNI libraries before ModelViewer creates its native Engine.
+        init {
+            Filament.init()
+        }
+
         private const val TAG = "FilamentBoardView"
         private const val BOARD_ASSET_PATH = "ar/board/mildmile3Dboard.glb"
     }
