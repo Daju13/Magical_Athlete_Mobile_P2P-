@@ -66,6 +66,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
     private lateinit var statusView: TextView
     private lateinit var trackingView: TextView
     private lateinit var axisOverlay: AxisOverlayView
+    private lateinit var filamentBoardView: FilamentBoardView
     private lateinit var analysisExecutor: ExecutorService
     private val processingFrame = AtomicBoolean(false)
     private val pendingPoseUi = AtomicReference<PendingPoseUi?>(null)
@@ -225,7 +226,8 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             implementationMode = PreviewView.ImplementationMode.COMPATIBLE
             scaleType = PreviewView.ScaleType.FILL_CENTER
         }
-        axisOverlay = AxisOverlayView(this, createBoardTexture())
+        filamentBoardView = FilamentBoardView(this)
+        axisOverlay = AxisOverlayView(this, null)
         statusView = TextView(this).apply {
             text = "Inicializando OpenCV e câmera…"
             textSize = 13f
@@ -245,6 +247,10 @@ class IndependentArPrototypeActivity : ComponentActivity() {
 
         val root = FrameLayout(this)
         root.addView(previewView, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            FrameLayout.LayoutParams.MATCH_PARENT
+        ))
+        root.addView(filamentBoardView, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.MATCH_PARENT
         ))
@@ -338,7 +344,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                     preview,
                     analysis
                 )
-                statusView.text = "Câmera ativa. Aponte para AprilTag 36h11 ID 0 (15 cm)."
+                statusView.text = if (filamentBoardView.isModelLoaded()) {\n                    "Filament: tabuleiro GLB carregado na escala original. Aponte para AprilTag 36h11 ID 0 (15 cm)."\n                } else {\n                    "Câmera ativa, mas o tabuleiro GLB não foi carregado. Verifique o log FilamentBoardView."\n                }
             } catch (error: Exception) {
                 statusView.text =
                     "Não foi possível iniciar a câmera: ${error.javaClass.simpleName}: ${error.message}"
