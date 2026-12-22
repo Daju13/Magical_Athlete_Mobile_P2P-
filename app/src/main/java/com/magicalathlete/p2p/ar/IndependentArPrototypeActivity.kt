@@ -812,7 +812,8 @@ class IndependentArPrototypeActivity : ComponentActivity() {
     companion object {
         private const val AR_MARKER_PAYLOAD = "MAGICAL-ATHLETE-AR-TABLE:V1"
         private const val MARKER_SIZE_METERS = 0.15
-        private const val AXIS_LENGTH_METERS = 0.05\n        private const val AXIS_SMOOTHING_ALPHA = 0.42
+        private const val AXIS_LENGTH_METERS = 0.05
+        private const val AXIS_SMOOTHING_ALPHA = 0.42
         private const val IPPE_CONTINUITY_WEIGHT = 0.50
         private const val MAX_IPPE_CONTINUITY_DEGREES = 55.0
         private const val MAX_ACCEPTED_POSE_STEP_DEGREES = 55.0
