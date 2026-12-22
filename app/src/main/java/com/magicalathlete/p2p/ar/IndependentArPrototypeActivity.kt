@@ -7,6 +7,10 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.os.Bundle
 import android.os.SystemClock
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
@@ -63,6 +67,45 @@ class IndependentArPrototypeActivity : ComponentActivity() {
     private lateinit var analysisExecutor: ExecutorService
     private lateinit var barcodeScanner: BarcodeScanner
     private val processingFrame = AtomicBoolean(false)
+    private lateinit var sensorManager: SensorManager
+    private var gyroSensor: Sensor? = null
+    private var gyroRegistered = false
+    private var lastGyroTimestampNs = 0L
+    private var gyroSamples = 0
+    private var gyroIntegratedDegrees = 0.0
+    private var gyroMaxGapMs = 0.0
+    private var lastAnalyzerFrameNs = 0L
+    private var frameIntervalCount = 0
+    private var frameIntervalTotalMs = 0.0
+    private var frameIntervalMaxMs = 0.0
+    private var analysisDurationCount = 0
+    private var analysisDurationTotalMs = 0.0
+    private var analysisDurationMaxMs = 0.0
+    private val gyroListener = object : SensorEventListener {
+        override fun onSensorChanged(event: SensorEvent) {
+            if (event.sensor.type != Sensor.TYPE_GYROSCOPE) return
+            val previous = lastGyroTimestampNs
+            val timestamp = event.timestamp
+            if (previous > 0L && timestamp > previous && rotationTestActive) {
+                val deltaNs = timestamp - previous
+                val deltaMs = deltaNs / 1_000_000.0
+                synchronized(rotationTestLock) {
+                    gyroSamples++
+                    gyroMaxGapMs = max(gyroMaxGapMs, deltaMs)
+                    if (deltaMs <= MAX_GYRO_INTEGRATION_GAP_MS) {
+                        val x = event.values[0].toDouble()
+                        val y = event.values[1].toDouble()
+                        val z = event.values[2].toDouble()
+                        gyroIntegratedDegrees += Math.toDegrees(
+                            sqrt(x*x + y*y + z*z) * deltaNs / 1_000_000_000.0
+                        )
+                    }
+                }
+            }
+            lastGyroTimestampNs = timestamp
+        }
+        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+    }
     private var cameraProvider: ProcessCameraProvider? = null
     private var lastPoseText = "Aguardando marcador QR…"
     private var openCvReady = false
@@ -106,6 +149,8 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             .build()
         barcodeScanner = BarcodeScanning.getClient(options)
         createLayout()
+        sensorManager = getSystemService(SENSOR_SERVICE) as SensorManager
+        gyroSensor = sensorManager.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
 
         if (!openCvReady) {
             statusView.text = "Falha ao inicializar OpenCV. Verifique o pacote nativo."
@@ -177,6 +222,23 @@ class IndependentArPrototypeActivity : ComponentActivity() {
         setContentView(root)
     }
 
+    override fun onResume() {
+        super.onResume()
+        val sensor = gyroSensor
+        if (sensor != null && !gyroRegistered) {
+            gyroRegistered = sensorManager.registerListener(gyroListener, sensor, SensorManager.SENSOR_DELAY_GAME)
+        }
+    }
+
+    override fun onPause() {
+        if (gyroRegistered) {
+            sensorManager.unregisterListener(gyroListener)
+            gyroRegistered = false
+        }
+        lastGyroTimestampNs = 0L
+        super.onPause()
+    }
+
     private fun startCamera() {
         statusView.text = "Solicitando câmera traseira…"
         val providerFuture = ProcessCameraProvider.getInstance(this)
@@ -221,6 +283,17 @@ class IndependentArPrototypeActivity : ComponentActivity() {
 
     @OptIn(ExperimentalGetImage::class)
     private fun analyzeFrame(imageProxy: androidx.camera.core.ImageProxy) {
+        val frameStartNs = SystemClock.elapsedRealtimeNanos()
+        val previousFrameNs = lastAnalyzerFrameNs
+        if (previousFrameNs > 0L && frameStartNs > previousFrameNs && rotationTestActive) {
+            val intervalMs = (frameStartNs - previousFrameNs) / 1_000_000.0
+            synchronized(rotationTestLock) {
+                frameIntervalCount++
+                frameIntervalTotalMs += intervalMs
+                frameIntervalMaxMs = max(frameIntervalMaxMs, intervalMs)
+            }
+        }
+        lastAnalyzerFrameNs = frameStartNs
         val mediaImage = imageProxy.image
         if (mediaImage == null || !processingFrame.compareAndSet(false, true)) {
             imageProxy.close()
@@ -348,6 +421,15 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                 }
             }
             .addOnCompleteListener(analysisExecutor) {
+                val completedNs = SystemClock.elapsedRealtimeNanos()
+                if (completedNs >= frameStartNs && rotationTestActive) {
+                    val durationMs = (completedNs - frameStartNs) / 1_000_000.0
+                    synchronized(rotationTestLock) {
+                        analysisDurationCount++
+                        analysisDurationTotalMs += durationMs
+                        analysisDurationMaxMs = max(analysisDurationMaxMs, durationMs)
+                    }
+                }
                 processingFrame.set(false)
                 imageProxy.close()
             }
@@ -378,6 +460,17 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             rotationTestCrossSignChanges = 0
             rotationTestPreviousCrossSign = 0
             rotationTestLastQuaternion = null
+            gyroSamples = 0
+            gyroIntegratedDegrees = 0.0
+            gyroMaxGapMs = 0.0
+            lastGyroTimestampNs = 0L
+            lastAnalyzerFrameNs = 0L
+            frameIntervalCount = 0
+            frameIntervalTotalMs = 0.0
+            frameIntervalMaxMs = 0.0
+            analysisDurationCount = 0
+            analysisDurationTotalMs = 0.0
+            analysisDurationMaxMs = 0.0
         }
     }
 
@@ -431,13 +524,18 @@ class IndependentArPrototypeActivity : ComponentActivity() {
         if (rotationTestSamples == 0) return@synchronized "Teste sem amostras válidas. Mantenha o QR visível."
         String.format(
             java.util.Locale.US,
-            "RESULTADO DO TESTE\nAmostras: %d | QR perdido: %d frames\nÓrbita líquida: %.1f° | percurso angular: %.1f°\nIntervalos válidos: %d | rejeitados: %d\nMaior salto 3D: %.2f° | saltos > %.0f°: %d\nErro reprojeção: mín %.2f / máx %.2f px\nInversões X×Y: %d\nÓrbita líquida considera o sentido do movimento; percurso angular soma mudanças absolutas.",
+            "RESULTADO DO TESTE\nAmostras: %d | QR perdido: %d frames\nÓrbita líquida: %.1f° | percurso angular: %.1f°\nIntervalos válidos: %d | rejeitados: %d\nMaior salto 3D: %.2f° | saltos > %.0f°: %d\nErro reprojeção: mín %.2f / máx %.2f px\nInversões X×Y: %d\nÓrbita líquida considera o sentido do movimento; percurso angular soma mudanças absolutas.\nCâmera: intervalo médio/máx %.1f/%.1f ms | análise média/máx %.1f/%.1f ms\nGiroscópio: %d amostras | percurso integrado %.1f° | maior intervalo %.1f ms\nIMU registrada para diagnóstico; fusão de pose aguarda calibração dos referenciais.",
             rotationTestSamples, rotationTestLostFrames, rotationTestNetOrbitDegrees,
             rotationTestAccumulatedDegrees, rotationTestOrbitSamples,
             rotationTestRejectedOrbitIntervals, rotationTestMaxStepDegrees,
             MAX_ACCEPTED_POSE_STEP_DEGREES, rotationTestLargePoseJumps,
             rotationTestMinReprojection, rotationTestMaxReprojection,
-            rotationTestCrossSignChanges
+            rotationTestCrossSignChanges,
+            if (frameIntervalCount > 0) frameIntervalTotalMs / frameIntervalCount else 0.0,
+            frameIntervalMaxMs,
+            if (analysisDurationCount > 0) analysisDurationTotalMs / analysisDurationCount else 0.0,
+            analysisDurationMaxMs,
+            gyroSamples, gyroIntegratedDegrees, gyroMaxGapMs
         )
     }
 
@@ -866,5 +964,6 @@ class IndependentArPrototypeActivity : ComponentActivity() {
         private const val TRACKING_FADE_MS = 600L
         private const val POSE_BRANCH_RECOVERY_MS = 750L
         private const val TRACKING_REFERENCE_RESET_MS = 2500L
+        private const val MAX_GYRO_INTEGRATION_GAP_MS = 50.0
     }
 }
