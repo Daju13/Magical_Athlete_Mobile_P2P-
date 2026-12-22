@@ -166,7 +166,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
         if (openCvReady) {
             aprilTagDetectorPtr = AprilTagDetectorJNI.createApriltagDetector(
                 AprilTagDetectorJNI.TagFamily.TAG_36h11.string,
-                2,
+                2.0f,
                 2
             )
         }
