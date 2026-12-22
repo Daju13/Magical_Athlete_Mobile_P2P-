@@ -1162,49 +1162,72 @@ class IndependentArPrototypeActivity : ComponentActivity() {
 
         // Smooth small frame-to-frame detector/PnP jitter without allowing a
         // stale pose to drag the axes after a genuine reacquisition.
+        // Target poses arrive at camera-analysis cadence (~20 FPS). Rendering is
+        // decoupled from that cadence: onDraw advances a time-based filter on every
+        // display vsync, so the board does not visibly jump between camera frames.
+        private var targetPoints: List<Point>? = null
+        private var targetBoardPoints: List<Point>? = null
+        private var lastRenderFrameNs = 0L
+
         fun updatePose(projected: List<Point>, projectedBoard: List<Point>, width: Int, height: Int) {
-            val previous = points
-            val previousBoard = boardPoints
-            val canSmooth = !trackingDegraded && previous != null && previousBoard != null &&
-                previous.size == projected.size && previousBoard.size == projectedBoard.size &&
-                sourceWidth == width && sourceHeight == height &&
-                (previous.indices.map { i -> kotlin.math.hypot(projected[i].x - previous[i].x, projected[i].y - previous[i].y) } +
-                    previousBoard.indices.map { i -> kotlin.math.hypot(projectedBoard[i].x - previousBoard[i].x, projectedBoard[i].y - previousBoard[i].y) })
-                    .all { it < 120.0 }
-            // Use one adaptive coefficient for the axes and the board quad so both
-            // remain a single rigid projection instead of drifting independently.
-            val alpha = if (canSmooth) {
-                val displacement = kotlin.math.sqrt(
-                    (projected.indices.sumOf { i ->
-                        val dx = projected[i].x - previous!![i].x
-                        val dy = projected[i].y - previous[i].y
-                        dx * dx + dy * dy
-                    } + projectedBoard.indices.sumOf { i ->
-                        val dx = projectedBoard[i].x - previousBoard!![i].x
-                        val dy = projectedBoard[i].y - previousBoard[i].y
-                        dx * dx + dy * dy
-                    }) / (projected.size + projectedBoard.size)
-                )
-                (AXIS_SMOOTHING_MIN_ALPHA + displacement / AXIS_SMOOTHING_SPEED_SCALE)
-                    .coerceIn(AXIS_SMOOTHING_MIN_ALPHA, AXIS_SMOOTHING_MAX_ALPHA)
-            } else 1.0
-            points = if (canSmooth) projected.indices.map { i ->
-                Point(
-                    previous!![i].x + (projected[i].x - previous[i].x) * alpha,
-                    previous[i].y + (projected[i].y - previous[i].y) * alpha
-                )
-            } else projected
-            boardPoints = if (canSmooth) projectedBoard.indices.map { i ->
-                Point(
-                    previousBoard!![i].x + (projectedBoard[i].x - previousBoard[i].x) * alpha,
-                    previousBoard[i].y + (projectedBoard[i].y - previousBoard[i].y) * alpha
-                )
-            } else projectedBoard
+            val dimensionsChanged = sourceWidth != width || sourceHeight != height
+            val firstPose = points == null || boardPoints == null || dimensionsChanged || trackingDegraded
+            targetPoints = projected.map { Point(it.x, it.y) }
+            targetBoardPoints = projectedBoard.map { Point(it.x, it.y) }
+            if (firstPose) {
+                points = projected.map { Point(it.x, it.y) }
+                boardPoints = projectedBoard.map { Point(it.x, it.y) }
+                lastRenderFrameNs = 0L
+            }
             sourceWidth = width
             sourceHeight = height
             lastValidPoseAtMs = SystemClock.elapsedRealtime()
             trackingDegraded = false
             invalidate()
+        }
+
+        private fun advancePoseForFrame(): Boolean {
+            val target = targetPoints ?: return false
+            val targetBoard = targetBoardPoints ?: return false
+            val current = points ?: return false
+            val currentBoard = boardPoints ?: return false
+            if (current.size != target.size || currentBoard.size != targetBoard.size) return false
+
+            val nowNs = SystemClock.elapsedRealtimeNanos()
+            val dtMs = if (lastRenderFrameNs == 0L) 16.0
+                else ((nowNs - lastRenderFrameNs) / 1_000_000.0).coerceIn(1.0, 50.0)
+            lastRenderFrameNs = nowNs
+
+            // Estimate screen-space speed from the largest target displacement.
+            // Fast camera motion gets a shorter time constant to avoid visible lag;
+            // slow motion gets stronger damping to suppress detector/PnP jitter.
+            var maxDisplacement = 0.0
+            for (i in current.indices) {
+                maxDisplacement = max(maxDisplacement,
+                    kotlin.math.hypot(target[i].x - current[i].x, target[i].y - current[i].y))
+            }
+            for (i in currentBoard.indices) {
+                maxDisplacement = max(maxDisplacement,
+                    kotlin.math.hypot(targetBoard[i].x - currentBoard[i].x, targetBoard[i].y - currentBoard[i].y))
+            }
+            val timeConstantMs = if (maxDisplacement > 28.0) 22.0
+                else if (maxDisplacement > 9.0) 34.0 else 52.0
+            val alpha = (1.0 - kotlin.math.exp(-dtMs / timeConstantMs)).coerceIn(0.08, 0.92)
+
+            var remaining = 0.0
+            points = current.indices.map { i ->
+                val dx = target[i].x - current[i].x
+                val dy = target[i].y - current[i].y
+                remaining = max(remaining, kotlin.math.hypot(dx, dy))
+                Point(current[i].x + dx * alpha, current[i].y + dy * alpha)
+            }
+            boardPoints = currentBoard.indices.map { i ->
+                val dx = targetBoard[i].x - currentBoard[i].x
+                val dy = targetBoard[i].y - currentBoard[i].y
+                remaining = max(remaining, kotlin.math.hypot(dx, dy))
+                Point(currentBoard[i].x + dx * alpha, currentBoard[i].y + dy * alpha)
+            }
+            return remaining > 0.35
         }
 
         private fun drawBoardSurface(canvas: Canvas, projected: List<Point>?, sx: (Point) -> Float, sy: (Point) -> Float) {
@@ -1240,6 +1263,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
+            if (advancePoseForFrame()) postInvalidateOnAnimation()
             val p = points ?: return
             if (p.size != 4 || sourceWidth == 0 || sourceHeight == 0) return
             val lostForMs = if (trackingDegraded && lastValidPoseAtMs > 0L) {
