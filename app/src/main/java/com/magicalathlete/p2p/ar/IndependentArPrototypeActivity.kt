@@ -792,9 +792,9 @@ class IndependentArPrototypeActivity : ComponentActivity() {
         private const val MARKER_SIZE_METERS = 0.15
         private const val AXIS_LENGTH_METERS = 0.05
         private const val IPPE_CONTINUITY_WEIGHT = 0.50
-        private const val MAX_IPPE_CONTINUITY_DEGREES = 35.0
-        private const val MAX_ACCEPTED_POSE_STEP_DEGREES = 35.0
-        private const val MAX_ORBIT_STEP_DEGREES = 20.0
+        private const val MAX_IPPE_CONTINUITY_DEGREES = 55.0
+        private const val MAX_ACCEPTED_POSE_STEP_DEGREES = 55.0
+        private const val MAX_ORBIT_STEP_DEGREES = 30.0
         private const val MIN_ORBIT_RADIUS_METERS = 0.04
         private const val TRACKING_HOLD_MS = 650L
         private const val POSE_REJECTION_HOLD_MS = 1500L
