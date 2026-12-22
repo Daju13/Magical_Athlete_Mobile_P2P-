@@ -32,9 +32,7 @@ import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
 import com.caverock.androidsvg.SVG
 import org.opencv.android.OpenCVLoader
-import org.opencv.aruco.Aruco
-import org.opencv.aruco.DetectorParameters
-import org.opencv.aruco.Dictionary
+import org.openftc.apriltag.AprilTagDetectorJNI
 import org.opencv.calib3d.Calib3d
 import org.opencv.core.CvType
 import org.opencv.core.Mat
@@ -122,8 +120,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
     private var cameraProvider: ProcessCameraProvider? = null
     private var lastPoseText = "Aguardando AprilTag 36h11 ID 0…"
     private var openCvReady = false
-    private var aprilTagDictionary: Dictionary? = null
-    private var aprilTagParameters: DetectorParameters? = null
+    private var aprilTagDetectorPtr = 0L
     // Analyzer is single-threaded, so this state needs no additional lock.
     private var previousQuaternion: DoubleArray? = null
     // ML Kit reports QR corners clockwise from the image's top-left, so its first
@@ -167,8 +164,11 @@ class IndependentArPrototypeActivity : ComponentActivity() {
         analysisExecutor = Executors.newSingleThreadExecutor()
         openCvReady = OpenCVLoader.initLocal()
         if (openCvReady) {
-            aprilTagDictionary = Aruco.getPredefinedDictionary(Aruco.DICT_APRILTAG_36h11)
-            aprilTagParameters = DetectorParameters.create()
+            aprilTagDetectorPtr = AprilTagDetectorJNI.createApriltagDetector(
+                AprilTagDetectorJNI.TagFamily.TAG_36h11.string,
+                2,
+                2
+            )
         }
         createLayout()
         sensorManager = getSystemService(SENSOR_SERVICE) as SensorManager
@@ -350,8 +350,6 @@ class IndependentArPrototypeActivity : ComponentActivity() {
         val rawWidth = imageProxy.width
         val rawHeight = imageProxy.height
         var gray: Mat? = null
-        var ids: Mat? = null
-        val markerCorners = mutableListOf<Mat>()
         try {
             val plane = imageProxy.planes.firstOrNull()
                 ?: throw IllegalStateException("Plano Y da câmera indisponível")
@@ -365,24 +363,20 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                 }
             }
 
-            gray = Mat(rawHeight, rawWidth, CvType.CV_8UC1)
-            gray.put(0, 0, luminance)
-            ids = Mat()
-            val dictionary = aprilTagDictionary
-                ?: throw IllegalStateException("Dicionário AprilTag 36h11 não inicializado")
-            val parameters = aprilTagParameters
-                ?: throw IllegalStateException("Parâmetros AprilTag não inicializados")
-            Aruco.detectMarkers(gray, dictionary, markerCorners, ids, parameters)
-
-            val markerIndex = (0 until ids.rows()).firstOrNull {
-                ids.get(it, 0)?.firstOrNull()?.toInt() == APRILTAG_ID
-            }
+            val grayFrame = Mat(rawHeight, rawWidth, CvType.CV_8UC1)
+            gray = grayFrame
+            grayFrame.put(0, 0, luminance)
+            val detectorPtr = aprilTagDetectorPtr
+            if (detectorPtr == 0L) throw IllegalStateException("Detector AprilTag 36h11 não inicializado")
+            val intrinsics = createRawCameraIntrinsics(rawWidth, rawHeight)
+            val detections = AprilTagDetectorJNI.runAprilTagDetectorSimple(
+                detectorPtr, grayFrame, MARKER_SIZE_METERS,
+                intrinsics[0], intrinsics[1], intrinsics[2], intrinsics[3]
+            )
+            val detection = detections.firstOrNull { it.id == APRILTAG_ID }
             val poseSolveStartNs = SystemClock.elapsedRealtimeNanos()
-            val pose = if (markerIndex != null) {
-                val rawCorners = org.opencv.core.MatOfPoint2f(markerCorners[markerIndex]).toArray()
-                // OpenCV AprilTag detector returns corners clockwise, starting at the
-                // top-left of the generated OpenCV AprilTag image. Convert CameraX's
-                // raw Y-plane coordinates to the upright image used by camera intrinsics.
+            val pose = if (detection != null && detection.corners.size == 4) {
+                val rawCorners = detection.corners.map { Point(it.x, it.y) }
                 val uprightCorners = rawCorners.map { point ->
                     when (rotation) {
                         90 -> Point(rawHeight - point.y, point.x)
@@ -468,8 +462,6 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                 }
             }
         } finally {
-            markerCorners.forEach { it.release() }
-            ids?.release()
             gray?.release()
             if (rotationTestActive) {
                 val durationMs = (SystemClock.elapsedRealtimeNanos() - frameStartNs) / 1_000_000.0
@@ -1025,8 +1017,36 @@ class IndependentArPrototypeActivity : ComponentActivity() {
         return Mat(3, 3, CvType.CV_64F).apply { put(0, 0, *values) }
     }
 
+    /** Intrinsics in the unrotated CameraX Y-plane coordinate system used by JNI. */
+    private fun createRawCameraIntrinsics(frameWidth: Int, frameHeight: Int): DoubleArray {
+        val activeWidth = 4624.0
+        val activeHeight = 3472.0
+        val frameAspect = frameWidth.toDouble() / frameHeight.toDouble()
+        val activeAspect = activeWidth / activeHeight
+        var cropLeft = 0.0
+        var cropTop = 0.0
+        var cropWidth = activeWidth
+        var cropHeight = activeHeight
+        if (frameAspect > activeAspect) {
+            cropHeight = activeWidth / frameAspect
+            cropTop = (activeHeight - cropHeight) / 2.0
+        } else {
+            cropWidth = activeHeight * frameAspect
+            cropLeft = (activeWidth - cropWidth) / 2.0
+        }
+        val sx = frameWidth / cropWidth
+        val sy = frameHeight / cropHeight
+        return doubleArrayOf(
+            3356.5574 * sx, 3356.5576 * sy,
+            (2312.0 - cropLeft) * sx, (1736.0 - cropTop) * sy
+        )
+    }
     override fun onDestroy() {
         cameraProvider?.unbindAll()
+        if (aprilTagDetectorPtr != 0L) {
+            AprilTagDetectorJNI.releaseApriltagDetector(aprilTagDetectorPtr)
+            aprilTagDetectorPtr = 0L
+        }
                 previousQuaternion = null
         previousCornerSignature = null
         previousRvec?.release()
