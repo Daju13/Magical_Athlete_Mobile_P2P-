@@ -99,6 +99,8 @@ dependencies {
     implementation("androidx.camera:camera-view:$cameraXVersion")
     // solvePnP / Rodrigues / projectPoints for independent marker pose estimation.
     implementation("org.opencv:opencv:4.10.0")
+    // Native AprilTag 36h11 detector; OpenCV AAR does not ship the ArUco contrib module.
+    implementation("org.openftc:apriltag:2.2.0")
 
     // Deterministic JVM tests for the authoritative game engine.
     testImplementation("junit:junit:4.13.2")
