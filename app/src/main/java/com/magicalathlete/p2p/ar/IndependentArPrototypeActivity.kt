@@ -92,6 +92,9 @@ class IndependentArPrototypeActivity : ComponentActivity() {
     private var poseSolveDurationMaxMs = 0.0
     private var uiDispatchLatencyTotalMs = 0.0
     private var uiDispatchLatencyMaxMs = 0.0
+    private var renderLatencyCount = 0
+    private var renderLatencyTotalMs = 0.0
+    private var renderLatencyMaxMs = 0.0
     private val gyroListener = object : SensorEventListener {
         override fun onSensorChanged(event: SensorEvent) {
             if (event.sensor.type != Sensor.TYPE_GYROSCOPE) return
@@ -217,7 +220,6 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             null
         }
     }
-
     private fun createLayout() {
         previewView = PreviewView(this).apply {
             implementationMode = PreviewView.ImplementationMode.COMPATIBLE
@@ -437,8 +439,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                 }
                 dispatchPoseToUi(
                     PendingPoseUi(pose, rotatedSize.width, rotatedSize.height, frameStartNs)
-                )
-                val now = SystemClock.elapsedRealtime()
+                )                val now = SystemClock.elapsedRealtime()
                 if (!rotationTestShowingSummary && now - lastStatusUpdateAtMs >= STATUS_UPDATE_INTERVAL_MS) {
                     lastStatusUpdateAtMs = now
                     runOnUiThread {
@@ -529,7 +530,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                         uiDispatchLatencyTotalMs += latencyMs
                         uiDispatchLatencyMaxMs = max(uiDispatchLatencyMaxMs, latencyMs)
                     }
-                    axisOverlay.updatePose(latest.pose.axisPoints, latest.pose.boardPoints, latest.width, latest.height)
+                    axisOverlay.updatePose(latest.pose.axisPoints, latest.pose.boardPoints, latest.width, latest.height, latest.frameStartNs)
                     val now = SystemClock.elapsedRealtime()
                     if (!rotationTestShowingSummary && now - lastStatusUpdateAtMs >= STATUS_UPDATE_INTERVAL_MS) {
                         lastStatusUpdateAtMs = now
@@ -608,6 +609,9 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             poseSolveDurationMaxMs = 0.0
             uiDispatchLatencyTotalMs = 0.0
             uiDispatchLatencyMaxMs = 0.0
+            renderLatencyCount = 0
+            renderLatencyTotalMs = 0.0
+            renderLatencyMaxMs = 0.0
             uiDispatchCount = 0
         }
     }
@@ -657,8 +661,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                     if (kotlin.math.abs(delta) <= MAX_ORBIT_STEP_DEGREES) {
                         rotationTestNetOrbitDegrees += delta
                         rotationTestAccumulatedDegrees += kotlin.math.abs(delta)
-                        rotationTestOrbitSamples++
-                    } else {
+                        rotationTestOrbitSamples++                    } else {
                         rotationTestRejectedOrbitIntervals++
                     }
                 }
@@ -691,7 +694,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
         }) else 0.0
         String.format(
             java.util.Locale.US,
-            "RESULTADO DO TESTE\\nAmostras: %d | AprilTag perdida: %d frames\\nÓrbita líquida: %.1f° | percurso angular: %.1f°\\nIntervalos válidos: %d | rejeitados: %d\\nMaior salto 3D: %.2f° | saltos > %.0f°: %d\\nErro reprojeção: mín %.2f / máx %.2f px\\nTranslação média X/Y/Z: %.4f / %.4f / %.4f m\\nDesvio padrão X/Y/Z: %.4f / %.4f / %.4f m\\nDeriva início-fim: %.4f m | maior afastamento inicial: %.4f m\\nInversões X×Y: %d\\nFrame: %dx%d | rotação %d° | cropRect [%s] | strides %d/%d\\nCâmera: intervalo médio/máx %.1f/%.1f ms | análise média/máx %.1f/%.1f ms\\nGiroscópio: %d amostras | percurso integrado %.1f° | maior intervalo %.1f ms\\nPoses válidas/rejeitadas: %d/%d | PnP médio/máx %.1f/%.1f ms\\nFila UI média/máx %.1f/%.1f ms\\nIntrínsecos usam crop central estimado do active array; cropRect é o recorte do ImageProxy e não comprova o crop físico do sensor.",
+            "RESULTADO DO TESTE\\nAmostras: %d | AprilTag perdida: %d frames\\nÓrbita líquida: %.1f° | percurso angular: %.1f°\\nIntervalos válidos: %d | rejeitados: %d\\nMaior salto 3D: %.2f° | saltos > %.0f°: %d\\nErro reprojeção: mín %.2f / máx %.2f px\\nTranslação média X/Y/Z: %.4f / %.4f / %.4f m\\nDesvio padrão X/Y/Z: %.4f / %.4f / %.4f m\\nDeriva início-fim: %.4f m | maior afastamento inicial: %.4f m\\nInversões X×Y: %d\\nFrame: %dx%d | rotação %d° | cropRect [%s] | strides %d/%d\\nCâmera: intervalo médio/máx %.1f/%.1f ms | análise média/máx %.1f/%.1f ms\\nGiroscópio: %d amostras | percurso integrado %.1f° | maior intervalo %.1f ms\\nPoses válidas/rejeitadas: %d/%d | PnP médio/máx %.1f/%.1f ms\\nFila UI média/máx %.1f/%.1f ms | render média/máx %.1f/%.1f ms\\nIntrínsecos usam crop central estimado do active array; cropRect é o recorte do ImageProxy e não comprova o crop físico do sensor.",
             rotationTestSamples, rotationTestLostFrames, rotationTestNetOrbitDegrees,
             rotationTestAccumulatedDegrees, rotationTestOrbitSamples,
             rotationTestRejectedOrbitIntervals, rotationTestMaxStepDegrees,
@@ -714,7 +717,9 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             if (validPoseCount + rejectedPoseCount > 0) poseSolveDurationTotalMs / (validPoseCount + rejectedPoseCount) else 0.0,
             poseSolveDurationMaxMs,
             if (uiDispatchCount > 0) uiDispatchLatencyTotalMs / uiDispatchCount else 0.0,
-            uiDispatchLatencyMaxMs
+            uiDispatchLatencyMaxMs,
+            if (renderLatencyCount > 0) renderLatencyTotalMs / renderLatencyCount else 0.0,
+            renderLatencyMaxMs
         )
     }
 
@@ -877,8 +882,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                     "Nenhuma solução IPPE com profundidade positiva."
                 } else {
                     val smallestStep = validCandidates.minOf { it.continuityDegrees }
-                    String.format(
-                        java.util.Locale.US,
+                    String.format(                        java.util.Locale.US,
                         "Pose rejeitada: salto mínimo %.1f° (limite %.1f°). Mantendo referência anterior.",
                         smallestStep, MAX_IPPE_CONTINUITY_DEGREES
                     )
@@ -1097,8 +1101,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
     }
 
     /** Intrinsics in the unrotated CameraX Y-plane coordinate system used by JNI. */
-    private fun createRawCameraIntrinsics(frameWidth: Int, frameHeight: Int): DoubleArray {
-        val activeWidth = 4624.0
+    private fun createRawCameraIntrinsics(frameWidth: Int, frameHeight: Int): DoubleArray {        val activeWidth = 4624.0
         val activeHeight = 3472.0
         val frameAspect = frameWidth.toDouble() / frameHeight.toDouble()
         val activeAspect = activeWidth / activeHeight
@@ -1170,8 +1173,10 @@ class IndependentArPrototypeActivity : ComponentActivity() {
         private var targetPoints: List<Point>? = null
         private var targetBoardPoints: List<Point>? = null
         private var lastRenderFrameNs = 0L
+        private var sourceFrameStartNs = 0L
+        private var lastMeasuredFrameStartNs = 0L
 
-        fun updatePose(projected: List<Point>, projectedBoard: List<Point>, width: Int, height: Int) {
+        fun updatePose(projected: List<Point>, projectedBoard: List<Point>, width: Int, height: Int, frameStartNs: Long) {
             val dimensionsChanged = sourceWidth != width || sourceHeight != height
             val firstPose = points == null || boardPoints == null || dimensionsChanged || trackingDegraded
             targetPoints = projected.map { Point(it.x, it.y) }
@@ -1182,6 +1187,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             }
             sourceWidth = width
             sourceHeight = height
+            sourceFrameStartNs = frameStartNs
             lastValidPoseAtMs = SystemClock.elapsedRealtime()
             trackingDegraded = false
             invalidate()
@@ -1264,6 +1270,15 @@ class IndependentArPrototypeActivity : ComponentActivity() {
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
+            if (rotationTestActive && sourceFrameStartNs > 0L && sourceFrameStartNs != lastMeasuredFrameStartNs) {
+                val renderLatencyMs = (SystemClock.elapsedRealtimeNanos() - sourceFrameStartNs) / 1_000_000.0
+                synchronized(rotationTestLock) {
+                    renderLatencyCount++
+                    renderLatencyTotalMs += renderLatencyMs
+                    renderLatencyMaxMs = max(renderLatencyMaxMs, renderLatencyMs)
+                }
+                lastMeasuredFrameStartNs = sourceFrameStartNs
+            }
             if (advancePoseForFrame()) postInvalidateOnAnimation()
             val p = points ?: return
             if (p.size != 4 || sourceWidth == 0 || sourceHeight == 0) return
@@ -1318,8 +1333,3 @@ class IndependentArPrototypeActivity : ComponentActivity() {
         private const val MIN_ORBIT_RADIUS_METERS = 0.04
         private const val TRACKING_HOLD_MS = 300L
         private const val TRACKING_FADE_MS = 600L
-        private const val POSE_BRANCH_RECOVERY_MS = 750L
-        private const val TRACKING_REFERENCE_RESET_MS = 2500L
-        private const val MAX_GYRO_INTEGRATION_GAP_MS = 50.0
-    }
-}
