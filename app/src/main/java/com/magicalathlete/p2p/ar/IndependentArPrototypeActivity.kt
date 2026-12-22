@@ -81,6 +81,12 @@ class IndependentArPrototypeActivity : ComponentActivity() {
     private var analysisDurationCount = 0
     private var analysisDurationTotalMs = 0.0
     private var analysisDurationMaxMs = 0.0
+    private var validPoseCount = 0
+    private var rejectedPoseCount = 0
+    private var poseSolveDurationTotalMs = 0.0
+    private var poseSolveDurationMaxMs = 0.0
+    private var uiDispatchLatencyTotalMs = 0.0
+    private var uiDispatchLatencyMaxMs = 0.0
     private val gyroListener = object : SensorEventListener {
         override fun onSensorChanged(event: SensorEvent) {
             if (event.sensor.type != Sensor.TYPE_GYROSCOPE) return
@@ -310,12 +316,21 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                 }
                 if (marker != null) {
                     val corners = marker.cornerPoints!!
+                    val poseSolveStartNs = SystemClock.elapsedRealtimeNanos()
                     val pose = estimatePose(
                         corners.map { Point(it.x.toDouble(), it.y.toDouble()) },
                         rawWidth,
                         rawHeight,
                         rotation
                     )
+                    val poseSolveMs = (SystemClock.elapsedRealtimeNanos() - poseSolveStartNs) / 1_000_000.0
+                    synchronized(rotationTestLock) {
+                        if (rotationTestActive) {
+                            if (pose != null) validPoseCount++ else rejectedPoseCount++
+                            poseSolveDurationTotalMs += poseSolveMs
+                            poseSolveDurationMaxMs = max(poseSolveDurationMaxMs, poseSolveMs)
+                        }
+                    }
                     if (pose != null) {
                         trackingLossStartedAtMs = null
                         poseReferenceResetForRecovery = false
@@ -326,6 +341,11 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                             android.util.Size(rawWidth, rawHeight)
                         }
                         runOnUiThread {
+                            val uiLatencyMs = (SystemClock.elapsedRealtimeNanos() - frameStartNs) / 1_000_000.0
+                            if (rotationTestActive) synchronized(rotationTestLock) {
+                                uiDispatchLatencyTotalMs += uiLatencyMs
+                                uiDispatchLatencyMaxMs = max(uiDispatchLatencyMaxMs, uiLatencyMs)
+                            }
                             if (!isFinishing && !isDestroyed) {
                                 axisOverlay.updatePose(
                                     pose.axisPoints,
@@ -471,6 +491,12 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             analysisDurationCount = 0
             analysisDurationTotalMs = 0.0
             analysisDurationMaxMs = 0.0
+            validPoseCount = 0
+            rejectedPoseCount = 0
+            poseSolveDurationTotalMs = 0.0
+            poseSolveDurationMaxMs = 0.0
+            uiDispatchLatencyTotalMs = 0.0
+            uiDispatchLatencyMaxMs = 0.0
         }
     }
 
@@ -524,7 +550,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
         if (rotationTestSamples == 0) return@synchronized "Teste sem amostras válidas. Mantenha o QR visível."
         String.format(
             java.util.Locale.US,
-            "RESULTADO DO TESTE\nAmostras: %d | QR perdido: %d frames\nÓrbita líquida: %.1f° | percurso angular: %.1f°\nIntervalos válidos: %d | rejeitados: %d\nMaior salto 3D: %.2f° | saltos > %.0f°: %d\nErro reprojeção: mín %.2f / máx %.2f px\nInversões X×Y: %d\nÓrbita líquida considera o sentido do movimento; percurso angular soma mudanças absolutas.\nCâmera: intervalo médio/máx %.1f/%.1f ms | análise média/máx %.1f/%.1f ms\nGiroscópio: %d amostras | percurso integrado %.1f° | maior intervalo %.1f ms\nIMU registrada para diagnóstico; fusão de pose aguarda calibração dos referenciais.",
+            "RESULTADO DO TESTE\nAmostras: %d | QR perdido: %d frames\nÓrbita líquida: %.1f° | percurso angular: %.1f°\nIntervalos válidos: %d | rejeitados: %d\nMaior salto 3D: %.2f° | saltos > %.0f°: %d\nErro reprojeção: mín %.2f / máx %.2f px\nInversões X×Y: %d\nÓrbita líquida considera o sentido do movimento; percurso angular soma mudanças absolutas.\nCâmera: intervalo médio/máx %.1f/%.1f ms | análise média/máx %.1f/%.1f ms\nGiroscópio: %d amostras | percurso integrado %.1f° | maior intervalo %.1f ms\nPoses válidas/rejeitadas: %d/%d | PnP médio/máx %.1f/%.1f ms\nFila UI média/máx %.1f/%.1f ms\nIMU registrada para diagnóstico; fusão de pose aguarda calibração dos referenciais.",
             rotationTestSamples, rotationTestLostFrames, rotationTestNetOrbitDegrees,
             rotationTestAccumulatedDegrees, rotationTestOrbitSamples,
             rotationTestRejectedOrbitIntervals, rotationTestMaxStepDegrees,
@@ -535,7 +561,12 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             frameIntervalMaxMs,
             if (analysisDurationCount > 0) analysisDurationTotalMs / analysisDurationCount else 0.0,
             analysisDurationMaxMs,
-            gyroSamples, gyroIntegratedDegrees, gyroMaxGapMs
+            gyroSamples, gyroIntegratedDegrees, gyroMaxGapMs,
+            validPoseCount, rejectedPoseCount,
+            if (validPoseCount + rejectedPoseCount > 0) poseSolveDurationTotalMs / (validPoseCount + rejectedPoseCount) else 0.0,
+            poseSolveDurationMaxMs,
+            if (validPoseCount > 0) uiDispatchLatencyTotalMs / validPoseCount else 0.0,
+            uiDispatchLatencyMaxMs
         )
     }
 
