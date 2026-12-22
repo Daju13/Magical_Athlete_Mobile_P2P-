@@ -34,6 +34,12 @@ import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.common.InputImage
 import org.opencv.android.OpenCVLoader
+import com.google.zxing.BinaryBitmap
+import com.google.zxing.DecodeHintType
+import com.google.zxing.MultiFormatReader
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.PlanarYUVLuminanceSource
+import com.google.zxing.common.HybridBinarizer
 import org.opencv.calib3d.Calib3d
 import org.opencv.core.CvType
 import org.opencv.core.Mat
@@ -342,15 +348,18 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                 if (marker != null) {
                     val corners = marker.cornerPoints!!
                     val poseSolveStartNs = SystemClock.elapsedRealtimeNanos()
-                    val orderedCorners = orderCornersContinuously(
-                        corners.map { Point(it.x.toDouble(), it.y.toDouble()) }
+                    val detectedCorners = corners.map { Point(it.x.toDouble(), it.y.toDouble()) }
+                    // The printed marker is intentionally asymmetric: QR finder patterns
+                    // occupy three corners and the fourth corner has no large finder square.
+                    // Decode the three finder centers from the camera luminance plane and use
+                    // that physical signature to establish the canonical marker orientation.
+                    val canonicalCorners = resolveAsymmetricMarkerOrientation(
+                        imageProxy, detectedCorners, rotation
                     )
-                    val pose = estimatePose(
-                        orderedCorners,
-                        rawWidth,
-                        rawHeight,
-                        rotation
-                    )
+                    val orderedCorners = canonicalCorners?.let { orderCornersContinuously(it) }
+                    val pose = orderedCorners?.let {
+                        estimatePose(it, rawWidth, rawHeight, rotation)
+                    }
                     val poseSolveMs = (SystemClock.elapsedRealtimeNanos() - poseSolveStartNs) / 1_000_000.0
                     synchronized(rotationTestLock) {
                         if (rotationTestActive) {
@@ -635,6 +644,79 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             if (uiDispatchCount > 0) uiDispatchLatencyTotalMs / uiDispatchCount else 0.0,
             uiDispatchLatencyMaxMs
         )
+    }
+
+    /**
+     * Resolves the marker's absolute quarter-turn using the QR's three finder patterns.
+     * ML Kit cornerPoints are in the upright image coordinate system; ZXing finder
+     * centers are measured in the raw Y plane. The corner without a nearby finder is
+     * the marker's canonical bottom-right corner. We rotate the cyclic corner list so
+     * that this unique corner maps to IPPE_SQUARE point #2 (bottom-right).
+     *
+     * If the asymmetric signature cannot be verified, the frame is rejected rather
+     * than allowing a visually plausible but 90-degree-wrong pose into the renderer.
+     */
+    private fun resolveAsymmetricMarkerOrientation(
+        imageProxy: androidx.camera.core.ImageProxy,
+        uprightCorners: List<Point>,
+        rotationDegrees: Int
+    ): List<Point>? {
+        if (uprightCorners.size != 4) return null
+        val plane = imageProxy.planes.firstOrNull() ?: return null
+        val width = imageProxy.width
+        val height = imageProxy.height
+        val rowStride = plane.rowStride
+        val pixelStride = plane.pixelStride
+        val source = plane.buffer.duplicate()
+        val base = source.position()
+        val luminance = ByteArray(width * height)
+        for (y in 0 until height) {
+            val rowOffset = base + y * rowStride
+            for (x in 0 until width) {
+                luminance[y * width + x] = source.get(rowOffset + x * pixelStride)
+            }
+        }
+
+        val finderPoints = try {
+            val bitmap = BinaryBitmap(
+                HybridBinarizer(
+                    PlanarYUVLuminanceSource(
+                        luminance, width, height, 0, 0, width, height, false
+                    )
+                )
+            )
+            val hints = mapOf(
+                DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE),
+                DecodeHintType.TRY_HARDER to true
+            )
+            val decoded = MultiFormatReader().decode(bitmap, hints)
+            decoded.resultPoints?.takeIf { it.size == 3 } ?: return null
+        } catch (_: Exception) {
+            return null
+        }
+
+        fun uprightToRaw(point: Point): Point = when (rotationDegrees) {
+            90 -> Point(point.y, height - point.x)
+            180 -> Point(width - point.x, height - point.y)
+            270 -> Point(width - point.y, point.x)
+            else -> Point(point.x, point.y)
+        }
+
+        val rawCorners = uprightCorners.map(::uprightToRaw)
+        val matchedCorners = mutableSetOf<Int>()
+        for (finder in finderPoints) {
+            val nearest = rawCorners.indices.minByOrNull { index ->
+                val dx = rawCorners[index].x - finder.x.toDouble()
+                val dy = rawCorners[index].y - finder.y.toDouble()
+                dx * dx + dy * dy
+            } ?: return null
+            if (!matchedCorners.add(nearest)) return null
+        }
+        if (matchedCorners.size != 3) return null
+        val missingCorner = (0..3).firstOrNull { it !in matchedCorners } ?: return null
+        // IPPE_SQUARE requires TL, TR, BR, BL. The unique no-finder corner is BR.
+        val shift = (missingCorner - 2 + 4) % 4
+        return List(4) { index -> uprightCorners[(index + shift) % 4] }
     }
 
     /**
