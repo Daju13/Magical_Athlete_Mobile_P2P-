@@ -3,6 +3,7 @@ package com.magicalathlete.p2p.ar
 import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.Canvas
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Matrix
@@ -1170,9 +1171,9 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                 (previous.indices.map { i -> kotlin.math.hypot(projected[i].x - previous[i].x, projected[i].y - previous[i].y) } +
                     previousBoard.indices.map { i -> kotlin.math.hypot(projectedBoard[i].x - previousBoard[i].x, projectedBoard[i].y - previousBoard[i].y) })
                     .all { it < 120.0 }
-            points = if (canSmooth) {
-                // Adaptive screen-space low-pass: suppress detector jitter at low speed,
-                // but increase response as the marker moves faster to limit visual lag.
+            // Use one adaptive coefficient for the axes and the board quad so both
+            // remain a single rigid projection instead of drifting independently.
+            val alpha = if (canSmooth) {
                 val displacement = kotlin.math.sqrt(
                     (projected.indices.sumOf { i ->
                         val dx = projected[i].x - previous!![i].x
@@ -1184,16 +1185,14 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                         dx * dx + dy * dy
                     }) / (projected.size + projectedBoard.size)
                 )
-                val alpha = (
-                    AXIS_SMOOTHING_MIN_ALPHA +
-                        displacement / AXIS_SMOOTHING_SPEED_SCALE
-                ).coerceIn(AXIS_SMOOTHING_MIN_ALPHA, AXIS_SMOOTHING_MAX_ALPHA)
-                projected.indices.map { i ->
-                    Point(
-                        previous!![i].x + (projected[i].x - previous[i].x) * alpha,
-                        previous[i].y + (projected[i].y - previous[i].y) * alpha
-                    )
-                }
+                (AXIS_SMOOTHING_MIN_ALPHA + displacement / AXIS_SMOOTHING_SPEED_SCALE)
+                    .coerceIn(AXIS_SMOOTHING_MIN_ALPHA, AXIS_SMOOTHING_MAX_ALPHA)
+            } else 1.0
+            points = if (canSmooth) projected.indices.map { i ->
+                Point(
+                    previous!![i].x + (projected[i].x - previous[i].x) * alpha,
+                    previous[i].y + (projected[i].y - previous[i].y) * alpha
+                )
             } else projected
             boardPoints = if (canSmooth) projectedBoard.indices.map { i ->
                 Point(
