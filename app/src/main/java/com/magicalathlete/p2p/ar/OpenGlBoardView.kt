@@ -20,9 +20,9 @@ import javax.microedition.khronos.opengles.GL10
  * OpenGL ES 3 board renderer. The GLB is decoded from app assets on the GL thread;
  * authored mesh coordinates are preserved without unit-cube normalization.
  *
- * This milestone renders the actual textured board with a diagnostic camera.
- * AprilTag pose-to-model projection is the next isolated integration step, after
- * the imported mesh and texture are verified on the physical device.
+ * The board and runner share one board-local coordinate frame. The board pose
+ * comes from the current OpenCV/AprilTag estimate, and the runner pivot is aligned
+ * to the measured top-face plane before the shared pose matrix is applied.
  */
 class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
     private val boardRenderer = BoardRenderer(context.applicationContext)
@@ -186,8 +186,17 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
                 GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bitmap, 0)
                 GLES20.glGenerateMipmap(GLES20.GL_TEXTURE_2D)
                 bitmap.recycle()
-                runnerStatus = "Alchemist GLB OK: ${asset.positions.size / 3} vértices, ${runnerIndexCount / 3} triângulos"
-                Log.i(TAG, "$runnerStatus scale=${asset.nodeScale.contentToString()} translation=${asset.nodeTranslation.contentToString()} alphaBlend=${asset.alphaBlend}")
+                runnerStatus =
+                    "Alchemist GLB OK: ${asset.positions.size / 3} vértices, " +
+                    "${runnerIndexCount / 3} triângulos; pivô nos pés"
+                Log.i(
+                    TAG,
+                    "$runnerStatus scale=${asset.nodeScale.contentToString()} " +
+                        "nodeTranslation=${asset.nodeTranslation.contentToString()} " +
+                        "footPivot=${runnerPivotPosition.contentToString()} " +
+                        "boardTopY=$boardTopSurfaceY clearance=${RUNNER_CLEARANCE * 1000f}mm " +
+                        "alphaBlend=${asset.alphaBlend}"
+                )
             } catch (error: Exception) {
                 runnerStatus = "Falha corredor GLB: ${error.message}"
                 Log.e(TAG, "Unable to load runner GLB", error)
@@ -234,11 +243,11 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
             GLES20.glDisableVertexAttribArray(uvHandle)
 
             if (runnerIndexCount > 0 && runnerTextureId != 0) {
-                // The GLB mesh-node origin is authored at the runner's feet.
-                // GlbRunnerAsset exposes that pivot after node translation and the
-                // Blender-Z-up -> board-Y-up axis conversion. Place that exact point
-                // above the board face along its outward +Y normal. The top face is
-                // detected from the board mesh normals, not inferred from max bounds.
+                // The pivot is derived from the lowest transformed mesh vertices,
+                // not from the GLB node origin. This matters because the source asset's
+                // node origin sits above the actual sole plane. Align the sole plane
+                // to the board's measured +Y top face, then apply the exact same
+                // board pose matrix used for the board itself.
                 val pivot = runnerPivotPosition
                 Matrix.setIdentityM(runnerPlacement, 0)
                 Matrix.translateM(
@@ -302,7 +311,10 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
         }
 
         fun diagnostics(): String =
-            "OpenGL ES 3 viewport=${width}x$height frames=$frameCount pose=${if (poseAvailable) "6DoF" else "aguardando pose"} $assetStatus | $runnerStatus error=$lastError"
+            "OpenGL ES 3 viewport=${width}x$height frames=$frameCount " +
+                "pose=${if (poseAvailable) "6DoF" else "aguardando pose"} " +
+                "$assetStatus | $runnerStatus topY=$boardTopSurfaceY " +
+                "footClearance=${RUNNER_CLEARANCE * 1000f}mm error=$lastError"
 
         private fun linkProgram(vertex: String, fragment: String): Int {
             val vs = compileShader(GLES20.GL_VERTEX_SHADER, vertex)
