@@ -541,6 +541,14 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                         uiDispatchLatencyMaxMs = max(uiDispatchLatencyMaxMs, latencyMs)
                     }
                     axisOverlay.updatePose(latest.pose.axisPoints, latest.pose.boardPoints, latest.width, latest.height, latest.frameStartNs)
+                    openGlBoardView.updatePose(
+                        ArPoseTransform.toOpenGlModelMatrix(
+                            latest.pose.quaternion,
+                            latest.pose.translationX,
+                            latest.pose.translationY,
+                            latest.pose.translationZ
+                        )
+                    )
                     val now = SystemClock.elapsedRealtime()
                     if (!rotationTestShowingSummary && now - lastStatusUpdateAtMs >= STATUS_UPDATE_INTERVAL_MS) {
                         lastStatusUpdateAtMs = now
