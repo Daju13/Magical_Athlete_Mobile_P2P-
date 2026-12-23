@@ -40,6 +40,11 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
     fun diagnostics(): String = boardRenderer.diagnostics()
 
     /** Updates the board pose from the latest OpenCV camera-from-marker transform. */
+    fun updateCameraIntrinsics(fx: Float, fy: Float, cx: Float, cy: Float, imageWidth: Int, imageHeight: Int) {
+        if (imageWidth <= 0 || imageHeight <= 0) return
+        queueEvent { boardRenderer.setCameraIntrinsics(fx, fy, cx, cy, imageWidth, imageHeight) }
+    }
+
     fun updatePose(cameraFromMarker: FloatArray) {
         if (cameraFromMarker.size != 16) return
         val snapshot = cameraFromMarker.copyOf()
@@ -51,6 +56,12 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
     private class BoardRenderer(private val context: Context) : Renderer {
         private var width = 0
         private var height = 0
+        private var cameraFx = 0f
+        private var cameraFy = 0f
+        private var cameraCx = 0f
+        private var cameraCy = 0f
+        private var cameraImageWidth = 0
+        private var cameraImageHeight = 0
         private var program = 0
         private var textureId = 0
         private var vertexBuffer = 0
@@ -141,10 +152,8 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
             width = w
             height = h.coerceAtLeast(1)
             GLES20.glViewport(0, 0, width, height)
-            Matrix.perspectiveM(projection, 0, 45f, width.toFloat() / height, 0.01f, 10f)
-            // The authored board lies in XZ with a thin Y thickness. This view is
-            // only for import verification; it does not alter mesh scale.
-            Matrix.setLookAtM(view, 0, 0f, 0.34f, 0.42f, 0f, 0f, 0f, 0f, 1f, 0f)
+            updateProjection()
+            Matrix.setIdentityM(view, 0)
             Log.i(TAG, "OpenGL board viewport: ${width}x$height")
         }
 
@@ -179,6 +188,29 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
             }
         }
 
+        fun setCameraIntrinsics(fx: Float, fy: Float, cx: Float, cy: Float, imageWidth: Int, imageHeight: Int) {
+            cameraFx = fx; cameraFy = fy; cameraCx = cx; cameraCy = cy
+            cameraImageWidth = imageWidth; cameraImageHeight = imageHeight
+            updateProjection()
+        }
+
+        private fun updateProjection() {
+            if (width <= 0 || height <= 0 || cameraImageWidth <= 0 || cameraImageHeight <= 0 || cameraFx <= 0f || cameraFy <= 0f) return
+            val scale = maxOf(width.toFloat() / cameraImageWidth, height.toFloat() / cameraImageHeight)
+            val offsetX = (width - cameraImageWidth * scale) * 0.5f
+            val offsetY = (height - cameraImageHeight * scale) * 0.5f
+            val fx = cameraFx * scale; val fy = cameraFy * scale
+            val cx = cameraCx * scale + offsetX; val cy = cameraCy * scale + offsetY
+            val near = 0.01f; val far = 100f
+            java.util.Arrays.fill(projection, 0f)
+            projection[0] = 2f * fx / width
+            projection[5] = 2f * fy / height
+            projection[8] = 1f - 2f * cx / width
+            projection[9] = 2f * cy / height - 1f
+            projection[10] = -(far + near) / (far - near)
+            projection[11] = -1f
+            projection[14] = -(2f * far * near) / (far - near)
+        }
         fun setModelMatrix(matrix: FloatArray) {
             System.arraycopy(matrix, 0, model, 0, 16)
             poseAvailable = true
