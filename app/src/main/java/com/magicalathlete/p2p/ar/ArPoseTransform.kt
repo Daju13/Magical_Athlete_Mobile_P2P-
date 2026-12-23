@@ -11,6 +11,18 @@ package com.magicalathlete.p2p.ar
  * the camera. The board GLB uses local +Y as its top-face normal.
  */
 internal object ArPoseTransform {
+    /**
+     * Converts OpenCV's marker frame (+Y up, +Z outward) to the board frame
+     * (+Y down, +Z outward). The 180-degree Z rotation flips X and Y together,
+     * preserving a right-handed coordinate system.
+     */
+    fun correctAprilTagBoardRotation(rawRotation: Array<DoubleArray>): Array<DoubleArray> {
+        require(rawRotation.size == 3 && rawRotation.all { it.size == 3 })
+        return Array(3) { row ->
+            doubleArrayOf(-rawRotation[row][0], -rawRotation[row][1], rawRotation[row][2])
+        }
+    }
+
     fun toOpenGlModelMatrix(
         quaternion: DoubleArray,
         tx: Double,
