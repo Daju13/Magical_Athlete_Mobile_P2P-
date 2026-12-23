@@ -15,7 +15,7 @@ internal data class GlbRunnerAsset(
     val nodeScale: FloatArray,
     val nodeTranslation: FloatArray,
     val alphaBlend: Boolean,
-    /** Mesh-node origin after the same authored transform and axis conversion as its vertices. */
+    /** Center of the lowest transformed sole vertices, in board-local coordinates. */
     val pivotPosition: FloatArray
 ) {
     companion object {
