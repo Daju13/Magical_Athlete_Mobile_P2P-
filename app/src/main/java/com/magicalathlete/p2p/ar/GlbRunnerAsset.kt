@@ -14,7 +14,9 @@ internal data class GlbRunnerAsset(
     val textureBytes: ByteArray,
     val nodeScale: FloatArray,
     val nodeTranslation: FloatArray,
-    val alphaBlend: Boolean
+    val alphaBlend: Boolean,
+    /** Mesh-node origin after the same authored transform and axis conversion as its vertices. */
+    val pivotPosition: FloatArray
 ) {
     companion object {
         fun load(context: Context, path: String): GlbRunnerAsset {
@@ -131,7 +133,11 @@ internal data class GlbRunnerAsset(
                 positions[i + 1] = -positions[i + 1]
                 positions[i + 2] = -positions[i + 2]
             }
-            return GlbRunnerAsset(positions, uvs, indices, textureBytes, scale, translation, alphaBlend)
+            // The Blender mesh origin is the runner's foot pivot. Apply the same
+            // 180-degree X conversion to that origin so the renderer can place the
+            // pivot itself on the board instead of guessing from mesh bounds.
+            val pivotPosition = floatArrayOf(translation[0], -translation[1], -translation[2])
+            return GlbRunnerAsset(positions, uvs, indices, textureBytes, scale, translation, alphaBlend, pivotPosition)
         }
     }
 }
