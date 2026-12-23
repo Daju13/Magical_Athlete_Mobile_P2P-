@@ -34,7 +34,7 @@ internal data class GlbRunnerAsset(
                 val chunk = ByteArray(length)
                 input.get(chunk)
                 when (type) {
-                    0x4E4F534A -> json = JSONObject(String(chunk, Charsets.UTF_8).trimEnd('\u0000', ' ', '\n', '\r'))
+                    0x4E4F534A -> json = JSONObject(String(chunk, Charsets.UTF_8).trimEnd('\\u0000', ' ', '\\n', '\\r'))
                     0x004E4942 -> binary = chunk
                 }
             }
@@ -117,11 +117,17 @@ internal data class GlbRunnerAsset(
             val translation = vector("translation", floatArrayOf(0f, 0f, 0f))
             val alphaBlend = material.optString("alphaMode", "OPAQUE") == "BLEND"
 
-            // Apply the authored node transform to vertices, without normalizing model size.
+            // Bake the authored scale/translation into the vertices, preserving the GLB dimensions.
             for (i in positions.indices step 3) {
                 positions[i] = positions[i] * scale[0] + translation[0]
                 positions[i + 1] = positions[i + 1] * scale[1] + translation[1]
                 positions[i + 2] = positions[i + 2] * scale[2] + translation[2]
+
+                // The runner asset's forward direction is -Z. Apply a proper 180-degree
+                // yaw around local Y so it faces +Z, while keeping Y unchanged (Y-up).
+                // This is a rotation, not a reflection: feet height and authored scale remain intact.
+                positions[i] = -positions[i]
+                positions[i + 2] = -positions[i + 2]
             }
             return GlbRunnerAsset(positions, uvs, indices, textureBytes, scale, translation, alphaBlend)
         }
