@@ -122,7 +122,7 @@ internal data class GlbBoardAsset(
             }
             val min = positionAccessor.getJSONArray("min")
             val max = positionAccessor.getJSONArray("max")
-            GlbBoardAsset(
+            return GlbBoardAsset(
                 positions, uvs, indices, textureBytes,
                 FloatArray(3) { min.getDouble(it).toFloat() },
                 FloatArray(3) { max.getDouble(it).toFloat() }
