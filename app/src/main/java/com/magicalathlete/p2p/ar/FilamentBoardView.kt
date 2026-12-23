@@ -53,7 +53,7 @@ class FilamentBoardView(context: Context) : TextureView(context),
         modelViewer.renderer.clearOptions =
             modelViewer.renderer.clearOptions.apply {
                 clear = true
-                clearColor = floatArrayOf(0f, 0f, 0f, 0f)
+                clearColor = doubleArrayOf(0.0, 0.0, 0.0, 0.0)
             }
         modelViewer.view.blendMode = View.BlendMode.TRANSLUCENT
         modelViewer.scene.skybox = null
