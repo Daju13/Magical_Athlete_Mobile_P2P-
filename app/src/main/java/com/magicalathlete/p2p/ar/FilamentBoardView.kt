@@ -6,19 +6,21 @@ import android.view.Choreographer
 import android.view.TextureView
 import com.google.android.filament.View
 import com.google.android.filament.android.UiHelper
+import com.google.android.filament.utils.Manipulator
 import com.google.android.filament.utils.ModelViewer
 import com.google.android.filament.utils.Utils
 import java.nio.ByteBuffer
 import kotlin.math.max
 
 /**
- * Filament renderer hosted by TextureView so Android composes it in the normal
- * View hierarchy. This avoids SurfaceView's separate-surface black seams over
- * the CameraX preview on some device/GPU combinations.
+ * Standalone Filament diagnostic renderer.
  *
- * The GLB is loaded without changing its authored geometry, node transforms,
- * or scale. Only the viewer camera is configured. AprilTag pose binding is
- * deliberately deferred until this standalone render path is visible.
+ * Filament 1.57.1 substitutes a default orbit manipulator when null is passed.
+ * ModelViewer.render() applies that manipulator camera every frame, overwriting
+ * camera.lookAt() calls made by the application. Use an explicit manipulator.
+ *
+ * The GLB remains untouched: no unit-cube normalization, root transform,
+ * geometry edits, or scale changes.
  */
 class FilamentBoardView(context: Context) : TextureView(context),
     Choreographer.FrameCallback {
@@ -33,17 +35,27 @@ class FilamentBoardView(context: Context) : TextureView(context),
     @Volatile private var modelLoaded = false
     @Volatile private var renderError: String? = null
     @Volatile private var renderedFrames = 0L
+    @Volatile private var lastLoadProgress = 0f
     @Volatile private var modelBounds = "indisponível"
     @Volatile private var modelEntityCount = 0
+    @Volatile private var modelRenderableCount = 0
 
     init {
-        // TextureView participates in normal Android composition; no Z-order
-        // manipulation or separate SurfaceView buffer is required.
         isOpaque = false
+
+        val cameraManipulator = Manipulator.Builder()
+            .targetPosition(0.0f, 0.0f, 0.0f)
+            .orbitHomePosition(0.0f, 0.0f, CAMERA_HOME_DISTANCE)
+            .upVector(0.0f, 1.0f, 0.0f)
+            .fovDegrees(CAMERA_FOV_DEGREES)
+            .farPlane(CAMERA_FAR_PLANE)
+            .viewport(1, 1)
+            .build(Manipulator.Mode.ORBIT)
+
         modelViewer = ModelViewer(
             textureView = this,
             uiHelper = uiHelper,
-            manipulator = null
+            manipulator = cameraManipulator
         )
         modelViewer.view.blendMode = View.BlendMode.TRANSLUCENT
         modelViewer.scene.skybox = null
@@ -60,44 +72,46 @@ class FilamentBoardView(context: Context) : TextureView(context),
             val bounds = asset.boundingBox
             val center = bounds.center
             val half = bounds.halfExtent
-            val extent = max(half[0], max(half[1], half[2])).coerceAtLeast(0.01f)
+            val extent = max(half[0], max(half[1], half[2]))
             modelEntityCount = asset.entities.size
+            modelRenderableCount = asset.renderableEntities.size
             modelBounds = "center=(${center[0]},${center[1]},${center[2]}) " +
                 "half=(${half[0]},${half[1]},${half[2]})"
-            Log.i(TAG, "GLB loaded: entities=$modelEntityCount bounds=$modelBounds")
-
-            // Camera-only framing. Never normalize or transform the source asset.
-            val distance = extent * CAMERA_DISTANCE_FACTOR
-            modelViewer.camera.lookAt(
-                center[0].toDouble(), center[1].toDouble(), (center[2] + distance).toDouble(),
-                center[0].toDouble(), center[1].toDouble(), center[2].toDouble(),
-                0.0, 1.0, 0.0
-            )
             modelLoaded = true
-            Log.i(TAG, "Camera framed from +Z: distance=$distance")
+
+            Log.i(
+                TAG,
+                "GLB created: entities=$modelEntityCount renderables=$modelRenderableCount " +
+                    "bounds=$modelBounds maxHalfExtent=$extent"
+            )
+            Log.i(
+                TAG,
+                "Camera manipulator: target=(0,0,0), home=(0,0,$CAMERA_HOME_DISTANCE), " +
+                    "FOV=$CAMERA_FOV_DEGREES"
+            )
         } catch (error: Exception) {
             modelLoaded = false
             renderError = "load: ${error.javaClass.simpleName}: ${error.message}"
-            Log.e(TAG, "Unable to load/render board GLB", error)
+            Log.e(TAG, "Unable to load board GLB", error)
         }
     }
 
     fun isModelLoaded(): Boolean = modelLoaded
 
     fun diagnostics(): String =
-        "GLB loaded=$modelLoaded entities=$modelEntityCount; textureAvailable=$isAvailable " +
-            "size=${width}x$height; frames=$renderedFrames; bounds=$modelBounds; " +
-            "error=${renderError ?: "none"}"
+        "loaded=$modelLoaded entities=$modelEntityCount renderables=$modelRenderableCount " +
+            "textureAvailable=$isAvailable size=${width}x$height frames=$renderedFrames " +
+            "progress=$lastLoadProgress bounds=$modelBounds error=${renderError ?: "none"}"
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        Log.i(TAG, "TextureView attached; starting Filament frame loop")
+        Log.i(TAG, "TextureView attached")
         startFrameLoop()
     }
 
     override fun onDetachedFromWindow() {
         stopFrameLoop()
-        Log.i(TAG, "TextureView detached; Filament frame loop stopped")
+        Log.i(TAG, "TextureView detached")
         super.onDetachedFromWindow()
     }
 
@@ -106,18 +120,34 @@ class FilamentBoardView(context: Context) : TextureView(context),
             frameLoopRunning = false
             return
         }
+
         try {
-            // ModelViewer/UiHelper owns TextureView's SurfaceTexture lifecycle.
-            // Rendering may begin before availability; the helper activates the
-            // swap chain when the TextureView surface is created.
             modelViewer.render(frameTimeNanos)
             renderedFrames++
+            lastLoadProgress = modelViewer.progress
+
+            if (renderedFrames == 1L || renderedFrames % DIAGNOSTIC_LOG_INTERVAL == 0L) {
+                val asset = modelViewer.asset
+                if (asset != null) {
+                    modelRenderableCount = asset.renderableEntities.size
+                    modelEntityCount = asset.entities.size
+                }
+                Log.i(
+                    TAG,
+                    "Render diagnostic: frames=$renderedFrames " +
+                        "swapChain=${modelViewer.swapChain != null} " +
+                        "textureAvailable=$isAvailable progress=$lastLoadProgress " +
+                        "entities=$modelEntityCount renderables=$modelRenderableCount " +
+                        "bounds=$modelBounds"
+                )
+            }
         } catch (error: Exception) {
             renderError = "render: ${error.javaClass.simpleName}: ${error.message}"
-            Log.e(TAG, "Filament render failed", error)
+            Log.e(TAG, "Filament render failed: ${diagnostics()}", error)
             frameLoopRunning = false
             return
         }
+
         Choreographer.getInstance().postFrameCallback(this)
     }
 
@@ -137,14 +167,18 @@ class FilamentBoardView(context: Context) : TextureView(context),
         if (destroyed) return
         destroyed = true
         stopFrameLoop()
+        Log.i(TAG, "Releasing Filament: ${diagnostics()}")
         modelViewer.destroy()
-        Log.i(TAG, "Released. Final diagnostics: ${diagnostics()}")
     }
 
     companion object {
         init { Utils.init() }
+
         private const val TAG = "FilamentBoardView"
         private const val BOARD_ASSET_PATH = "ar/board/mildmile3Dboard.glb"
-        private const val CAMERA_DISTANCE_FACTOR = 3.2f
+        private const val CAMERA_HOME_DISTANCE = 8.0f
+        private const val CAMERA_FOV_DEGREES = 55.0f
+        private const val CAMERA_FAR_PLANE = 100.0f
+        private const val DIAGNOSTIC_LOG_INTERVAL = 120L
     }
 }
