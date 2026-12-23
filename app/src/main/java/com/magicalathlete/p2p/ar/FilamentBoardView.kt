@@ -14,15 +14,12 @@ import kotlin.math.max
 import kotlin.math.tan
 
 /**
- * Diagnostic GLB renderer.
+ * Diagnostic GLB renderer hosted in a TextureView.
  *
- * The GLB is never normalized or transformed. Its measured bounding box is used
- * only to aim the Filament camera at the thinnest-axis face, which is the most
- * reliable way to identify the board plane when the export's local axes differ.
- *
- * Passing manipulator=null is intentional: ModelViewer then does not overwrite
- * the camera with an orbit controller on every frame. The camera is configured
- * directly after the GLB has loaded.
+ * The GLB is never normalized or transformed. Its measured bounds are used
+ * only to calculate a camera position. The renderer explicitly clears the
+ * swap chain to transparent; without this, the TextureView can expose its
+ * default black buffer as an opaque rectangle over CameraX.
  */
 class FilamentBoardView(context: Context) : TextureView(context),
     Choreographer.FrameCallback {
@@ -45,15 +42,23 @@ class FilamentBoardView(context: Context) : TextureView(context),
 
     init {
         isOpaque = false
-        // Explicit null disables the default orbit manipulator. This lets the
-        // bounding-box camera below remain in control on every rendered frame.
         modelViewer = ModelViewer(
             textureView = this,
             uiHelper = uiHelper,
             manipulator = null
         )
+
+        // Critical for transparent composition: TRANSLUCENT alone is not enough.
+        // The swap chain must be cleared every frame with alpha=0, otherwise
+        // untouched pixels can remain black and cover the CameraX preview.
+        modelViewer.renderer.clearOptions = modelViewer.renderer.clearOptions.apply {
+            clear = true
+            clearColor = floatArrayOf(0f, 0f, 0f, 0f)
+        }
         modelViewer.view.blendMode = View.BlendMode.TRANSLUCENT
         modelViewer.scene.skybox = null
+
+        Log.i(TAG, "Renderer initialized: transparent clear enabled; blend=TRANSLUCENT")
         loadBoardModel()
     }
 
@@ -101,8 +106,7 @@ class FilamentBoardView(context: Context) : TextureView(context),
     ) {
         val aspect = if (height > 0 && width > 0) width.toDouble() / height else 0.65
         val focalLength = modelViewer.cameraFocalLength.toDouble()
-        val sensorHalfHeight = 12.0 // ModelViewer's default 24 mm sensor, half-height.
-        val verticalFov = 2.0 * atan(sensorHalfHeight / focalLength)
+        val verticalFov = 2.0 * atan(12.0 / focalLength)
         val horizontalFov = 2.0 * atan(tan(verticalFov / 2.0) * aspect.coerceAtLeast(0.1))
         val distanceForHeight = half[upAxis] / tan(verticalFov / 2.0)
         val distanceForWidth = half[rightAxis] / tan(horizontalFov / 2.0)
@@ -133,18 +137,13 @@ class FilamentBoardView(context: Context) : TextureView(context),
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        Log.i(TAG, "TextureView attached")
+        Log.i(TAG, "TextureView attached: measured=${width}x$height")
         startFrameLoop()
-    }
-
-    override fun onDetachedFromWindow() {
-        stopFrameLoop()
-        Log.i(TAG, "TextureView detached")
-        super.onDetachedFromWindow()
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
+        Log.i(TAG, "TextureView size changed: ${oldw}x$oldh -> ${w}x$h")
         val asset = modelViewer.asset ?: return
         val bounds = asset.boundingBox
         val center = bounds.center
@@ -154,7 +153,6 @@ class FilamentBoardView(context: Context) : TextureView(context),
         val upAxis = remaining.maxByOrNull { half[it] } ?: remaining[0]
         val rightAxis = remaining.first { it != upAxis }
         frameCamera(center, half, normalAxis, upAxis, rightAxis)
-        Log.i(TAG, "Surface resized; camera reframed: $cameraDescription")
     }
 
     override fun doFrame(frameTimeNanos: Long) {
@@ -174,9 +172,9 @@ class FilamentBoardView(context: Context) : TextureView(context),
                 Log.i(
                     TAG,
                     "Render: frames=$renderedFrames swapChain=${modelViewer.swapChain != null} " +
-                        "textureAvailable=$isAvailable progress=$lastLoadProgress " +
-                        "entities=$modelEntityCount renderables=$modelRenderableCount " +
-                        "camera=$cameraDescription bounds=$modelBounds"
+                        "textureAvailable=$isAvailable textureSize=${width}x$height " +
+                        "progress=$lastLoadProgress entities=$modelEntityCount " +
+                        "renderables=$modelRenderableCount camera=$cameraDescription"
                 )
             }
         } catch (error: Exception) {
