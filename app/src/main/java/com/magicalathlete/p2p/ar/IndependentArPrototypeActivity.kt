@@ -956,10 +956,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             // keeping +Z outward toward the camera. Convert between them with a
             // proper 180-degree rotation around Z: Q = diag(-1,-1,1).
             // Flipping X together with Y preserves handedness (det=+1).
-            val rawRotation = selected.rotation
-            val displayRotation = Array(3) { row ->
-                doubleArrayOf(-rawRotation[row][0], -rawRotation[row][1], rawRotation[row][2])
-            }
+            val displayRotation = ArPoseTransform.correctAprilTagBoardRotation(selected.rotation)
             val displayRotationMat = Mat(3, 3, CvType.CV_64F).apply {
                 put(0, 0, *displayRotation.flatMap { it.toList() }.toDoubleArray())
             }
