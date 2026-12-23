@@ -541,6 +541,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                         uiDispatchLatencyMaxMs = max(uiDispatchLatencyMaxMs, latencyMs)
                     }
                     axisOverlay.updatePose(latest.pose.axisPoints, latest.pose.boardPoints, latest.width, latest.height, latest.frameStartNs)
+                    openGlBoardView.updateCameraIntrinsics(latest.pose.fx, latest.pose.fy, latest.pose.cx, latest.pose.cy, latest.pose.cameraWidth, latest.pose.cameraHeight)
                     openGlBoardView.updatePose(
                         ArPoseTransform.toOpenGlModelMatrix(
                             latest.pose.quaternion,
@@ -575,7 +576,13 @@ class IndependentArPrototypeActivity : ComponentActivity() {
         val translationY: Double,
         val translationZ: Double,
         val projectedCrossSign: Int,
-        val orbitAzimuthDegrees: Double?
+        val orbitAzimuthDegrees: Double?,
+        val fx: Float,
+        val fy: Float,
+        val cx: Float,
+        val cy: Float,
+        val cameraWidth: Int,
+        val cameraHeight: Int
     )
 
     private fun resetRotationTest() {
@@ -1048,7 +1055,13 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                 axisPoints, boardPoints, diagnostic, rotationMatrixToQuaternion(displayRotation),
                 reprojectionError, tx, ty, tz,
                 if (cross2d > 0.0) 1 else if (cross2d < 0.0) -1 else 0,
-                orbitAzimuth
+                orbitAzimuth,
+                cameraMatrix.get(0, 0)[0].toFloat(),
+                cameraMatrix.get(1, 1)[0].toFloat(),
+                cameraMatrix.get(0, 2)[0].toFloat(),
+                cameraMatrix.get(1, 2)[0].toFloat(),
+                if (rotationDegrees == 90 || rotationDegrees == 270) rawHeight else rawWidth,
+                if (rotationDegrees == 90 || rotationDegrees == 270) rawWidth else rawHeight
             ).also {
                 // Release both candidate sets after all projections are complete.
                 candidateRvecs.forEach { it.release() }
