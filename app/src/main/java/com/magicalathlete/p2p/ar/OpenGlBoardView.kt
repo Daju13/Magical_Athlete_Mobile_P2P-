@@ -39,6 +39,13 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
 
     fun diagnostics(): String = boardRenderer.diagnostics()
 
+    /** Updates the board pose from the latest OpenCV camera-from-marker transform. */
+    fun updatePose(cameraFromMarker: FloatArray) {
+        if (cameraFromMarker.size != 16) return
+        val snapshot = cameraFromMarker.copyOf()
+        queueEvent { boardRenderer.setModelMatrix(snapshot) }
+    }
+
     override fun onPause() { super.onPause() }
 
     private class BoardRenderer(private val context: Context) : Renderer {
@@ -58,6 +65,7 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
         private val model = FloatArray(16)
         private val mvp = FloatArray(16)
         private val viewProjection = FloatArray(16)
+        @Volatile private var poseAvailable = false
         private var positionHandle = -1
         private var uvHandle = -1
         private var mvpHandle = -1
@@ -144,8 +152,7 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
             if (program == 0 || indexCount == 0 || textureId == 0) return
             GLES20.glUseProgram(program)
-            Matrix.setIdentityM(model, 0)
-            Matrix.multiplyMM(viewProjection, 0, projection, 0, view, 0)
+            if (!poseAvailable) return\n            Matrix.multiplyMM(viewProjection, 0, projection, 0, view, 0)
             Matrix.multiplyMM(mvp, 0, viewProjection, 0, model, 0)
             GLES20.glUniformMatrix4fv(mvpHandle, 1, false, mvp, 0)
 
@@ -171,8 +178,13 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
             }
         }
 
+        fun setModelMatrix(matrix: FloatArray) {
+            System.arraycopy(matrix, 0, model, 0, 16)
+            poseAvailable = true
+        }
+
         fun diagnostics(): String =
-            "OpenGL ES 3 viewport=${width}x$height frames=$frameCount $assetStatus error=$lastError"
+            "OpenGL ES 3 viewport=${width}x$height frames=$frameCount pose=${if (poseAvailable) "6DoF" else "aguardando pose"} $assetStatus error=$lastError"
 
         private fun linkProgram(vertex: String, fragment: String): Int {
             val vs = compileShader(GLES20.GL_VERTEX_SHADER, vertex)
