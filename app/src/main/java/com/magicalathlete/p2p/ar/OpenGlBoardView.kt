@@ -74,6 +74,7 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
         private var runnerIndexBuffer = 0
         private var runnerIndexCount = 0
         private var runnerPositions = FloatArray(0)
+        private var runnerPivotPosition = FloatArray(3)
         private var runnerStatus = "runner aguardando"
         private val runnerPlacement = FloatArray(16)
         private val runnerModel = FloatArray(16)
@@ -161,6 +162,7 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
                 runnerUvBuffer = buffers[1]
                 runnerIndexBuffer = buffers[2]
                 runnerPositions = asset.positions
+                runnerPivotPosition = asset.pivotPosition
                 uploadFloatBuffer(GLES30.GL_ARRAY_BUFFER, runnerVertexBuffer, runnerPositions)
                 uploadFloatBuffer(GLES30.GL_ARRAY_BUFFER, runnerUvBuffer, asset.uvs)
                 val indexData = ByteBuffer.allocateDirect(asset.indices.size * 2)
@@ -230,24 +232,17 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
             GLES20.glDisableVertexAttribArray(uvHandle)
 
             if (runnerIndexCount > 0 && runnerTextureId != 0) {
-                // The board frame maps +Y toward the back side. GlbRunnerAsset
-                // rotates the runner 180° around X, so its feet are now at maximum Y
-                // and its body extends toward the visible side. Center the footprint
-                // and anchor that maximum-Y foot plane to the board's top surface.
-                val runnerMin = FloatArray(3) { Float.POSITIVE_INFINITY }
-                val runnerMax = FloatArray(3) { Float.NEGATIVE_INFINITY }
-                for (i in runnerPositions.indices step 3) {
-                    for (axis in 0..2) {
-                        runnerMin[axis] = minOf(runnerMin[axis], runnerPositions[i + axis])
-                        runnerMax[axis] = maxOf(runnerMax[axis], runnerPositions[i + axis])
-                    }
-                }
+                // The GLB mesh-node origin is authored at the runner's feet.
+                // GlbRunnerAsset exposes that pivot after node translation and the
+                // Blender-Z-up -> board-Y-up axis conversion. Place that exact point
+                // on the board top; do not use the mesh center or max-Y bound.
+                val pivot = runnerPivotPosition
                 Matrix.setIdentityM(runnerPlacement, 0)
                 Matrix.translateM(
                     runnerPlacement, 0,
-                    -(runnerMin[0] + runnerMax[0]) * 0.5f,
-                    BOARD_TOP_Y + RUNNER_CLEARANCE - runnerMax[1],
-                    -(runnerMin[2] + runnerMax[2]) * 0.5f
+                    -pivot[0],
+                    BOARD_TOP_Y + RUNNER_CLEARANCE - pivot[1],
+                    -pivot[2]
                 )
                 Matrix.multiplyMM(runnerModel, 0, model, 0, runnerPlacement, 0)
                 Matrix.multiplyMM(runnerMvp, 0, viewProjection, 0, runnerModel, 0)
@@ -344,7 +339,7 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
             private const val RUNNER_ASSET_PATH = "ar/runners/3Drunner_alchemist.glb"
             // Bounds read from the current board GLB POSITION accessor.
             private const val BOARD_TOP_Y = 0.00986618f
-            private const val RUNNER_CLEARANCE = 0.010f
+            private const val RUNNER_CLEARANCE = 0.0005f
             private const val VERTEX_SHADER = """
                 uniform mat4 uMvp;
                 attribute vec3 aPosition;
