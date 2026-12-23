@@ -23,9 +23,12 @@ internal object RunnerFootPivot {
 
         var minY = Float.POSITIVE_INFINITY
         for (i in positions.indices step 3) {
-            val y = positions[i + 1]
-            require(y.isFinite()) { "Runner vertex contains a non-finite Y coordinate" }
-            minY = minOf(minY, y)
+            require(
+                positions[i].isFinite() &&
+                    positions[i + 1].isFinite() &&
+                    positions[i + 2].isFinite()
+            ) { "Runner vertex contains a non-finite coordinate" }
+            minY = minOf(minY, positions[i + 1])
         }
 
         var sumX = 0.0
@@ -34,9 +37,6 @@ internal object RunnerFootPivot {
         val contactLimit = minY + contactToleranceMeters
         for (i in positions.indices step 3) {
             if (positions[i + 1] <= contactLimit) {
-                require(positions[i].isFinite() && positions[i + 2].isFinite()) {
-                    "Runner contact vertex contains a non-finite coordinate"
-                }
                 sumX += positions[i]
                 sumZ += positions[i + 2]
                 contactCount++
