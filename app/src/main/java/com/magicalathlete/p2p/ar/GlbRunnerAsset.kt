@@ -34,7 +34,7 @@ internal data class GlbRunnerAsset(
                 val chunk = ByteArray(length)
                 input.get(chunk)
                 when (type) {
-                    0x4E4F534A -> json = JSONObject(String(chunk, Charsets.UTF_8).trimEnd('\\u0000', ' ', '\\n', '\\r'))
+                    0x4E4F534A -> json = JSONObject(String(chunk, Charsets.UTF_8).trimEnd('\u0000', ' ', '\n', '\r'))
                     0x004E4942 -> binary = chunk
                 }
             }
