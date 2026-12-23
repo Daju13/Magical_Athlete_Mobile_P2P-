@@ -95,6 +95,9 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
             GLES20.glUseProgram(program)
             Matrix.setLookAtM(view, 0, 0f, 0f, 3.2f, 0f, 0f, 0f, 0f, 1f, 0f)
             Matrix.setIdentityM(model, 0)
+            // Keep the diagnostic object compact in portrait layouts. This is
+            // only the test cube scale; imported game assets retain their own units.
+            Matrix.scaleM(model, 0, 0.28f, 0.28f, 0.28f)
             val angle = (System.nanoTime() / 40_000_000L % 360L).toFloat()
             Matrix.rotateM(model, 0, angle, 0.35f, 1f, 0.15f)
             val pv = FloatArray(16)
