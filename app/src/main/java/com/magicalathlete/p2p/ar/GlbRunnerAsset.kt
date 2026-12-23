@@ -123,11 +123,15 @@ internal data class GlbRunnerAsset(
                 positions[i + 1] = positions[i + 1] * scale[1] + translation[1]
                 positions[i + 2] = positions[i + 2] * scale[2] + translation[2]
 
-                // The runner asset's forward direction is -Z. Apply a proper 180-degree
-                // yaw around local Y so it faces +Z, while keeping Y unchanged (Y-up).
-                // This is a rotation, not a reflection: feet height and authored scale remain intact.
+                // The AR board frame maps local +Y to the back side of the board
+                // (away from the camera). The runner's authored +Y is its body-up axis,
+                // so invert Y to make the body extend toward the visible/front side.
+                // The paired X/Z sign changes below keep this a proper rotation (det = +1),
+                // not a reflection. The renderer anchors the transformed maximum-Y (feet)
+                // to the board surface.
                 positions[i] = -positions[i]
-                positions[i + 2] = -positions[i + 2]
+                positions[i + 1] = -positions[i + 1]
+                positions[i + 2] = positions[i + 2]
             }
             return GlbRunnerAsset(positions, uvs, indices, textureBytes, scale, translation, alphaBlend)
         }
