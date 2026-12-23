@@ -5,6 +5,26 @@ import org.junit.Test
 
 class ArPoseTransformTest {
     @Test
+    fun aprilTagCorrectionKeepsOutwardNormalAndRightHandedFrame() {
+        val rawFrontalRotation = arrayOf(
+            doubleArrayOf(1.0, 0.0, 0.0),
+            doubleArrayOf(0.0, -1.0, 0.0),
+            doubleArrayOf(0.0, 0.0, -1.0)
+        )
+
+        val corrected = ArPoseTransform.correctAprilTagBoardRotation(rawFrontalRotation)
+
+        assertEquals(-1.0, corrected[0][0], 0.000001)
+        assertEquals(1.0, corrected[1][1], 0.000001)
+        assertEquals(-1.0, corrected[2][2], 0.000001)
+        val determinant =
+            corrected[0][0] * (corrected[1][1] * corrected[2][2] - corrected[1][2] * corrected[2][1]) -
+            corrected[0][1] * (corrected[1][0] * corrected[2][2] - corrected[1][2] * corrected[2][0]) +
+            corrected[0][2] * (corrected[1][0] * corrected[2][1] - corrected[1][1] * corrected[2][0])
+        assertEquals(1.0, determinant, 0.000001)
+    }
+
+    @Test
     fun runnerUpAxisFollowsOutwardBoardNormal() {
         // Frontal marker pose after the corrected 180-degree Z board-frame
         // conversion: the marker's +Z normal points toward the camera.
