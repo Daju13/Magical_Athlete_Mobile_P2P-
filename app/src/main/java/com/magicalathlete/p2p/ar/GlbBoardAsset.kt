@@ -82,7 +82,12 @@ internal data class GlbBoardAsset(
             }
 
             val positions = accessorFloats(positionAccessor, 3)
-            val uvs = accessorFloats(uvAccessor, 2)
+            // The board's authored texture is mirrored horizontally in the
+            // current OpenGL camera/marker convention. Correct the sampling
+            // coordinates only: keep mesh vertices, marker pose and scale intact.
+            val uvs = accessorFloats(uvAccessor, 2).apply {
+                for (i in indices step 2) this[i] = 1f - this[i]
+            }
             val indexAccessorIndex = primitive.optInt("indices", -1)
             val indices = if (indexAccessorIndex >= 0) {
                 val accessor = accessors.getJSONObject(indexAccessorIndex)
