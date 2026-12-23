@@ -968,13 +968,15 @@ class IndependentArPrototypeActivity : ComponentActivity() {
 
             val boardWidth = BOARD_WIDTH_METERS
             val boardHeight = boardWidth * BOARD_SVG_HEIGHT / BOARD_SVG_WIDTH
-            // Bitmap corners remain TL, TR, BR, BL. In the corrected board frame,
-            // +Y points down the printed face and +Z points out toward the camera.
+            // Keep the bitmap corner order TL, TR, BR, BL. This is a right-handed
+            // board frame: +Y points down the printed face, +Z points outward, and
+            // +X therefore points toward image-left. Reverse X on the corner points
+            // so the projected bitmap keeps its normal visual orientation.
             val boardObjectPoints = MatOfPoint3f(
-                Point3(-boardWidth / 2.0, -boardHeight / 2.0, 0.0),
                 Point3(boardWidth / 2.0, -boardHeight / 2.0, 0.0),
-                Point3(boardWidth / 2.0, boardHeight / 2.0, 0.0),
-                Point3(-boardWidth / 2.0, boardHeight / 2.0, 0.0)
+                Point3(-boardWidth / 2.0, -boardHeight / 2.0, 0.0),
+                Point3(-boardWidth / 2.0, boardHeight / 2.0, 0.0),
+                Point3(boardWidth / 2.0, boardHeight / 2.0, 0.0)
             )
             val projectedBoard = MatOfPoint2f()
             Calib3d.projectPoints(boardObjectPoints, displayRvec, tvec, cameraMatrix, distortion, projectedBoard)
