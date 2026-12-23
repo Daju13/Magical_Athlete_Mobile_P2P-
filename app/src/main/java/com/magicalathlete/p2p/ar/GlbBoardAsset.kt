@@ -95,12 +95,10 @@ internal data class GlbBoardAsset(
                 .map { positions[it * 3 + 1] }
             require(topFaceY.isNotEmpty()) { "Board has no upward-facing top surface (+Y normal)" }
             val topSurfaceY = topFaceY.average().toFloat()
-            // The board's authored texture is mirrored horizontally in the
-            // current OpenGL camera/marker convention. Correct the sampling
-            // coordinates only: keep mesh vertices, marker pose and scale intact.
-            val uvs = accessorFloats(uvAccessor, 2).apply {
-                for (i in indices step 2) this[i] = 1f - this[i]
-            }
+            // Keep the GLB's authored UVs unchanged. The corrected board-frame
+            // transform handles the horizontal axis orientation consistently for
+            // both the mesh and its texture coordinates.
+            val uvs = accessorFloats(uvAccessor, 2)
             val indexAccessorIndex = primitive.optInt("indices", -1)
             val indices = if (indexAccessorIndex >= 0) {
                 val accessor = accessors.getJSONObject(indexAccessorIndex)
