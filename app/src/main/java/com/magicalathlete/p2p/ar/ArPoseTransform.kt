@@ -6,9 +6,9 @@ package com.magicalathlete.p2p.ar
  * OpenCV camera coordinates: +X right, +Y down, +Z forward.
  * OpenGL camera coordinates: +X right, +Y up, -Z forward.
  *
- * The marker pose quaternion is the app's corrected marker orientation. The
- * board GLB is authored in XZ with Y as thickness, so its local basis is mapped
- * onto the marker plane without changing vertex coordinates or scale.
+ * The marker pose quaternion is the corrected board-frame orientation:
+ * marker +Y points down the printed face and marker +Z points outward toward
+ * the camera. The board GLB uses local +Y as its top-face normal.
  */
 internal object ArPoseTransform {
     fun toOpenGlModelMatrix(
@@ -34,16 +34,18 @@ internal object ArPoseTransform {
         val r21 = 2.0 * (y * z + x * w)
         val r22 = 1.0 - 2.0 * (x * x + y * y)
 
-        // GLB local axes -> corrected AprilTag axes:
-        // local +X -> marker +X; local +Y -> marker -Z; local +Z -> marker +Y.
-        // Then convert OpenCV camera coordinates to OpenGL camera coordinates.
-        val c0x = r00
-        val c0y = -r10
-        val c0z = -r20
+        // GLB local axes -> corrected board axes:
+        // local +X -> marker -X; local +Y -> marker +Z (outward);
+        // local +Z -> marker +Y (down the printed face).
+        // This is a proper rotation. Then convert OpenCV camera coordinates
+        // (+X right, +Y down, +Z forward) to OpenGL (+X right, +Y up, -Z forward).
+        val c0x = -r00
+        val c0y = r10
+        val c0z = r20
 
-        val c1x = -r02
-        val c1y = r12
-        val c1z = r22
+        val c1x = r02
+        val c1y = -r12
+        val c1z = -r22
 
         val c2x = r01
         val c2y = -r11
