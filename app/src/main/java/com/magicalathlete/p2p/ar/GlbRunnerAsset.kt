@@ -125,18 +125,17 @@ internal data class GlbRunnerAsset(
                 positions[i + 1] = positions[i + 1] * scale[1] + translation[1]
                 positions[i + 2] = positions[i + 2] * scale[2] + translation[2]
 
-                // The runner's authored forward axis is -Z; the board frame also
-                // maps local +Y to the back side (away from the camera). Rotate 180°
-                // around local X: Y and Z change sign, X stays unchanged. This is a
-                // proper rotation (det = +1), not a reflection. The renderer anchors
-                // the transformed maximum-Y (feet) to the visible board surface.
-                positions[i + 1] = -positions[i + 1]
+                // glTF export has already converted Blender Z-up to glTF Y-up.
+                // Keep Y positive so the runner grows AWAY from the board surface.
+                // The board convention requires the runner's forward direction to
+                // use -Z, so rotate 180 degrees around Y (X and Z flip; Y is kept).
+                // This is a proper rotation (det = +1), not a reflection.
+                positions[i] = -positions[i]
                 positions[i + 2] = -positions[i + 2]
             }
-            // The Blender mesh origin is the runner's foot pivot. Apply the same
-            // 180-degree X conversion to that origin so the renderer can place the
-            // pivot itself on the board instead of guessing from mesh bounds.
-            val pivotPosition = floatArrayOf(translation[0], -translation[1], -translation[2])
+            // Apply the exact same 180-degree Y rotation to the authored node origin.
+            // The origin is the foot pivot; its Y coordinate must never be negated.
+            val pivotPosition = floatArrayOf(-translation[0], translation[1], -translation[2])
             return GlbRunnerAsset(positions, uvs, indices, textureBytes, scale, translation, alphaBlend, pivotPosition)
         }
     }
