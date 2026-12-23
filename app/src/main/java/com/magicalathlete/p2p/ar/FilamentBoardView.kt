@@ -6,21 +6,23 @@ import android.view.Choreographer
 import android.view.TextureView
 import com.google.android.filament.View
 import com.google.android.filament.android.UiHelper
-import com.google.android.filament.utils.Manipulator
 import com.google.android.filament.utils.ModelViewer
 import com.google.android.filament.utils.Utils
 import java.nio.ByteBuffer
+import kotlin.math.atan
 import kotlin.math.max
+import kotlin.math.tan
 
 /**
- * Standalone Filament diagnostic renderer.
+ * Diagnostic GLB renderer.
  *
- * Filament 1.57.1 substitutes a default orbit manipulator when null is passed.
- * ModelViewer.render() applies that manipulator camera every frame, overwriting
- * camera.lookAt() calls made by the application. Use an explicit manipulator.
+ * The GLB is never normalized or transformed. Its measured bounding box is used
+ * only to aim the Filament camera at the thinnest-axis face, which is the most
+ * reliable way to identify the board plane when the export's local axes differ.
  *
- * The GLB remains untouched: no unit-cube normalization, root transform,
- * geometry edits, or scale changes.
+ * Passing manipulator=null is intentional: ModelViewer then does not overwrite
+ * the camera with an orbit controller on every frame. The camera is configured
+ * directly after the GLB has loaded.
  */
 class FilamentBoardView(context: Context) : TextureView(context),
     Choreographer.FrameCallback {
@@ -39,23 +41,16 @@ class FilamentBoardView(context: Context) : TextureView(context),
     @Volatile private var modelBounds = "indisponível"
     @Volatile private var modelEntityCount = 0
     @Volatile private var modelRenderableCount = 0
+    @Volatile private var cameraDescription = "aguardando GLB"
 
     init {
         isOpaque = false
-
-        val cameraManipulator = Manipulator.Builder()
-            .targetPosition(0.0f, 0.0f, 0.0f)
-            .orbitHomePosition(0.0f, 0.0f, CAMERA_HOME_DISTANCE)
-            .upVector(0.0f, 1.0f, 0.0f)
-            .fovDegrees(CAMERA_FOV_DEGREES)
-            .farPlane(CAMERA_FAR_PLANE)
-            .viewport(1, 1)
-            .build(Manipulator.Mode.ORBIT)
-
+        // Explicit null disables the default orbit manipulator. This lets the
+        // bounding-box camera below remain in control on every rendered frame.
         modelViewer = ModelViewer(
             textureView = this,
             uiHelper = uiHelper,
-            manipulator = cameraManipulator
+            manipulator = null
         )
         modelViewer.view.blendMode = View.BlendMode.TRANSLUCENT
         modelViewer.scene.skybox = null
@@ -72,22 +67,23 @@ class FilamentBoardView(context: Context) : TextureView(context),
             val bounds = asset.boundingBox
             val center = bounds.center
             val half = bounds.halfExtent
-            val extent = max(half[0], max(half[1], half[2]))
+            val h = FloatArray(3) { kotlin.math.abs(half[it]) }
+            val normalAxis = (0..2).minByOrNull { h[it] } ?: 2
+            val remaining = (0..2).filter { it != normalAxis }
+            val upAxis = remaining.maxByOrNull { h[it] } ?: remaining[0]
+            val rightAxis = remaining.first { it != upAxis }
+
             modelEntityCount = asset.entities.size
             modelRenderableCount = asset.renderableEntities.size
             modelBounds = "center=(${center[0]},${center[1]},${center[2]}) " +
                 "half=(${half[0]},${half[1]},${half[2]})"
             modelLoaded = true
 
+            frameCamera(center, h, normalAxis, upAxis, rightAxis)
             Log.i(
                 TAG,
-                "GLB created: entities=$modelEntityCount renderables=$modelRenderableCount " +
-                    "bounds=$modelBounds maxHalfExtent=$extent"
-            )
-            Log.i(
-                TAG,
-                "Camera manipulator: target=(0,0,0), home=(0,0,$CAMERA_HOME_DISTANCE), " +
-                    "FOV=$CAMERA_FOV_DEGREES"
+                "GLB loaded: entities=$modelEntityCount renderables=$modelRenderableCount " +
+                    "bounds=$modelBounds camera=$cameraDescription"
             )
         } catch (error: Exception) {
             modelLoaded = false
@@ -96,12 +92,44 @@ class FilamentBoardView(context: Context) : TextureView(context),
         }
     }
 
+    private fun frameCamera(
+        center: FloatArray,
+        half: FloatArray,
+        normalAxis: Int,
+        upAxis: Int,
+        rightAxis: Int
+    ) {
+        val aspect = if (height > 0 && width > 0) width.toDouble() / height else 0.65
+        val focalLength = modelViewer.cameraFocalLength.toDouble()
+        val sensorHalfHeight = 12.0 // ModelViewer's default 24 mm sensor, half-height.
+        val verticalFov = 2.0 * atan(sensorHalfHeight / focalLength)
+        val horizontalFov = 2.0 * atan(tan(verticalFov / 2.0) * aspect.coerceAtLeast(0.1))
+        val distanceForHeight = half[upAxis] / tan(verticalFov / 2.0)
+        val distanceForWidth = half[rightAxis] / tan(horizontalFov / 2.0)
+        val distance = max(distanceForHeight, distanceForWidth) * CAMERA_MARGIN
+
+        val eye = DoubleArray(3) { center[it].toDouble() }
+        val target = DoubleArray(3) { center[it].toDouble() }
+        val up = DoubleArray(3)
+        eye[normalAxis] += distance
+        up[upAxis] = 1.0
+
+        modelViewer.camera.lookAt(
+            eye[0], eye[1], eye[2],
+            target[0], target[1], target[2],
+            up[0], up[1], up[2]
+        )
+        cameraDescription = "normalAxis=$normalAxis upAxis=$upAxis rightAxis=$rightAxis " +
+            "distance=${"%.2f".format(java.util.Locale.US, distance)} aspect=${"%.3f".format(java.util.Locale.US, aspect)}"
+    }
+
     fun isModelLoaded(): Boolean = modelLoaded
 
     fun diagnostics(): String =
         "loaded=$modelLoaded entities=$modelEntityCount renderables=$modelRenderableCount " +
             "textureAvailable=$isAvailable size=${width}x$height frames=$renderedFrames " +
-            "progress=$lastLoadProgress bounds=$modelBounds error=${renderError ?: "none"}"
+            "progress=$lastLoadProgress bounds=$modelBounds camera=$cameraDescription " +
+            "error=${renderError ?: "none"}"
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
@@ -115,30 +143,40 @@ class FilamentBoardView(context: Context) : TextureView(context),
         super.onDetachedFromWindow()
     }
 
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        val asset = modelViewer.asset ?: return
+        val bounds = asset.boundingBox
+        val center = bounds.center
+        val half = FloatArray(3) { kotlin.math.abs(bounds.halfExtent[it]) }
+        val normalAxis = (0..2).minByOrNull { half[it] } ?: 2
+        val remaining = (0..2).filter { it != normalAxis }
+        val upAxis = remaining.maxByOrNull { half[it] } ?: remaining[0]
+        val rightAxis = remaining.first { it != upAxis }
+        frameCamera(center, half, normalAxis, upAxis, rightAxis)
+        Log.i(TAG, "Surface resized; camera reframed: $cameraDescription")
+    }
+
     override fun doFrame(frameTimeNanos: Long) {
         if (destroyed || !isAttachedToWindow) {
             frameLoopRunning = false
             return
         }
-
         try {
             modelViewer.render(frameTimeNanos)
             renderedFrames++
             lastLoadProgress = modelViewer.progress
-
             if (renderedFrames == 1L || renderedFrames % DIAGNOSTIC_LOG_INTERVAL == 0L) {
-                val asset = modelViewer.asset
-                if (asset != null) {
-                    modelRenderableCount = asset.renderableEntities.size
+                modelViewer.asset?.let { asset ->
                     modelEntityCount = asset.entities.size
+                    modelRenderableCount = asset.renderableEntities.size
                 }
                 Log.i(
                     TAG,
-                    "Render diagnostic: frames=$renderedFrames " +
-                        "swapChain=${modelViewer.swapChain != null} " +
+                    "Render: frames=$renderedFrames swapChain=${modelViewer.swapChain != null} " +
                         "textureAvailable=$isAvailable progress=$lastLoadProgress " +
                         "entities=$modelEntityCount renderables=$modelRenderableCount " +
-                        "bounds=$modelBounds"
+                        "camera=$cameraDescription bounds=$modelBounds"
                 )
             }
         } catch (error: Exception) {
@@ -147,7 +185,6 @@ class FilamentBoardView(context: Context) : TextureView(context),
             frameLoopRunning = false
             return
         }
-
         Choreographer.getInstance().postFrameCallback(this)
     }
 
@@ -173,12 +210,9 @@ class FilamentBoardView(context: Context) : TextureView(context),
 
     companion object {
         init { Utils.init() }
-
         private const val TAG = "FilamentBoardView"
         private const val BOARD_ASSET_PATH = "ar/board/mildmile3Dboard.glb"
-        private const val CAMERA_HOME_DISTANCE = 8.0f
-        private const val CAMERA_FOV_DEGREES = 55.0f
-        private const val CAMERA_FAR_PLANE = 100.0f
+        private const val CAMERA_MARGIN = 1.35
         private const val DIAGNOSTIC_LOG_INTERVAL = 120L
     }
 }
