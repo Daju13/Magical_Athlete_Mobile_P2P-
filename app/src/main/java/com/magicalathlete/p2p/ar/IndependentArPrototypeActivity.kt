@@ -951,14 +951,14 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                 )
             }
 
-            // OpenCV IPPE_SQUARE uses the conventional marker frame (+Y up, +Z
-            // away from the printed face). The app's board frame is defined with
-            // +Y down on the printed surface and +Z out of the face toward camera.
-            // Convert by a proper 180-degree rotation around X: Q = diag(1,-1,-1).
-            // This preserves handedness (det=+1); it is NOT a mirror/reflection.
+            // OpenCV IPPE_SQUARE uses +Y up and +Z outward from the printed face.
+            // The board frame used by the GLB uses +Y down the printed face while
+            // keeping +Z outward toward the camera. Convert between them with a
+            // proper 180-degree rotation around Z: Q = diag(-1,-1,1).
+            // Flipping X together with Y preserves handedness (det=+1).
             val rawRotation = selected.rotation
             val displayRotation = Array(3) { row ->
-                doubleArrayOf(rawRotation[row][0], -rawRotation[row][1], -rawRotation[row][2])
+                doubleArrayOf(-rawRotation[row][0], -rawRotation[row][1], rawRotation[row][2])
             }
             val displayRotationMat = Mat(3, 3, CvType.CV_64F).apply {
                 put(0, 0, *displayRotation.flatMap { it.toList() }.toDoubleArray())
