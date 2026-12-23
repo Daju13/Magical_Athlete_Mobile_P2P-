@@ -66,7 +66,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
     private lateinit var statusView: TextView
     private lateinit var trackingView: TextView
     private lateinit var axisOverlay: AxisOverlayView
-    private lateinit var filamentBoardView: FilamentBoardView
+    private lateinit var openGlBoardView: OpenGlBoardView
     private lateinit var analysisExecutor: ExecutorService
     private val processingFrame = AtomicBoolean(false)
     private val pendingPoseUi = AtomicReference<PendingPoseUi?>(null)
@@ -226,7 +226,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             implementationMode = PreviewView.ImplementationMode.COMPATIBLE
             scaleType = PreviewView.ScaleType.FILL_CENTER
         }
-        filamentBoardView = FilamentBoardView(this)
+        openGlBoardView = OpenGlBoardView(this)
         axisOverlay = AxisOverlayView(this, null)
         statusView = TextView(this).apply {
             text = "Inicializando OpenCV e câmera…"
@@ -250,7 +250,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.MATCH_PARENT
         ))
-        root.addView(filamentBoardView, FrameLayout.LayoutParams(
+        root.addView(openGlBoardView, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.MATCH_PARENT
         ))
@@ -295,6 +295,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (::openGlBoardView.isInitialized) openGlBoardView.onResume()
         val sensor = gyroSensor
         if (sensor != null && !gyroRegistered) {
             gyroRegistered = sensorManager.registerListener(gyroListener, sensor, SensorManager.SENSOR_DELAY_GAME)
@@ -302,6 +303,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        if (::openGlBoardView.isInitialized) openGlBoardView.onPause()
         if (gyroRegistered) {
             sensorManager.unregisterListener(gyroListener)
             gyroRegistered = false
@@ -344,11 +346,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                     preview,
                     analysis
                 )
-                statusView.text = if (filamentBoardView.isModelLoaded()) {
-                    "Filament: tabuleiro GLB carregado na escala original. Aponte para AprilTag 36h11 ID 0 (15 cm)."
-                } else {
-                    "Câmera ativa, mas o tabuleiro GLB não foi carregado. Verifique o log FilamentBoardView."
-                }
+                statusView.text = "OpenGL ES 3 ativo: cubo de diagnóstico. Tracking AprilTag preservado; próxima etapa: importar GLB."
             } catch (error: Exception) {
                 statusView.text =
                     "Não foi possível iniciar a câmera: ${error.javaClass.simpleName}: ${error.message}"
@@ -1158,6 +1156,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
     }
     override fun onDestroy() {
         cameraProvider?.unbindAll()
+        if (::openGlBoardView.isInitialized) openGlBoardView.onPause()
         if (aprilTagDetectorPtr != 0L) {
             AprilTagDetectorJNI.releaseApriltagDetector(aprilTagDetectorPtr)
             aprilTagDetectorPtr = 0L
