@@ -4,7 +4,6 @@ import android.content.Context
 import android.util.Log
 import android.view.Choreographer
 import android.view.TextureView
-import com.google.android.filament.IndirectLight
 import com.google.android.filament.View
 import com.google.android.filament.android.UiHelper
 import com.google.android.filament.utils.Manipulator
@@ -42,7 +41,6 @@ class FilamentBoardView(context: Context) : TextureView(context),
     @Volatile private var modelEntityCount = 0
     @Volatile private var modelRenderableCount = 0
     @Volatile private var cameraDescription = "target=(0,0,-4)"
-    private var ambientLight: IndirectLight? = null
 
     init {
         isOpaque = false
@@ -59,13 +57,6 @@ class FilamentBoardView(context: Context) : TextureView(context),
             }
         modelViewer.view.blendMode = View.BlendMode.TRANSLUCENT
         modelViewer.scene.skybox = null
-
-        // Neutral ambient irradiance complements ModelViewer's built-in sun.
-        ambientLight = IndirectLight.Builder()
-            .irradiance(1, doubleArrayOf(0.55, 0.55, 0.55))
-            .intensity(30_000.0f)
-            .build(modelViewer.engine)
-        modelViewer.scene.indirectLight = ambientLight
 
         modelViewer.cameraNear = 0.01f
         modelViewer.cameraFar = 100.0f
@@ -177,11 +168,6 @@ class FilamentBoardView(context: Context) : TextureView(context),
         destroyed = true
         stopFrameLoop()
         Log.i(TAG, "Releasing Filament: ${diagnostics()}")
-        ambientLight?.let {
-            modelViewer.scene.indirectLight = null
-            modelViewer.engine.destroyIndirectLight(it)
-            ambientLight = null
-        }
         modelViewer.destroy()
     }
 
