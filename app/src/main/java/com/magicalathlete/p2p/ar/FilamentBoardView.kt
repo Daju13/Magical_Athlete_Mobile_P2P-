@@ -1,11 +1,9 @@
 package com.magicalathlete.p2p.ar
 
 import android.content.Context
-import android.graphics.PixelFormat
 import android.util.Log
 import android.view.Choreographer
-import android.view.SurfaceHolder
-import android.view.SurfaceView
+import android.view.TextureView
 import com.google.android.filament.View
 import com.google.android.filament.android.UiHelper
 import com.google.android.filament.utils.ModelViewer
@@ -14,12 +12,16 @@ import java.nio.ByteBuffer
 import kotlin.math.max
 
 /**
- * Transparent Filament surface for the board GLB.
- * The asset is kept exactly as authored; only the viewer camera is configured.
- * AprilTag pose binding remains a separate integration step.
+ * Filament renderer hosted by TextureView so Android composes it in the normal
+ * View hierarchy. This avoids SurfaceView's separate-surface black seams over
+ * the CameraX preview on some device/GPU combinations.
+ *
+ * The GLB is loaded without changing its authored geometry, node transforms,
+ * or scale. Only the viewer camera is configured. AprilTag pose binding is
+ * deliberately deferred until this standalone render path is visible.
  */
-class FilamentBoardView(context: Context) : SurfaceView(context),
-    Choreographer.FrameCallback, SurfaceHolder.Callback {
+class FilamentBoardView(context: Context) : TextureView(context),
+    Choreographer.FrameCallback {
 
     private val uiHelper = UiHelper(UiHelper.ContextErrorPolicy.DONT_CHECK).apply {
         isOpaque = false
@@ -29,20 +31,17 @@ class FilamentBoardView(context: Context) : SurfaceView(context),
     @Volatile private var frameLoopRunning = false
     @Volatile private var destroyed = false
     @Volatile private var modelLoaded = false
-    @Volatile private var surfaceReady = false
     @Volatile private var renderError: String? = null
     @Volatile private var renderedFrames = 0L
-    @Volatile private var surfaceWidth = 0
-    @Volatile private var surfaceHeight = 0
     @Volatile private var modelBounds = "indisponível"
     @Volatile private var modelEntityCount = 0
 
     init {
-        setZOrderMediaOverlay(true)
-        holder.setFormat(PixelFormat.TRANSLUCENT)
-        holder.addCallback(this)
+        // TextureView participates in normal Android composition; no Z-order
+        // manipulation or separate SurfaceView buffer is required.
+        isOpaque = false
         modelViewer = ModelViewer(
-            surfaceView = this,
+            textureView = this,
             uiHelper = uiHelper,
             manipulator = null
         )
@@ -67,7 +66,7 @@ class FilamentBoardView(context: Context) : SurfaceView(context),
                 "half=(${half[0]},${half[1]},${half[2]})"
             Log.i(TAG, "GLB loaded: entities=$modelEntityCount bounds=$modelBounds")
 
-            // Camera-only framing; no GLB geometry, node transform, or scale changes.
+            // Camera-only framing. Never normalize or transform the source asset.
             val distance = extent * CAMERA_DISTANCE_FACTOR
             modelViewer.camera.lookAt(
                 center[0].toDouble(), center[1].toDouble(), (center[2] + distance).toDouble(),
@@ -86,47 +85,31 @@ class FilamentBoardView(context: Context) : SurfaceView(context),
     fun isModelLoaded(): Boolean = modelLoaded
 
     fun diagnostics(): String =
-        "GLB loaded=$modelLoaded entities=$modelEntityCount; surface=$surfaceReady " +
-            "${surfaceWidth}x$surfaceHeight; frames=$renderedFrames; " +
-            "bounds=$modelBounds; error=${renderError ?: "none"}"
+        "GLB loaded=$modelLoaded entities=$modelEntityCount; textureAvailable=$isAvailable " +
+            "size=${width}x$height; frames=$renderedFrames; bounds=$modelBounds; " +
+            "error=${renderError ?: "none"}"
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        Log.i(TAG, "View attached; starting Filament frame loop")
+        Log.i(TAG, "TextureView attached; starting Filament frame loop")
         startFrameLoop()
     }
 
     override fun onDetachedFromWindow() {
         stopFrameLoop()
-        Log.i(TAG, "View detached; Filament frame loop stopped")
+        Log.i(TAG, "TextureView detached; Filament frame loop stopped")
         super.onDetachedFromWindow()
     }
 
-    override fun surfaceCreated(holder: SurfaceHolder) {
-        surfaceReady = true
-        Log.i(TAG, "Surface created")
-        startFrameLoop()
-    }
-
-    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-        surfaceWidth = width
-        surfaceHeight = height
-        surfaceReady = true
-        Log.i(TAG, "Surface changed: format=$format size=${width}x$height")
-        startFrameLoop()
-    }
-
-    override fun surfaceDestroyed(holder: SurfaceHolder) {
-        surfaceReady = false
-        Log.i(TAG, "Surface destroyed")
-    }
-
     override fun doFrame(frameTimeNanos: Long) {
-        if (destroyed || !isAttachedToWindow || !surfaceReady) {
+        if (destroyed || !isAttachedToWindow) {
             frameLoopRunning = false
             return
         }
         try {
+            // ModelViewer/UiHelper owns TextureView's SurfaceTexture lifecycle.
+            // Rendering may begin before availability; the helper activates the
+            // swap chain when the TextureView surface is created.
             modelViewer.render(frameTimeNanos)
             renderedFrames++
         } catch (error: Exception) {
@@ -139,7 +122,7 @@ class FilamentBoardView(context: Context) : SurfaceView(context),
     }
 
     private fun startFrameLoop() {
-        if (frameLoopRunning || destroyed || !isAttachedToWindow || !surfaceReady) return
+        if (frameLoopRunning || destroyed || !isAttachedToWindow) return
         frameLoopRunning = true
         Choreographer.getInstance().postFrameCallback(this)
     }
@@ -154,7 +137,6 @@ class FilamentBoardView(context: Context) : SurfaceView(context),
         if (destroyed) return
         destroyed = true
         stopFrameLoop()
-        holder.removeCallback(this)
         modelViewer.destroy()
         Log.i(TAG, "Released. Final diagnostics: ${diagnostics()}")
     }
