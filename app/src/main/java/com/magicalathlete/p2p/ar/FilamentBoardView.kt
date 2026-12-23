@@ -41,7 +41,11 @@ class FilamentBoardView(context: Context) : SurfaceView(context),
         setZOrderMediaOverlay(true)
         holder.setFormat(PixelFormat.TRANSLUCENT)
         holder.addCallback(this)
-        modelViewer = ModelViewer(this, uiHelper, null)
+        modelViewer = ModelViewer(
+            surfaceView = this,
+            uiHelper = uiHelper,
+            manipulator = null
+        )
         modelViewer.view.blendMode = View.BlendMode.TRANSLUCENT
         modelViewer.scene.skybox = null
         loadBoardModel()
@@ -75,7 +79,7 @@ class FilamentBoardView(context: Context) : SurfaceView(context),
         } catch (error: Exception) {
             modelLoaded = false
             renderError = "load: ${error.javaClass.simpleName}: ${error.message}"
-            Log.e(TAG, "Unable to load board GLB", error)
+            Log.e(TAG, "Unable to load/render board GLB", error)
         }
     }
 
