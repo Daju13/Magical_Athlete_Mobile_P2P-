@@ -57,6 +57,7 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
         private val view = FloatArray(16)
         private val model = FloatArray(16)
         private val mvp = FloatArray(16)
+        private val viewProjection = FloatArray(16)
         private var positionHandle = -1
         private var uvHandle = -1
         private var mvpHandle = -1
@@ -65,6 +66,8 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
         override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
             GLES20.glClearColor(0f, 0f, 0f, 0f)
             GLES20.glEnable(GLES20.GL_DEPTH_TEST)
+            GLES20.glEnable(GLES20.GL_BLEND)
+            GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
             GLES20.glDisable(GLES20.GL_CULL_FACE)
             program = linkProgram(VERTEX_SHADER, FRAGMENT_SHADER)
             positionHandle = GLES20.glGetAttribLocation(program, "aPosition")
@@ -142,8 +145,8 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
             if (program == 0 || indexCount == 0 || textureId == 0) return
             GLES20.glUseProgram(program)
             Matrix.setIdentityM(model, 0)
-            Matrix.multiplyMM(mvp, 0, projection, 0, view, 0)
-            Matrix.multiplyMM(mvp, 0, mvp, 0, model, 0)
+            Matrix.multiplyMM(viewProjection, 0, projection, 0, view, 0)
+            Matrix.multiplyMM(mvp, 0, viewProjection, 0, model, 0)
             GLES20.glUniformMatrix4fv(mvpHandle, 1, false, mvp, 0)
 
             GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, vertexBuffer)
