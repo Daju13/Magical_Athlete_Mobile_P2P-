@@ -62,7 +62,7 @@ class FilamentBoardView(context: Context) : TextureView(context),
 
         // Neutral ambient irradiance complements ModelViewer's built-in sun.
         ambientLight = IndirectLight.Builder()
-            .irradiance(1, floatArrayOf(0.55f, 0.55f, 0.55f))
+            .irradiance(1, doubleArrayOf(0.55, 0.55, 0.55))
             .intensity(30_000.0f)
             .build(modelViewer.engine)
         modelViewer.scene.indirectLight = ambientLight
