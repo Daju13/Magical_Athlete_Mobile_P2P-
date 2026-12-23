@@ -152,7 +152,8 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
             if (program == 0 || indexCount == 0 || textureId == 0) return
             GLES20.glUseProgram(program)
-            if (!poseAvailable) return\n            Matrix.multiplyMM(viewProjection, 0, projection, 0, view, 0)
+            if (!poseAvailable) return
+            Matrix.multiplyMM(viewProjection, 0, projection, 0, view, 0)
             Matrix.multiplyMM(mvp, 0, viewProjection, 0, model, 0)
             GLES20.glUniformMatrix4fv(mvpHandle, 1, false, mvp, 0)
 
