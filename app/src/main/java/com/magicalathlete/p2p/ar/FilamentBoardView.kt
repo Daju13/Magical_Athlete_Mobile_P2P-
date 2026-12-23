@@ -4,22 +4,18 @@ import android.content.Context
 import android.util.Log
 import android.view.Choreographer
 import android.view.TextureView
+import com.google.android.filament.IndirectLight
 import com.google.android.filament.View
 import com.google.android.filament.android.UiHelper
+import com.google.android.filament.utils.Manipulator
 import com.google.android.filament.utils.ModelViewer
 import com.google.android.filament.utils.Utils
 import java.nio.ByteBuffer
-import kotlin.math.atan
-import kotlin.math.max
-import kotlin.math.tan
 
 /**
- * Diagnostic GLB renderer hosted in a TextureView.
- *
- * The GLB is never normalized or transformed. Its measured bounds are used
- * only to calculate a camera position. The renderer explicitly clears the
- * swap chain to transparent; without this, the TextureView can expose its
- * default black buffer as an opaque rectangle over CameraX.
+ * Filament GLB renderer for the independent AR prototype.
+ * transformToUnitCube changes only the model root transform at runtime;
+ * it does not rewrite the GLB mesh data, materials, or textures.
  */
 class FilamentBoardView(context: Context) : TextureView(context),
     Choreographer.FrameCallback {
@@ -27,6 +23,14 @@ class FilamentBoardView(context: Context) : TextureView(context),
     private val uiHelper = UiHelper(UiHelper.ContextErrorPolicy.DONT_CHECK).apply {
         isOpaque = false
     }
+
+    // ModelViewer always creates/uses a camera manipulator. Explicitly target
+    // the same center used by transformToUnitCube's default position.
+    private val cameraManipulator = Manipulator.Builder()
+        .targetPosition(0.0f, 0.0f, -4.0f)
+        .viewport(1, 1)
+        .build(Manipulator.Mode.ORBIT)
+
     private val modelViewer: ModelViewer
 
     @Volatile private var frameLoopRunning = false
@@ -35,124 +39,93 @@ class FilamentBoardView(context: Context) : TextureView(context),
     @Volatile private var renderError: String? = null
     @Volatile private var renderedFrames = 0L
     @Volatile private var lastLoadProgress = 0f
-    @Volatile private var modelBounds = "indisponível"
     @Volatile private var modelEntityCount = 0
     @Volatile private var modelRenderableCount = 0
-    @Volatile private var cameraDescription = "aguardando GLB"
+    @Volatile private var cameraDescription = "target=(0,0,-4)"
+    private var ambientLight: IndirectLight? = null
 
     init {
         isOpaque = false
         modelViewer = ModelViewer(
             textureView = this,
             uiHelper = uiHelper,
-            manipulator = null
+            manipulator = cameraManipulator
         )
 
-        // Critical for transparent composition: TRANSLUCENT alone is not enough.
-        // The swap chain must be cleared every frame with alpha=0, otherwise
-        // untouched pixels can remain black and cover the CameraX preview.
-        modelViewer.renderer.clearOptions = modelViewer.renderer.clearOptions.apply {
-            clear = true
-            clearColor = floatArrayOf(0f, 0f, 0f, 0f)
-        }
+        modelViewer.renderer.clearOptions =
+            modelViewer.renderer.clearOptions.apply {
+                clear = true
+                clearColor = floatArrayOf(0f, 0f, 0f, 0f)
+            }
         modelViewer.view.blendMode = View.BlendMode.TRANSLUCENT
         modelViewer.scene.skybox = null
 
-        Log.i(TAG, "Renderer initialized: transparent clear enabled; blend=TRANSLUCENT")
+        // Neutral ambient irradiance complements ModelViewer's built-in sun.
+        ambientLight = IndirectLight.Builder()
+            .irradiance(1, floatArrayOf(0.55f, 0.55f, 0.55f))
+            .intensity(30_000.0f)
+            .build(modelViewer.engine)
+        modelViewer.scene.indirectLight = ambientLight
+
+        modelViewer.cameraNear = 0.01f
+        modelViewer.cameraFar = 100.0f
+        setOnTouchListener(modelViewer)
+
+        Log.i(TAG, "Renderer initialized: transparent TextureView, explicit orbit target, ambient SH")
         loadBoardModel()
     }
 
     private fun loadBoardModel() {
         try {
             val bytes = context.assets.open(BOARD_ASSET_PATH).use { it.readBytes() }
-            Log.i(TAG, "Loading $BOARD_ASSET_PATH (${bytes.size} bytes)")
+            Log.i(TAG, "Loading $BOARD_ASSET_PATH (\${bytes.size} bytes)")
             modelViewer.loadModelGlb(ByteBuffer.wrap(bytes))
             val asset = modelViewer.asset ?: error("GLB asset is null after loadModelGlb")
 
             val bounds = asset.boundingBox
             val center = bounds.center
             val half = bounds.halfExtent
-            val h = FloatArray(3) { kotlin.math.abs(half[it]) }
-            val normalAxis = (0..2).minByOrNull { h[it] } ?: 2
-            val remaining = (0..2).filter { it != normalAxis }
-            val upAxis = remaining.maxByOrNull { h[it] } ?: remaining[0]
-            val rightAxis = remaining.first { it != upAxis }
-
             modelEntityCount = asset.entities.size
             modelRenderableCount = asset.renderableEntities.size
-            modelBounds = "center=(${center[0]},${center[1]},${center[2]}) " +
-                "half=(${half[0]},${half[1]},${half[2]})"
+
+            // Explicitly requested normalization, applied at the root transform.
+            modelViewer.transformToUnitCube()
             modelLoaded = true
 
-            frameCamera(center, h, normalAxis, upAxis, rightAxis)
             Log.i(
                 TAG,
-                "GLB loaded: entities=$modelEntityCount renderables=$modelRenderableCount " +
-                    "bounds=$modelBounds camera=$cameraDescription"
+                "GLB created: entities=$modelEntityCount renderables=$modelRenderableCount " +
+                    "sourceCenter=(\${center[0]},\${center[1]},\${center[2]}) " +
+                    "sourceHalf=(\${half[0]},\${half[1]},\${half[2]}); " +
+                    "transformToUnitCube applied; camera target=(0,0,-4)"
             )
         } catch (error: Exception) {
             modelLoaded = false
-            renderError = "load: ${error.javaClass.simpleName}: ${error.message}"
+            renderError = "load: \${error.javaClass.simpleName}: \${error.message}"
             Log.e(TAG, "Unable to load board GLB", error)
         }
-    }
-
-    private fun frameCamera(
-        center: FloatArray,
-        half: FloatArray,
-        normalAxis: Int,
-        upAxis: Int,
-        rightAxis: Int
-    ) {
-        val aspect = if (height > 0 && width > 0) width.toDouble() / height else 0.65
-        val focalLength = modelViewer.cameraFocalLength.toDouble()
-        val verticalFov = 2.0 * atan(12.0 / focalLength)
-        val horizontalFov = 2.0 * atan(tan(verticalFov / 2.0) * aspect.coerceAtLeast(0.1))
-        val distanceForHeight = half[upAxis] / tan(verticalFov / 2.0)
-        val distanceForWidth = half[rightAxis] / tan(horizontalFov / 2.0)
-        val distance = max(distanceForHeight, distanceForWidth) * CAMERA_MARGIN
-
-        val eye = DoubleArray(3) { center[it].toDouble() }
-        val target = DoubleArray(3) { center[it].toDouble() }
-        val up = DoubleArray(3)
-        eye[normalAxis] += distance
-        up[upAxis] = 1.0
-
-        modelViewer.camera.lookAt(
-            eye[0], eye[1], eye[2],
-            target[0], target[1], target[2],
-            up[0], up[1], up[2]
-        )
-        cameraDescription = "normalAxis=$normalAxis upAxis=$upAxis rightAxis=$rightAxis " +
-            "distance=${"%.2f".format(java.util.Locale.US, distance)} aspect=${"%.3f".format(java.util.Locale.US, aspect)}"
     }
 
     fun isModelLoaded(): Boolean = modelLoaded
 
     fun diagnostics(): String =
         "loaded=$modelLoaded entities=$modelEntityCount renderables=$modelRenderableCount " +
-            "textureAvailable=$isAvailable size=${width}x$height frames=$renderedFrames " +
-            "progress=$lastLoadProgress bounds=$modelBounds camera=$cameraDescription " +
-            "error=${renderError ?: "none"}"
+            "textureAvailable=$isAvailable size=\${width}x$height frames=$renderedFrames " +
+            "progress=$lastLoadProgress camera=$cameraDescription error=\${renderError ?: "none"}"
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        Log.i(TAG, "TextureView attached: measured=${width}x$height")
+        Log.i(TAG, "TextureView attached: measured=\${width}x$height")
         startFrameLoop()
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        Log.i(TAG, "TextureView size changed: ${oldw}x$oldh -> ${w}x$h")
-        val asset = modelViewer.asset ?: return
-        val bounds = asset.boundingBox
-        val center = bounds.center
-        val half = FloatArray(3) { kotlin.math.abs(bounds.halfExtent[it]) }
-        val normalAxis = (0..2).minByOrNull { half[it] } ?: 2
-        val remaining = (0..2).filter { it != normalAxis }
-        val upAxis = remaining.maxByOrNull { half[it] } ?: remaining[0]
-        val rightAxis = remaining.first { it != upAxis }
-        frameCamera(center, half, normalAxis, upAxis, rightAxis)
+        Log.i(TAG, "TextureView size changed: \${oldw}x$oldh -> \${w}x$h")
+        if (w > 0 && h > 0) {
+            cameraManipulator.setViewport(w, h)
+            cameraDescription = "target=(0,0,-4) viewport=\${w}x$h"
+        }
     }
 
     override fun doFrame(frameTimeNanos: Long) {
@@ -171,15 +144,16 @@ class FilamentBoardView(context: Context) : TextureView(context),
                 }
                 Log.i(
                     TAG,
-                    "Render: frames=$renderedFrames swapChain=${modelViewer.swapChain != null} " +
-                        "textureAvailable=$isAvailable textureSize=${width}x$height " +
+                    "Render: frames=$renderedFrames swapChain=\${modelViewer.swapChain != null} " +
+                        "textureAvailable=$isAvailable textureSize=\${width}x$height " +
                         "progress=$lastLoadProgress entities=$modelEntityCount " +
-                        "renderables=$modelRenderableCount camera=$cameraDescription"
+                        "renderables=$modelRenderableCount visibleRenderables=\${modelViewer.view.visibleRenderableCount} " +
+                        "camera=$cameraDescription"
                 )
             }
         } catch (error: Exception) {
-            renderError = "render: ${error.javaClass.simpleName}: ${error.message}"
-            Log.e(TAG, "Filament render failed: ${diagnostics()}", error)
+            renderError = "render: \${error.javaClass.simpleName}: \${error.message}"
+            Log.e(TAG, "Filament render failed: \${diagnostics()}", error)
             frameLoopRunning = false
             return
         }
@@ -202,7 +176,12 @@ class FilamentBoardView(context: Context) : TextureView(context),
         if (destroyed) return
         destroyed = true
         stopFrameLoop()
-        Log.i(TAG, "Releasing Filament: ${diagnostics()}")
+        Log.i(TAG, "Releasing Filament: \${diagnostics()}")
+        ambientLight?.let {
+            modelViewer.scene.indirectLight = null
+            modelViewer.engine.destroyIndirectLight(it)
+            ambientLight = null
+        }
         modelViewer.destroy()
     }
 
@@ -210,7 +189,6 @@ class FilamentBoardView(context: Context) : TextureView(context),
         init { Utils.init() }
         private const val TAG = "FilamentBoardView"
         private const val BOARD_ASSET_PATH = "ar/board/mildmile3Dboard.glb"
-        private const val CAMERA_MARGIN = 1.35
         private const val DIAGNOSTIC_LOG_INTERVAL = 120L
     }
 }
