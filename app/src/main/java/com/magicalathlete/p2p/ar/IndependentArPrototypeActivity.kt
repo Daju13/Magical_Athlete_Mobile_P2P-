@@ -346,7 +346,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                     preview,
                     analysis
                 )
-                statusView.text = "OpenGL ES 3 ativo: cubo de diagnóstico. Tracking AprilTag preservado; próxima etapa: importar GLB."
+                statusView.text = "OpenGL ES 3: carregando tabuleiro GLB original…"
             } catch (error: Exception) {
                 statusView.text =
                     "Não foi possível iniciar a câmera: ${error.javaClass.simpleName}: ${error.message}"
@@ -544,7 +544,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                     val now = SystemClock.elapsedRealtime()
                     if (!rotationTestShowingSummary && now - lastStatusUpdateAtMs >= STATUS_UPDATE_INTERVAL_MS) {
                         lastStatusUpdateAtMs = now
-                        statusView.text = latest.pose.diagnostic
+                        statusView.text = latest.pose.diagnostic + "\\n" + openGlBoardView.diagnostics()
                         trackingView.text = if (rotationTestActive) "TRACKING OK | teste de rotação ativo" else "TRACKING OK | pose atualizada"
                     }
                 }
