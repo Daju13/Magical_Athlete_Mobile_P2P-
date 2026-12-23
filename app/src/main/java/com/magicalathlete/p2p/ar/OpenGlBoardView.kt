@@ -73,6 +73,7 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
         private var runnerUvBuffer = 0
         private var runnerIndexBuffer = 0
         private var runnerIndexCount = 0
+        private var runnerPositions = FloatArray(0)
         private var runnerStatus = "runner aguardando"
         private val runnerPlacement = FloatArray(16)
         private val runnerModel = FloatArray(16)
@@ -159,7 +160,8 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
                 runnerVertexBuffer = buffers[0]
                 runnerUvBuffer = buffers[1]
                 runnerIndexBuffer = buffers[2]
-                uploadFloatBuffer(GLES30.GL_ARRAY_BUFFER, runnerVertexBuffer, asset.positions)
+                runnerPositions = asset.positions
+                uploadFloatBuffer(GLES30.GL_ARRAY_BUFFER, runnerVertexBuffer, runnerPositions)
                 uploadFloatBuffer(GLES30.GL_ARRAY_BUFFER, runnerUvBuffer, asset.uvs)
                 val indexData = ByteBuffer.allocateDirect(asset.indices.size * 2)
                     .order(ByteOrder.nativeOrder()).asShortBuffer().apply { put(asset.indices); position(0) }
@@ -228,11 +230,26 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
             GLES20.glDisableVertexAttribArray(uvHandle)
 
             if (runnerIndexCount > 0 && runnerTextureId != 0) {
-                // Blender authoring convention: board lies in XY and +Z is up.
-                // The runner GLB uses the same Z-up convention, so preserve its
-                // authored orientation and offset it only along +Z to clear the board.
+                // glTF export converts Blender Z-up to glTF Y-up:
+                // board plane is XZ and its top surface is +Y. The runner mesh
+                // is also Y-up. Its authored node transform is already baked by
+                // GlbRunnerAsset, so center its footprint on the board origin and
+                // lift its measured lowest vertex onto the measured board surface.
+                val runnerMin = FloatArray(3) { Float.POSITIVE_INFINITY }
+                val runnerMax = FloatArray(3) { Float.NEGATIVE_INFINITY }
+                for (i in runnerPositions.indices step 3) {
+                    for (axis in 0..2) {
+                        runnerMin[axis] = minOf(runnerMin[axis], runnerPositions[i + axis])
+                        runnerMax[axis] = maxOf(runnerMax[axis], runnerPositions[i + axis])
+                    }
+                }
                 Matrix.setIdentityM(runnerPlacement, 0)
-                Matrix.translateM(runnerPlacement, 0, 0f, 0f, RUNNER_SURFACE_Z)
+                Matrix.translateM(
+                    runnerPlacement, 0,
+                    -(runnerMin[0] + runnerMax[0]) * 0.5f,
+                    BOARD_TOP_Y - runnerMin[1] + RUNNER_CLEARANCE,
+                    -(runnerMin[2] + runnerMax[2]) * 0.5f
+                )
                 Matrix.multiplyMM(runnerModel, 0, model, 0, runnerPlacement, 0)
                 Matrix.multiplyMM(runnerMvp, 0, viewProjection, 0, runnerModel, 0)
                 GLES20.glUniformMatrix4fv(mvpHandle, 1, false, runnerMvp, 0)
@@ -326,7 +343,9 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
         companion object {
             private const val BOARD_ASSET_PATH = "ar/board/mildmile3Dboard.glb"
             private const val RUNNER_ASSET_PATH = "ar/runners/3Drunner_alchemist.glb"
-            private const val RUNNER_SURFACE_Z = 0.055f
+            // Bounds read from the current board GLB POSITION accessor.
+            private const val BOARD_TOP_Y = 0.00986618f
+            private const val RUNNER_CLEARANCE = 0.0005f
             private const val VERTEX_SHADER = """
                 uniform mat4 uMvp;
                 attribute vec3 aPosition;
