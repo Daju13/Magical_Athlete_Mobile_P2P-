@@ -228,9 +228,11 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
             GLES20.glDisableVertexAttribArray(uvHandle)
 
             if (runnerIndexCount > 0 && runnerTextureId != 0) {
+                // Blender authoring convention: board lies in XY and +Z is up.
+                // The runner GLB uses the same Z-up convention, so preserve its
+                // authored orientation and offset it only along +Z to clear the board.
                 Matrix.setIdentityM(runnerPlacement, 0)
-                Matrix.translateM(runnerPlacement, 0, 0f, BOARD_SURFACE_Y, 0f)
-                Matrix.rotateM(runnerPlacement, 0, 90f, 1f, 0f, 0f)
+                Matrix.translateM(runnerPlacement, 0, 0f, 0f, RUNNER_SURFACE_Z)
                 Matrix.multiplyMM(runnerModel, 0, model, 0, runnerPlacement, 0)
                 Matrix.multiplyMM(runnerMvp, 0, viewProjection, 0, runnerModel, 0)
                 GLES20.glUniformMatrix4fv(mvpHandle, 1, false, runnerMvp, 0)
@@ -324,7 +326,7 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
         companion object {
             private const val BOARD_ASSET_PATH = "ar/board/mildmile3Dboard.glb"
             private const val RUNNER_ASSET_PATH = "ar/runners/3Drunner_alchemist.glb"
-            private const val BOARD_SURFACE_Y = 0.055f
+            private const val RUNNER_SURFACE_Z = 0.055f
             private const val VERTEX_SHADER = """
                 uniform mat4 uMvp;
                 attribute vec3 aPosition;
