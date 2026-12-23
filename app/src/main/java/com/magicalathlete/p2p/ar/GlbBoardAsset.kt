@@ -18,7 +18,9 @@ internal data class GlbBoardAsset(
     val indices: ShortArray,
     val textureBytes: ByteArray,
     val minBounds: FloatArray,
-    val maxBounds: FloatArray
+    val maxBounds: FloatArray,
+    /** Y coordinate of the board face whose vertex normals point toward local +Y. */
+    val topSurfaceY: Float
 ) {
     companion object {
         fun load(context: Context, assetPath: String): GlbBoardAsset {
@@ -82,6 +84,17 @@ internal data class GlbBoardAsset(
             }
 
             val positions = accessorFloats(positionAccessor, 3)
+            val normalAccessor = accessors.getJSONObject(attributes.getInt("NORMAL"))
+            require(normalAccessor.getString("type") == "VEC3" && normalAccessor.getInt("componentType") == 5126) {
+                "Board NORMAL must be FLOAT VEC3"
+            }
+            require(normalAccessor.getInt("count") == vertexCount) { "POSITION/NORMAL count mismatch" }
+            val normals = accessorFloats(normalAccessor, 3)
+            val topFaceY = (0 until vertexCount)
+                .filter { normals[it * 3 + 1] > 0.9f }
+                .map { positions[it * 3 + 1] }
+            require(topFaceY.isNotEmpty()) { "Board has no upward-facing top surface (+Y normal)" }
+            val topSurfaceY = topFaceY.average().toFloat()
             // The board's authored texture is mirrored horizontally in the
             // current OpenGL camera/marker convention. Correct the sampling
             // coordinates only: keep mesh vertices, marker pose and scale intact.
@@ -130,7 +143,8 @@ internal data class GlbBoardAsset(
             return GlbBoardAsset(
                 positions, uvs, indices, textureBytes,
                 FloatArray(3) { min.getDouble(it).toFloat() },
-                FloatArray(3) { max.getDouble(it).toFloat() }
+                FloatArray(3) { max.getDouble(it).toFloat() },
+                topSurfaceY
             )
         }
     }
