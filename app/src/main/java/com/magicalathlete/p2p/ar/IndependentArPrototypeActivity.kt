@@ -223,7 +223,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
     }
     private fun createLayout() {
         previewView = PreviewView(this).apply {
-            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+            implementationMode = PreviewView.ImplementationMode.PERFORMANCE
             scaleType = PreviewView.ScaleType.FILL_CENTER
         }
         openGlBoardView = OpenGlBoardView(this)
