@@ -23,6 +23,27 @@ class RunnerFootPivotTest {
     }
 
     @Test
+    fun translationPlacesFootPivotAtRequestedSurfaceClearance() {
+        val pivot = floatArrayOf(-0.125744f, 0.009091f, 0.044112f)
+
+        val translation = RunnerFootPivot.translationToSurface(
+            pivotPosition = pivot,
+            surfaceY = 0.009866f,
+            clearanceMeters = 0.0005f
+        )
+
+        assertArrayEquals(
+            floatArrayOf(0f, 0.010366f, 0f),
+            floatArrayOf(
+                pivot[0] + translation[0],
+                pivot[1] + translation[1],
+                pivot[2] + translation[2]
+            ),
+            0.000001f
+        )
+    }
+
+    @Test
     fun rejectsEmptyOrMalformedVertexArrays() {
         try {
             RunnerFootPivot.fromPositions(floatArrayOf(0f, 1f))
