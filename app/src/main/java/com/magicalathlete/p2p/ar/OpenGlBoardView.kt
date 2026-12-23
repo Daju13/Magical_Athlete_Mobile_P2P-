@@ -248,13 +248,17 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
                 // node origin sits above the actual sole plane. Align the sole plane
                 // to the board's measured +Y top face, then apply the exact same
                 // board pose matrix used for the board itself.
-                val pivot = runnerPivotPosition
+                val placementTranslation = RunnerFootPivot.translationToSurface(
+                    pivotPosition = runnerPivotPosition,
+                    surfaceY = boardTopSurfaceY,
+                    clearanceMeters = RUNNER_CLEARANCE
+                )
                 Matrix.setIdentityM(runnerPlacement, 0)
                 Matrix.translateM(
                     runnerPlacement, 0,
-                    -pivot[0],
-                    boardTopSurfaceY + RUNNER_CLEARANCE - pivot[1],
-                    -pivot[2]
+                    placementTranslation[0],
+                    placementTranslation[1],
+                    placementTranslation[2]
                 )
                 Matrix.multiplyMM(runnerModel, 0, model, 0, runnerPlacement, 0)
                 Matrix.multiplyMM(runnerMvp, 0, viewProjection, 0, runnerModel, 0)
