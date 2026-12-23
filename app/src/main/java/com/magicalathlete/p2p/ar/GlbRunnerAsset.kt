@@ -133,9 +133,10 @@ internal data class GlbRunnerAsset(
                 positions[i] = -positions[i]
                 positions[i + 2] = -positions[i + 2]
             }
-            // Apply the exact same 180-degree Y rotation to the authored node origin.
-            // The origin is the foot pivot; its Y coordinate must never be negated.
-            val pivotPosition = floatArrayOf(-translation[0], translation[1], -translation[2])
+            // The GLB node origin is not the actual sole plane in this asset.
+            // Derive the pivot from the transformed mesh contact vertices instead,
+            // after scale, translation and the 180-degree Y orientation are baked in.
+            val pivotPosition = RunnerFootPivot.fromPositions(positions)
             return GlbRunnerAsset(positions, uvs, indices, textureBytes, scale, translation, alphaBlend, pivotPosition)
         }
     }
