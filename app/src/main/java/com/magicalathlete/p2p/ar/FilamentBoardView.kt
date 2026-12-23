@@ -78,7 +78,7 @@ class FilamentBoardView(context: Context) : TextureView(context),
     private fun loadBoardModel() {
         try {
             val bytes = context.assets.open(BOARD_ASSET_PATH).use { it.readBytes() }
-            Log.i(TAG, "Loading $BOARD_ASSET_PATH (\${bytes.size} bytes)")
+            Log.i(TAG, "Loading $BOARD_ASSET_PATH (${bytes.size} bytes)")
             modelViewer.loadModelGlb(ByteBuffer.wrap(bytes))
             val asset = modelViewer.asset ?: error("GLB asset is null after loadModelGlb")
 
@@ -95,13 +95,13 @@ class FilamentBoardView(context: Context) : TextureView(context),
             Log.i(
                 TAG,
                 "GLB created: entities=$modelEntityCount renderables=$modelRenderableCount " +
-                    "sourceCenter=(\${center[0]},\${center[1]},\${center[2]}) " +
-                    "sourceHalf=(\${half[0]},\${half[1]},\${half[2]}); " +
+                    "sourceCenter=(${center[0]},${center[1]},${center[2]}) " +
+                    "sourceHalf=(${half[0]},${half[1]},${half[2]}); " +
                     "transformToUnitCube applied; camera target=(0,0,-4)"
             )
         } catch (error: Exception) {
             modelLoaded = false
-            renderError = "load: \${error.javaClass.simpleName}: \${error.message}"
+            renderError = "load: ${error.javaClass.simpleName}: ${error.message}"
             Log.e(TAG, "Unable to load board GLB", error)
         }
     }
@@ -110,21 +110,21 @@ class FilamentBoardView(context: Context) : TextureView(context),
 
     fun diagnostics(): String =
         "loaded=$modelLoaded entities=$modelEntityCount renderables=$modelRenderableCount " +
-            "textureAvailable=$isAvailable size=\${width}x$height frames=$renderedFrames " +
-            "progress=$lastLoadProgress camera=$cameraDescription error=\${renderError ?: "none"}"
+            "textureAvailable=$isAvailable size=${width}x$height frames=$renderedFrames " +
+            "progress=$lastLoadProgress camera=$cameraDescription error=${renderError ?: "none"}"
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        Log.i(TAG, "TextureView attached: measured=\${width}x$height")
+        Log.i(TAG, "TextureView attached: measured=${width}x$height")
         startFrameLoop()
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        Log.i(TAG, "TextureView size changed: \${oldw}x$oldh -> \${w}x$h")
+        Log.i(TAG, "TextureView size changed: ${oldw}x$oldh -> ${w}x$h")
         if (w > 0 && h > 0) {
             cameraManipulator.setViewport(w, h)
-            cameraDescription = "target=(0,0,-4) viewport=\${w}x$h"
+            cameraDescription = "target=(0,0,-4) viewport=${w}x$h"
         }
     }
 
@@ -144,16 +144,16 @@ class FilamentBoardView(context: Context) : TextureView(context),
                 }
                 Log.i(
                     TAG,
-                    "Render: frames=$renderedFrames swapChain=\${modelViewer.swapChain != null} " +
-                        "textureAvailable=$isAvailable textureSize=\${width}x$height " +
+                    "Render: frames=$renderedFrames swapChain=${modelViewer.swapChain != null} " +
+                        "textureAvailable=$isAvailable textureSize=${width}x$height " +
                         "progress=$lastLoadProgress entities=$modelEntityCount " +
-                        "renderables=$modelRenderableCount visibleRenderables=\${modelViewer.view.visibleRenderableCount} " +
+                        "renderables=$modelRenderableCount " +
                         "camera=$cameraDescription"
                 )
             }
         } catch (error: Exception) {
-            renderError = "render: \${error.javaClass.simpleName}: \${error.message}"
-            Log.e(TAG, "Filament render failed: \${diagnostics()}", error)
+            renderError = "render: ${error.javaClass.simpleName}: ${error.message}"
+            Log.e(TAG, "Filament render failed: ${diagnostics()}", error)
             frameLoopRunning = false
             return
         }
@@ -176,7 +176,7 @@ class FilamentBoardView(context: Context) : TextureView(context),
         if (destroyed) return
         destroyed = true
         stopFrameLoop()
-        Log.i(TAG, "Releasing Filament: \${diagnostics()}")
+        Log.i(TAG, "Releasing Filament: ${diagnostics()}")
         ambientLight?.let {
             modelViewer.scene.indirectLight = null
             modelViewer.engine.destroyIndirectLight(it)
