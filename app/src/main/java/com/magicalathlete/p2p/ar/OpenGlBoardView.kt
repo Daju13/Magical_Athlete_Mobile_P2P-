@@ -344,7 +344,7 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
             private const val RUNNER_ASSET_PATH = "ar/runners/3Drunner_alchemist.glb"
             // Bounds read from the current board GLB POSITION accessor.
             private const val BOARD_TOP_Y = 0.00986618f
-            private const val RUNNER_CLEARANCE = 0.0005f
+            private const val RUNNER_CLEARANCE = 0.010f
             private const val VERTEX_SHADER = """
                 uniform mat4 uMvp;
                 attribute vec3 aPosition;
