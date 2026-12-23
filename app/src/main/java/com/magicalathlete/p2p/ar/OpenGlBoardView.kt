@@ -230,11 +230,10 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
             GLES20.glDisableVertexAttribArray(uvHandle)
 
             if (runnerIndexCount > 0 && runnerTextureId != 0) {
-                // glTF export converts Blender Z-up to glTF Y-up:
-                // board plane is XZ and its top surface is +Y. The runner mesh
-                // is also Y-up. Its authored node transform is already baked by
-                // GlbRunnerAsset, so center its footprint on the board origin and
-                // lift its measured lowest vertex onto the measured board surface.
+                // The board frame maps +Y toward the back side. GlbRunnerAsset
+                // rotates the runner 180° around X, so its feet are now at maximum Y
+                // and its body extends toward the visible side. Center the footprint
+                // and anchor that maximum-Y foot plane to the board's top surface.
                 val runnerMin = FloatArray(3) { Float.POSITIVE_INFINITY }
                 val runnerMax = FloatArray(3) { Float.NEGATIVE_INFINITY }
                 for (i in runnerPositions.indices step 3) {
@@ -247,7 +246,7 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
                 Matrix.translateM(
                     runnerPlacement, 0,
                     -(runnerMin[0] + runnerMax[0]) * 0.5f,
-                    BOARD_TOP_Y - runnerMin[1] + RUNNER_CLEARANCE,
+                    BOARD_TOP_Y + RUNNER_CLEARANCE - runnerMax[1],
                     -(runnerMin[2] + runnerMax[2]) * 0.5f
                 )
                 Matrix.multiplyMM(runnerModel, 0, model, 0, runnerPlacement, 0)
