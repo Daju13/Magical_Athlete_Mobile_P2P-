@@ -50,4 +50,26 @@ internal object RunnerFootPivot {
             (sumZ / contactCount).toFloat()
         )
     }
+
+    /**
+     * Returns the board-local translation that puts the measured sole pivot
+     * directly above the top-face plane by the requested clearance.
+     */
+    fun translationToSurface(
+        pivotPosition: FloatArray,
+        surfaceY: Float,
+        clearanceMeters: Float
+    ): FloatArray {
+        require(pivotPosition.size == 3) { "Runner pivot must be an XYZ vector" }
+        require(pivotPosition.all { it.isFinite() }) { "Runner pivot must be finite" }
+        require(surfaceY.isFinite()) { "Board surface must be finite" }
+        require(clearanceMeters >= 0f && clearanceMeters.isFinite()) {
+            "Runner clearance must be finite and non-negative"
+        }
+        return floatArrayOf(
+            -pivotPosition[0],
+            surfaceY + clearanceMeters - pivotPosition[1],
+            -pivotPosition[2]
+        )
+    }
 }
