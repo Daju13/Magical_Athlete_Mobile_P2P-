@@ -90,6 +90,8 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
         private var diceIndexCount = 0
         private val diceModel = FloatArray(16)
         private val diceMvp = FloatArray(16)
+        private val diceProjection = FloatArray(16)
+        private val diceViewProjection = FloatArray(16)
         private var diceStatus = "dado aguardando"
         private var runnerPositions = FloatArray(0)
         private var runnerPivotPosition = FloatArray(3)
@@ -284,14 +286,22 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
             GLES20.glViewport(0, 0, width, height)
             updateProjection()
             Matrix.setIdentityM(view, 0)
+            val aspect = width.toFloat() / height.toFloat()
+            val near = 0.01f
+            val top = near * kotlin.math.tan(Math.toRadians(30.0)).toFloat()
+            Matrix.frustumM(diceProjection, 0, -top * aspect, top * aspect, -top, top, near, 10f)
+            Matrix.multiplyMM(diceViewProjection, 0, diceProjection, 0, view, 0)
             Log.i(TAG, "OpenGL board viewport: ${width}x$height")
         }
 
         override fun onDrawFrame(gl: GL10?) {
             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
-            if (program == 0 || indexCount == 0 || textureId == 0) return
+            if (program == 0) return
             GLES20.glUseProgram(program)
-            if (!poseAvailable) return
+            // The die is a camera-space HUD element: it must render even before
+            // AprilTag tracking has produced a valid board pose.
+            val canDrawBoard = poseAvailable && indexCount > 0 && textureId != 0
+            if (canDrawBoard) {
             Matrix.multiplyMM(viewProjection, 0, projection, 0, view, 0)
             Matrix.multiplyMM(mvp, 0, viewProjection, 0, model, 0)
             GLES20.glUniformMatrix4fv(mvpHandle, 1, false, mvp, 0)
@@ -332,27 +342,9 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
                 GLES20.glDisableVertexAttribArray(uvHandle)
             }
 
-            if (diceIndexCount > 0 && diceTextureId != 0) {
-                // Camera-space HUD die, independent of the board pose.
-                Matrix.setIdentityM(diceModel, 0)
-                Matrix.translateM(diceModel, 0, 0f, -0.145f, -0.42f)
-                Matrix.rotateM(diceModel, 0, -18f, 1f, 0.25f, 0f)
-                Matrix.multiplyMM(diceMvp, 0, viewProjection, 0, diceModel, 0)
-                GLES20.glUniformMatrix4fv(mvpHandle, 1, false, diceMvp, 0)
-                GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, diceVertexBuffer)
-                GLES20.glEnableVertexAttribArray(positionHandle)
-                GLES20.glVertexAttribPointer(positionHandle, 3, GLES20.GL_FLOAT, false, 0, 0)
-                GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, diceUvBuffer)
-                GLES20.glEnableVertexAttribArray(uvHandle)
-                GLES20.glVertexAttribPointer(uvHandle, 2, GLES20.GL_FLOAT, false, 0, 0)
-                GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, diceTextureId)
-                GLES20.glUniform1i(textureHandle, 0)
-                GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, diceIndexBuffer)
-                GLES30.glDrawElements(GLES30.GL_TRIANGLES, diceIndexCount, GLES20.GL_UNSIGNED_SHORT, 0)
-                GLES20.glDisableVertexAttribArray(positionHandle)
-                GLES20.glDisableVertexAttribArray(uvHandle)
             }
+            drawDiceOverlay()
+
 
             frameCount++
             if (frameCount == 1L || frameCount % 300L == 0L) {
@@ -360,6 +352,33 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
                 lastError = if (error == GLES20.GL_NO_ERROR) "none" else "GL error 0x${error.toString(16)}"
                 Log.i(TAG, "OpenGL board frame=$frameCount status=$assetStatus error=$lastError")
             }
+        }
+
+        private fun drawDiceOverlay() {
+            if (diceIndexCount <= 0 || diceTextureId == 0) return
+            // Use a dedicated perspective so camera intrinsics/tracking cannot hide
+            // the die. Render last as a HUD overlay, above the board and runner.
+            GLES20.glDisable(GLES20.GL_DEPTH_TEST)
+            Matrix.setIdentityM(diceModel, 0)
+            Matrix.translateM(diceModel, 0, 0f, -0.105f, -0.34f)
+            Matrix.rotateM(diceModel, 0, -18f, 1f, 0.25f, 0f)
+            Matrix.scaleM(diceModel, 0, 2.4f, 2.4f, 2.4f)
+            Matrix.multiplyMM(diceMvp, 0, diceViewProjection, 0, diceModel, 0)
+            GLES20.glUniformMatrix4fv(mvpHandle, 1, false, diceMvp, 0)
+            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, diceVertexBuffer)
+            GLES20.glEnableVertexAttribArray(positionHandle)
+            GLES20.glVertexAttribPointer(positionHandle, 3, GLES20.GL_FLOAT, false, 0, 0)
+            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, diceUvBuffer)
+            GLES20.glEnableVertexAttribArray(uvHandle)
+            GLES20.glVertexAttribPointer(uvHandle, 2, GLES20.GL_FLOAT, false, 0, 0)
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, diceTextureId)
+            GLES20.glUniform1i(textureHandle, 0)
+            GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, diceIndexBuffer)
+            GLES30.glDrawElements(GLES30.GL_TRIANGLES, diceIndexCount, GLES20.GL_UNSIGNED_SHORT, 0)
+            GLES20.glDisableVertexAttribArray(positionHandle)
+            GLES20.glDisableVertexAttribArray(uvHandle)
+            GLES20.glEnable(GLES20.GL_DEPTH_TEST)
         }
 
         fun setCameraIntrinsics(fx: Float, fy: Float, cx: Float, cy: Float, imageWidth: Int, imageHeight: Int) {
