@@ -951,32 +951,28 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                 )
             }
 
-            // OpenCV IPPE_SQUARE uses +Y up and +Z outward from the printed face.
-            // The board frame used by the GLB uses +Y down the printed face while
-            // keeping +Z outward toward the camera. Convert between them with a
-            // proper 180-degree rotation around Z: Q = diag(-1,-1,1).
-            // Flipping X together with Y preserves handedness (det=+1).
-            val displayRotation = ArPoseTransform.correctAprilTagBoardRotation(selected.rotation)
-            val displayRotationMat = Mat(3, 3, CvType.CV_64F).apply {
-                put(0, 0, *displayRotation.flatMap { it.toList() }.toDoubleArray())
+            // Convert once from the AprilTag object basis to the canonical GLB
+            // board basis: +X right, +Y outward normal, +Z toward printed top.
+            // This is a proper rotation; no axis reflection or texture-dependent flip.
+            val boardRotation = ArPoseTransform.markerToBoardRotation(selected.rotation)
+            val boardRotationMat = Mat(3, 3, CvType.CV_64F).apply {
+                put(0, 0, *boardRotation.flatMap { it.toList() }.toDoubleArray())
             }
-            val displayRvec = Mat()
-            Calib3d.Rodrigues(displayRotationMat, displayRvec)
+            val boardRvec = Mat()
+            Calib3d.Rodrigues(boardRotationMat, boardRvec)
 
             val boardWidth = BOARD_WIDTH_METERS
             val boardHeight = boardWidth * BOARD_SVG_HEIGHT / BOARD_SVG_WIDTH
-            // Keep the bitmap corner order TL, TR, BR, BL. This is a right-handed
-            // board frame: +Y points down the printed face, +Z points outward, and
-            // +X therefore points toward image-left. Reverse X on the corner points
-            // so the projected bitmap keeps its normal visual orientation.
+            // Bitmap corner order TL, TR, BR, BL in the canonical board plane XZ.
+            // +Y is the surface normal; +Z points toward the printed top.
             val boardObjectPoints = MatOfPoint3f(
-                Point3(boardWidth / 2.0, -boardHeight / 2.0, 0.0),
-                Point3(-boardWidth / 2.0, -boardHeight / 2.0, 0.0),
-                Point3(-boardWidth / 2.0, boardHeight / 2.0, 0.0),
-                Point3(boardWidth / 2.0, boardHeight / 2.0, 0.0)
+                Point3(-boardWidth / 2.0, 0.0, boardHeight / 2.0),
+                Point3(boardWidth / 2.0, 0.0, boardHeight / 2.0),
+                Point3(boardWidth / 2.0, 0.0, -boardHeight / 2.0),
+                Point3(-boardWidth / 2.0, 0.0, -boardHeight / 2.0)
             )
             val projectedBoard = MatOfPoint2f()
-            Calib3d.projectPoints(boardObjectPoints, displayRvec, tvec, cameraMatrix, distortion, projectedBoard)
+            Calib3d.projectPoints(boardObjectPoints, boardRvec, tvec, cameraMatrix, distortion, projectedBoard)
             val boardPoints = projectedBoard.toList()
             boardObjectPoints.release()
             projectedBoard.release()
@@ -989,17 +985,17 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             )
             val projectedAxes = MatOfPoint2f()
             Calib3d.projectPoints(
-                axisObjectPoints, displayRvec, tvec, cameraMatrix, distortion, projectedAxes
+                axisObjectPoints, boardRvec, tvec, cameraMatrix, distortion, projectedAxes
             )
             val axisPoints = projectedAxes.toList()
-            displayRotationMat.release()
-            displayRvec.release()
+            boardRotationMat.release()
+            boardRvec.release()
             val tx = tvec.get(0, 0)[0]
             val ty = tvec.get(1, 0)[0]
             val tz = tvec.get(2, 0)[0]
             val distance = sqrt(tx * tx + ty * ty + tz * tz)
 
-            val r = displayRotation
+            val r = boardRotation
             val c0 = doubleArrayOf(r[0][0], r[1][0], r[2][0])
             val c1 = doubleArrayOf(r[0][1], r[1][1], r[2][1])
             val c2 = doubleArrayOf(r[0][2], r[1][2], r[2][2])
@@ -1014,8 +1010,11 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                 r[0][2] * (r[1][0] * r[2][1] - r[1][1] * r[2][0])
             // Camera center in marker coordinates: C = -R^T * t.
             // XY azimuth measures orbit around the QR, excluding pitch/roll path length.
-            val cameraX = -(r[0][0] * tx + r[1][0] * ty + r[2][0] * tz)
-            val cameraY = -(r[0][1] * tx + r[1][1] * ty + r[2][1] * tz)
+            // Orbit continuity remains measured in the AprilTag marker plane,
+            // not in the remapped GLB board basis.
+            val markerR = selected.rotation
+            val cameraX = -(markerR[0][0] * tx + markerR[1][0] * ty + markerR[2][0] * tz)
+            val cameraY = -(markerR[0][1] * tx + markerR[1][1] * ty + markerR[2][1] * tz)
             val cameraOrbitRadius = sqrt(cameraX * cameraX + cameraY * cameraY)
             val orbitAzimuth = if (cameraOrbitRadius >= MIN_ORBIT_RADIUS_METERS) {
                 Math.toDegrees(kotlin.math.atan2(cameraY, cameraX))
@@ -1051,7 +1050,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                 xDx, xDy, yDx, yDy, zDx, zDy
             )
             PoseResult(
-                axisPoints, boardPoints, diagnostic, rotationMatrixToQuaternion(displayRotation),
+                axisPoints, boardPoints, diagnostic, rotationMatrixToQuaternion(boardRotation),
                 reprojectionError, tx, ty, tz,
                 if (cross2d > 0.0) 1 else if (cross2d < 0.0) -1 else 0,
                 orbitAzimuth,
