@@ -952,7 +952,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             }
 
             // Convert once from the AprilTag object basis to the canonical GLB
-            // board basis: +X right, +Y outward normal, +Z toward printed top.
+            // board basis: +X right, +Y outward normal, +Z route-forward (printed bottom).
             // This is a proper rotation; no axis reflection or texture-dependent flip.
             val boardRotation = ArPoseTransform.markerToBoardRotation(selected.rotation)
             val boardRotationMat = Mat(3, 3, CvType.CV_64F).apply {
