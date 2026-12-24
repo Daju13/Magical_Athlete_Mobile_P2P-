@@ -217,10 +217,13 @@ class GameClientRepository(@Suppress("UNUSED_PARAMETER") context: Context) {
     }
 
     fun clearAnimationAndAck() {
+        val completed = _activeBoardAnimation.value ?: return
         _activeBoardAnimation.value = null
-        // Keep the acknowledgement type expected by EmbeddedGameServer.
+        // ACKs are tied to the exact event so a delayed duplicate cannot
+        // release the next item in the server animation queue.
         val ackMessage = buildJsonObject {
             put("type", JsonPrimitive("ANIMATION_COMPLETE"))
+            put("seqId", JsonPrimitive(completed.seqId))
         }
         sendMessage(ackMessage.toString())
     }
