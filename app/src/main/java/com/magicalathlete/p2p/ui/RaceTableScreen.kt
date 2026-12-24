@@ -105,8 +105,8 @@ fun RaceTableScreen(
     var selectedRunnerPlayerId by remember { mutableStateOf<String?>(null) }
     var demoRollRequested by remember { mutableStateOf(false) }
 
-    LaunchedEffect(publicState.players.map { it.id to it.position }, animationEvent?.seqId) {
-        if (animationEvent == null) {
+    LaunchedEffect(publicState.players.map { it.id to it.position }, animationEvent?.seqId, publicState.isAnimating) {
+        if (animationEvent == null && !publicState.isAnimating) {
             publicState.players.forEach { animatedPositions[it.id] = it.position.toFloat() }
         }
     }
