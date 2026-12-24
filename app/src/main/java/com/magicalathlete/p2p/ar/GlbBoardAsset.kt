@@ -98,11 +98,8 @@ internal data class GlbBoardAsset(
                 .map { positions[it * 3 + 1] }
             require(topFaceY.isNotEmpty()) { "Board has no upward-facing top surface (+Y normal)" }
             val topSurfaceY = topFaceY.average().toFloat()
-            // Preserve the established board texture orientation. The board
-            // artwork is authored mirrored relative to glTF's U axis.
-            val uvs = accessorFloats(uvAccessor, 2).also { values ->
-                for (i in values.indices step 2) values[i] = 1f - values[i]
-            }
+            // Use the glTF-authored UV coordinates without the legacy horizontal mirror.
+            val uvs = accessorFloats(uvAccessor, 2)
             val indexAccessorIndex = primitive.optInt("indices", -1)
             val indices = if (indexAccessorIndex >= 0) {
                 val accessor = accessors.getJSONObject(indexAccessorIndex)
