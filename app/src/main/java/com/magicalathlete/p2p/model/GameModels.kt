@@ -102,7 +102,8 @@ data class ClientCommand(
     val choiceId: String? = null,
     val isReroll: Boolean = false,
     val doubleRocket: Boolean = false,
-    val jogLegs: Boolean = false
+    val jogLegs: Boolean = false,
+    val seqId: Long? = null
 )
 
 data class ServerPlayer(
