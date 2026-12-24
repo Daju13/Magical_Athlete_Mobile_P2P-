@@ -52,13 +52,15 @@ internal class DicePhysics(
     }
 
     // Face values are assigned to local normals. Opposite faces sum to seven.
+    // Mapping verified against the six textured face meshes in dice.glb:
+    // +Z=1, +Y=5, +X=3, -X=4, -Y=2, -Z=6.
     private val faces = listOf(
-        Face(Vec3(1f, 0f, 0f), 1),
-        Face(Vec3(-1f, 0f, 0f), 6),
-        Face(Vec3(0f, 1f, 0f), 2),
-        Face(Vec3(0f, -1f, 0f), 5),
-        Face(Vec3(0f, 0f, 1f), 3),
-        Face(Vec3(0f, 0f, -1f), 4)
+        Face(Vec3(0f, 0f, 1f), 1),
+        Face(Vec3(0f, 1f, 0f), 5),
+        Face(Vec3(1f, 0f, 0f), 3),
+        Face(Vec3(-1f, 0f, 0f), 4),
+        Face(Vec3(0f, -1f, 0f), 2),
+        Face(Vec3(0f, 0f, -1f), 6)
     )
     private data class Face(val normal: Vec3, val value: Int)
 
@@ -158,6 +160,10 @@ internal class DicePhysics(
             if (quietTime >= 0.28f) {
                 velocity = Vec3(0f, 0f, 0f)
                 angularVelocity = Vec3(0f, 0f, 0f)
+                // The simplified contact model has no full rigid-body torque solver.
+                // Once motion is negligible, align the nearest numbered face with
+                // the board normal so the die visibly finishes face-up.
+                alignNearestFaceToPlane()
                 isSettled = true
                 isActive = false
             }
@@ -166,7 +172,35 @@ internal class DicePhysics(
         }
     }
 
-    /** Face most aligned with the opposite of the plane normal. */
+    /**
+     * Correct the final resting pose so the selected face is exactly parallel
+     * to the board. This compensates for the intentionally lightweight contact
+     * model, which does not integrate a full contact torque/friction solver.
+     */
+    private fun alignNearestFaceToPlane() {
+        val face = faces.maxBy { orientation.rotate(it.normal).dot(planeNormal) }
+        val from = orientation.rotate(face.normal).normalized()
+        val to = planeNormal
+        val dot = from.dot(to).coerceIn(-1f, 1f)
+        val correction = if (dot < -0.9999f) {
+            val axis = if (abs(from.x) < 0.8f) {
+                Vec3(0f, -from.z, from.y)
+            } else {
+                Vec3(-from.y, from.x, 0f)
+            }.normalized()
+            Quaternion(axis.x, axis.y, axis.z, 0f)
+        } else {
+            val cross = Vec3(
+                from.y * to.z - from.z * to.y,
+                from.z * to.x - from.x * to.z,
+                from.x * to.y - from.y * to.x
+            )
+            Quaternion(cross.x, cross.y, cross.z, 1f + dot).normalized()
+        }
+        orientation = (correction * orientation).normalized()
+    }
+
+    /** Face most aligned with the board's outward normal. */
     fun topFaceValue(): Int {
         val up = planeNormal
         return faces.maxBy { orientation.rotate(it.normal).dot(up) }.value
