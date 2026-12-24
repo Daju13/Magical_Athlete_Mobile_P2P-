@@ -83,6 +83,14 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
         private var runnerUvBuffer = 0
         private var runnerIndexBuffer = 0
         private var runnerIndexCount = 0
+        private var diceTextureId = 0
+        private var diceVertexBuffer = 0
+        private var diceUvBuffer = 0
+        private var diceIndexBuffer = 0
+        private var diceIndexCount = 0
+        private val diceModel = FloatArray(16)
+        private val diceMvp = FloatArray(16)
+        private var diceStatus = "dado aguardando"
         private var runnerPositions = FloatArray(0)
         private var runnerPivotPosition = FloatArray(3)
         private var runnerStatus = "runner aguardando"
@@ -126,6 +134,7 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
             textureHandle = GLES20.glGetUniformLocation(program, "uTexture")
             loadBoard()
             loadRunner()
+            loadDice()
             Log.i(TAG, "OpenGL renderer initialized: $assetStatus; $runnerStatus")
         }
 
@@ -224,6 +233,44 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
             }
         }
 
+        private fun loadDice() {
+            try {
+                val asset = GlbDiceAsset.load(context, DICE_ASSET_PATH)
+                val buffers = IntArray(3)
+                GLES30.glGenBuffers(3, buffers, 0)
+                diceVertexBuffer = buffers[0]
+                diceUvBuffer = buffers[1]
+                diceIndexBuffer = buffers[2]
+                uploadFloatBuffer(GLES30.GL_ARRAY_BUFFER, diceVertexBuffer, asset.positions)
+                uploadFloatBuffer(GLES30.GL_ARRAY_BUFFER, diceUvBuffer, asset.uvs)
+                val indexData = ByteBuffer.allocateDirect(asset.indices.size * 2)
+                    .order(ByteOrder.nativeOrder()).asShortBuffer().apply { put(asset.indices); position(0) }
+                GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, diceIndexBuffer)
+                GLES30.glBufferData(GLES30.GL_ELEMENT_ARRAY_BUFFER, asset.indices.size * 2, indexData, GLES30.GL_STATIC_DRAW)
+                diceIndexCount = asset.indices.size
+
+                val bitmap = BitmapFactory.decodeByteArray(asset.textureBytes, 0, asset.textureBytes.size)
+                    ?: error("Dice texture decode failed")
+                val texture = IntArray(1)
+                GLES20.glGenTextures(1, texture, 0)
+                diceTextureId = texture[0]
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, diceTextureId)
+                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR_MIPMAP_LINEAR)
+                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+                GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bitmap, 0)
+                GLES20.glGenerateMipmap(GLES20.GL_TEXTURE_2D)
+                bitmap.recycle()
+                diceStatus = "Dice GLB OK: ${asset.positions.size / 3} vértices, ${diceIndexCount / 3} triângulos"
+                Log.i(TAG, diceStatus)
+            } catch (error: Exception) {
+                diceStatus = "Falha Dice GLB: ${error.message}"
+                lastError = diceStatus
+                Log.e(TAG, "Unable to load dice GLB", error)
+            }
+        }
+
         private fun uploadFloatBuffer(target: Int, id: Int, values: FloatArray) {
             val data: FloatBuffer = ByteBuffer.allocateDirect(values.size * 4)
                 .order(ByteOrder.nativeOrder()).asFloatBuffer().apply { put(values); position(0) }
@@ -281,6 +328,28 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
                 GLES20.glUniform1i(textureHandle, 0)
                 GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, runnerIndexBuffer)
                 GLES30.glDrawElements(GLES30.GL_TRIANGLES, runnerIndexCount, GLES20.GL_UNSIGNED_SHORT, 0)
+                GLES20.glDisableVertexAttribArray(positionHandle)
+                GLES20.glDisableVertexAttribArray(uvHandle)
+            }
+
+            if (diceIndexCount > 0 && diceTextureId != 0) {
+                // Camera-space HUD die, independent of the board pose.
+                Matrix.setIdentityM(diceModel, 0)
+                Matrix.translateM(diceModel, 0, 0f, -0.145f, -0.42f)
+                Matrix.rotateM(diceModel, 0, -18f, 1f, 0.25f, 0f)
+                Matrix.multiplyMM(diceMvp, 0, viewProjection, 0, diceModel, 0)
+                GLES20.glUniformMatrix4fv(mvpHandle, 1, false, diceMvp, 0)
+                GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, diceVertexBuffer)
+                GLES20.glEnableVertexAttribArray(positionHandle)
+                GLES20.glVertexAttribPointer(positionHandle, 3, GLES20.GL_FLOAT, false, 0, 0)
+                GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, diceUvBuffer)
+                GLES20.glEnableVertexAttribArray(uvHandle)
+                GLES20.glVertexAttribPointer(uvHandle, 2, GLES20.GL_FLOAT, false, 0, 0)
+                GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, diceTextureId)
+                GLES20.glUniform1i(textureHandle, 0)
+                GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, diceIndexBuffer)
+                GLES30.glDrawElements(GLES30.GL_TRIANGLES, diceIndexCount, GLES20.GL_UNSIGNED_SHORT, 0)
                 GLES20.glDisableVertexAttribArray(positionHandle)
                 GLES20.glDisableVertexAttribArray(uvHandle)
             }
@@ -467,6 +536,7 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
         companion object {
             private const val BOARD_ASSET_PATH = "ar/board/mildmile3Dboard.glb"
             private const val RUNNER_ASSET_PATH = "ar/runners/3Drunner_alchemist.glb"
+            private const val DICE_ASSET_PATH = "ar/dice/dice.glb"
             // 0.16 mm separation along the canonical board +Y surface normal.
             private const val RUNNER_CLEARANCE = 0.00016f
             private const val FINISH_SPACE = 30
