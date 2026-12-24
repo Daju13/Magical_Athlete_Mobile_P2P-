@@ -417,6 +417,7 @@ class EmbeddedGameServer(private val port: Int = 8080) {
 
     private fun buildPrivateState(p: ServerPlayer, publicState: PublicGameState): PrivatePlayerState {
         return PrivatePlayerState(
+            stateVersion = stateVersion,
             playerId = p.id,
             name = p.name,
             phase = state.phase,
@@ -465,15 +466,18 @@ class EmbeddedGameServer(private val port: Int = 8080) {
         stateVersion += 1L
         val publicState = buildPublicState()
         val publicPayload = """{"type":"PUBLIC_STATE","data":${json.encodeToString(publicState)}}"""
+        // Capture private snapshots before asynchronous socket writes to avoid mixed revisions.
+        val privatePayloads = sessions.keys.mapNotNull { connId ->
+            val player = state.players.find { it.id == connId } ?: return@mapNotNull null
+            val privateState = buildPrivateState(player, publicState)
+            connId to """{"type":"PLAYER_STATE","data":${json.encodeToString(privateState)}}"""
+        }.toMap()
 
         serverScope.launch {
             sessions.forEach { (connId, session) ->
                 runCatching { session.send(Frame.Text(publicPayload)) }
-                val player = state.players.find { it.id == connId }
-                if (player != null) {
-                    val priv = buildPrivateState(player, publicState)
-                    val privPayload = """{"type":"PLAYER_STATE","data":${json.encodeToString(priv)}}"""
-                    runCatching { session.send(Frame.Text(privPayload)) }
+                privatePayloads[connId]?.let { payload ->
+                    runCatching { session.send(Frame.Text(payload)) }
                 }
             }
         }
