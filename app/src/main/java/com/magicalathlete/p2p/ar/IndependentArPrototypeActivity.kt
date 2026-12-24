@@ -69,7 +69,6 @@ class IndependentArPrototypeActivity : ComponentActivity() {
     private lateinit var openGlBoardView: OpenGlBoardView
     private lateinit var runnerMoveView: TextView
     private lateinit var rollRunnerButton: android.widget.Button
-    private lateinit var diceResultView: TextView
     private var runnerLogicalSpace = 0
     private var runnerMoveInProgress = false
     private var runnerMoveGeneration = 0
@@ -271,47 +270,12 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.MATCH_PARENT
         ))
-        // Hit region follows the die's camera-near starting projection. Only
-        // consume a gesture that begins on the visible die, leaving the rest of
-        // the camera preview and controls untouched.
-        val diceTouchTarget = View(this).apply {
-            var downOnDice = false
-            setOnTouchListener { _, event ->
-                val hitWidth = width * 0.26f
-                val hitHeight = height * 0.18f
-                val centerX = width * 0.5f
-                val centerY = height * 0.72f
-                when (event.action) {
-                    android.view.MotionEvent.ACTION_DOWN -> {
-                        downOnDice = kotlin.math.abs(event.x - centerX) <= hitWidth * 0.5f &&
-                            kotlin.math.abs(event.y - centerY) <= hitHeight * 0.5f
-                        downOnDice
-                    }
-                    android.view.MotionEvent.ACTION_UP -> {
-                        if (downOnDice) openGlBoardView.launchDice()
-                        val handled = downOnDice
-                        downOnDice = false
-                        handled
-                    }
-                    android.view.MotionEvent.ACTION_CANCEL -> {
-                        val handled = downOnDice
-                        downOnDice = false
-                        handled
-                    }
-                    else -> downOnDice
-                }
-            }
-        }
-        root.addView(diceTouchTarget, FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT,
-            FrameLayout.LayoutParams.MATCH_PARENT
-        ))
         val overlay = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             // Keep the AR screen focused on gameplay controls. Diagnostic text and
             // the rotation-test control remain out of the user-facing layout.
             rollRunnerButton = android.widget.Button(this@IndependentArPrototypeActivity).apply {
-                text = "ROLAR DADO (1–6)"
+                text = "TESTAR MOVIMENTO (1–6)"
                 setOnClickListener {
                     if (runnerMoveInProgress || runnerLogicalSpace >= 30) return@setOnClickListener
                     val roll = (1..6).random()
@@ -356,55 +320,6 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             Gravity.TOP
         ))
 
-        // Compact corner notification. It is updated only by a settled 3D-dice
-        // result; the temporary random button deliberately does not feed it.
-        diceResultView = TextView(this).apply {
-            text = ""
-            textSize = 14f
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            gravity = Gravity.START or Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(8), dp(12), dp(8))
-            setBackgroundColor(0xDD101827.toInt())
-            visibility = View.GONE
-            elevation = dp(8).toFloat()
-        }
-        overlay.addView(diceResultView, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply {
-            setMargins(dp(8), dp(4), dp(8), dp(8))
-        })
-        openGlBoardView.setDiceResultListener { result ->
-            runOnUiThread {
-                diceResultView.text = "Resultado: $result"
-                diceResultView.visibility = View.VISIBLE
-                if (!runnerMoveInProgress && runnerLogicalSpace < 30) {
-                    val nextSpace = (runnerLogicalSpace + result).coerceAtMost(30)
-                    val steps = nextSpace - runnerLogicalSpace
-                    if (steps > 0) {
-                        runnerMoveInProgress = true
-                        runnerMoveGeneration++
-                        val moveGeneration = runnerMoveGeneration
-                        runnerMoveView.text = "Resultado: $result • movimento em 1 s…"
-                        root.postDelayed({
-                            if (moveGeneration != runnerMoveGeneration) return@postDelayed
-                            openGlBoardView.moveRunner(steps)
-                            runnerLogicalSpace = nextSpace
-                            root.postDelayed({
-                                if (moveGeneration != runnerMoveGeneration) return@postDelayed
-                                runnerMoveInProgress = false
-                                openGlBoardView.finishDiceTurn()
-                                if (::runnerMoveView.isInitialized) {
-                                    runnerMoveView.text = "Corredor na casa $runnerLogicalSpace / 30" +
-                                        if (runnerLogicalSpace >= 30) " • CHEGADA" else ""
-                                }
-                            }, steps * 360L + 120L)
-                        }, 1_000L)
-                    }
-                }
-            }
-        }
         setContentView(root)
     }
 
@@ -602,7 +517,6 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                             "AprilTag não detectada (${elapsed} ms).\n$trackingLabel"
                     }
                     axisOverlay.markTrackingLost()
-                    openGlBoardView.markTrackingLost()
                 }
             }
         } catch (error: Exception) {
