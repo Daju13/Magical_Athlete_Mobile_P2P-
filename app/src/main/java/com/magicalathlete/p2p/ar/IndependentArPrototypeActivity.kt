@@ -394,6 +394,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                             root.postDelayed({
                                 if (moveGeneration != runnerMoveGeneration) return@postDelayed
                                 runnerMoveInProgress = false
+                                openGlBoardView.finishDiceTurn()
                                 if (::runnerMoveView.isInitialized) {
                                     runnerMoveView.text = "Corredor na casa $runnerLogicalSpace / 30" +
                                         if (runnerLogicalSpace >= 30) " • CHEGADA" else ""
