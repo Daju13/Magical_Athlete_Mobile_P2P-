@@ -1,7 +1,6 @@
 package com.magicalathlete.p2p.ar
 
 import android.content.Context
-import android.opengl.Matrix
 import android.graphics.BitmapFactory
 import org.json.JSONObject
 import java.nio.ByteBuffer
@@ -186,15 +185,25 @@ internal data class GlbBoardAsset(
                 return result
             }
 
+            fun multiplyMatrices(left: FloatArray, right: FloatArray): FloatArray {
+                val result = FloatArray(16)
+                for (column in 0..3) {
+                    for (row in 0..3) {
+                        var value = 0f
+                        for (k in 0..3) value += left[k * 4 + row] * right[column * 4 + k]
+                        result[column * 4 + row] = value
+                    }
+                }
+                return result
+            }
+
             fun worldMatrix(index: Int): FloatArray {
                 worldMatrices[index]?.let { return it }
                 check(!visiting[index]) { "Cycle detected in glTF node hierarchy" }
                 visiting[index] = true
                 val local = localMatrix(nodes.getJSONObject(index))
                 val parent = parents[index]
-                val world = if (parent >= 0) {
-                    FloatArray(16).also { Matrix.multiplyMM(it, 0, worldMatrix(parent), 0, local, 0) }
-                } else local
+                val world = if (parent >= 0) multiplyMatrices(worldMatrix(parent), local) else local
                 visiting[index] = false
                 worldMatrices[index] = world
                 return world
