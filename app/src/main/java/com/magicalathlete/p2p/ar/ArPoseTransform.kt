@@ -6,7 +6,7 @@ package com.magicalathlete.p2p.ar
  * Canonical board/asset frame (right-handed):
  *   +X = right across the printed board
  *   +Y = outward from the board surface (surface normal)
- *   +Z = toward the top/front of the printed board
+ *   +Z = forward along the route (toward the printed bottom in this board layout)
  *
  * OpenCV camera frame: +X right, +Y down, +Z forward.
  * OpenGL camera frame: +X right, +Y up, -Z forward.
