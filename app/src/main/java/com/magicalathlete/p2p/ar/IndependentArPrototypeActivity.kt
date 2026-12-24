@@ -272,9 +272,8 @@ class IndependentArPrototypeActivity : ComponentActivity() {
         ))
         val overlay = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            addView(statusView)
-            addView(trackingView)
-            addView(runnerMoveView)
+            // Keep the AR screen focused on gameplay controls. Diagnostic text and
+            // the rotation-test control remain out of the user-facing layout.
             rollRunnerButton = android.widget.Button(this@IndependentArPrototypeActivity).apply {
                 text = "ROLAR DADO (1–6)"
                 setOnClickListener {
@@ -308,24 +307,6 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                     openGlBoardView.resetRunner()
                     rollRunnerButton.isEnabled = true
                     runnerMoveView.text = "Corredor: casa 0 / 30"
-                }
-            })
-            addView(android.widget.Button(this@IndependentArPrototypeActivity).apply {
-                text = "INICIAR TESTE DE ROTAÇÃO"
-                setOnClickListener {
-                    if (!rotationTestActive) {
-                        resetRotationTest()
-                        rotationTestShowingSummary = false
-                        rotationTestActive = true
-                        text = "FINALIZAR E MOSTRAR RESULTADO"
-                        trackingView.text = "TESTE ATIVO: mantenha o AprilTag visível e faça uma rotação lenta de 360°."
-                    } else {
-                        rotationTestActive = false
-                        rotationTestShowingSummary = true
-                        text = "INICIAR NOVO TESTE"
-                        statusView.text = rotationTestSummary()
-                        trackingView.text = "Teste finalizado."
-                    }
                 }
             })
             addView(android.widget.Button(this@IndependentArPrototypeActivity).apply {
