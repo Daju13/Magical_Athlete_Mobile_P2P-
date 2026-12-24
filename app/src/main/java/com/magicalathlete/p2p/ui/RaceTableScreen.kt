@@ -145,18 +145,38 @@ fun RaceTableScreen(
             isDieRolling = false
         }
 
-        val maxSteps = event.toPositions.maxOfOrNull { (id, target) ->
-            kotlin.math.abs(target - (event.fromPositions[id] ?: target))
-        } ?: 0
-        if (maxSteps > 0) {
-            event.toPositions.forEach { (id, target) ->
-                val start = event.fromPositions[id] ?: target
-                val distance = target - start
+        if (event.movements.isNotEmpty()) {
+            // Replay authoritative transitions in order; chained powers remain visible.
+            event.movements.sortedBy { it.sequence }.forEach { movement ->
+                val current = animatedPositions[movement.playerId]
+                    ?: movement.fromSpace.toFloat()
+                if (current.roundToInt() != movement.fromSpace) {
+                    animatedPositions[movement.playerId] = movement.fromSpace.toFloat()
+                }
+                val distance = movement.toSpace - movement.fromSpace
                 val direction = if (distance >= 0) 1 else -1
                 for (step in 1..kotlin.math.abs(distance)) {
-                    animatedPositions[id] = (start + direction * step).toFloat()
+                    animatedPositions[movement.playerId] =
+                        (movement.fromSpace + direction * step).toFloat()
                     audioManager.play(GameSound.RUNNER_STEP)
                     delay(185)
+                }
+            }
+        } else {
+            // Compatibility with events produced by versions without movement stacks.
+            val maxSteps = event.toPositions.maxOfOrNull { (id, target) ->
+                kotlin.math.abs(target - (event.fromPositions[id] ?: target))
+            } ?: 0
+            if (maxSteps > 0) {
+                event.toPositions.forEach { (id, target) ->
+                    val start = event.fromPositions[id] ?: target
+                    val distance = target - start
+                    val direction = if (distance >= 0) 1 else -1
+                    for (step in 1..kotlin.math.abs(distance)) {
+                        animatedPositions[id] = (start + direction * step).toFloat()
+                        audioManager.play(GameSound.RUNNER_STEP)
+                        delay(185)
+                    }
                 }
             }
         }
