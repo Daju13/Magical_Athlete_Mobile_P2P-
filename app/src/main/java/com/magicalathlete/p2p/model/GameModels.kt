@@ -73,13 +73,24 @@ data class PrivatePlayerState(
 )
 
 @Serializable
+data class RunnerMovementEvent(
+    val sequence: Long = 0L,
+    val playerId: String,
+    val fromSpace: Int,
+    val toSpace: Int,
+    val cause: String = "NORMAL"
+)
+
+@Serializable
 data class BoardAnimationEvent(
     val seqId: Long = 0L,
     val dieValue: Int? = null,
     val rollerName: String = "",
     val headline: String = "",
     val fromPositions: Map<String, Int> = emptyMap(),
-    val toPositions: Map<String, Int> = emptyMap()
+    val toPositions: Map<String, Int> = emptyMap(),
+    /** Ordered authoritative position changes; empty on legacy clients/events. */
+    val movements: List<RunnerMovementEvent> = emptyList()
 )
 
 @Serializable
