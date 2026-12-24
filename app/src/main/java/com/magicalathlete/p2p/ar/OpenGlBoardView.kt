@@ -109,6 +109,7 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
         private val dicePhysics = DicePhysics()
         private var lastDiceFrameNs = 0L
         private var diceRollInProgress = false
+        private var diceHasRolled = false
         @Volatile private var diceResultListener: ((Int) -> Unit)? = null
         private var runnerPositions = FloatArray(0)
         private var runnerPivotPosition = FloatArray(3)
@@ -410,6 +411,7 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
                 targetPlaneNormal = planeNormal
             )
             diceRollInProgress = true
+            diceHasRolled = true
             lastDiceFrameNs = 0L
             diceStatus = "Dado lançado"
             Log.i(TAG, diceStatus)
@@ -439,9 +441,9 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
             // the die. Render each of the six textured face meshes as one HUD object.
             GLES20.glDisable(GLES20.GL_DEPTH_TEST)
             Matrix.setIdentityM(diceModel, 0)
-            val dicePosition = dicePhysics.position
+            val dicePosition = if (diceHasRolled) dicePhysics.position else DicePhysics.Vec3(0f, -0.105f, -0.34f)
             Matrix.translateM(diceModel, 0, dicePosition.x, dicePosition.y, dicePosition.z)
-            val q = dicePhysics.orientation
+            val q = if (diceHasRolled) dicePhysics.orientation else DicePhysics.Quaternion(0f, 0f, 0f, 1f)
             val angle = Math.toDegrees((2.0 * kotlin.math.acos(q.w.coerceIn(-1f, 1f))).toDouble()).toFloat()
             val sinHalf = kotlin.math.sqrt((1f - q.w * q.w).coerceAtLeast(0f))
             if (sinHalf > 0.0001f) {
