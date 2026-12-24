@@ -48,6 +48,7 @@ class GameClientRepository(@Suppress("UNUSED_PARAMETER") context: Context) {
     private var manualDisconnect = false
     private var connectionGeneration = 0
     private var lastAcceptedStateVersion = -1L
+    private var lastAcceptedPrivateStateVersion = -1L
 
     private val _connectionState = MutableStateFlow(SocketConnectionState())
     val connectionState: StateFlow<SocketConnectionState> = _connectionState.asStateFlow()
@@ -72,6 +73,7 @@ class GameClientRepository(@Suppress("UNUSED_PARAMETER") context: Context) {
         retryCount = 0
         connectionGeneration++
         lastAcceptedStateVersion = -1L
+        lastAcceptedPrivateStateVersion = -1L
         okHttpClient = buildHttpClient(socketFactory)
         val generation = connectionGeneration
         webSocket?.cancel()
@@ -193,6 +195,8 @@ class GameClientRepository(@Suppress("UNUSED_PARAMETER") context: Context) {
                 "PLAYER_STATE" -> {
                     val stateData = data ?: return
                     val priv = json.decodeFromJsonElement<PrivatePlayerState>(stateData)
+                    if (priv.stateVersion < lastAcceptedPrivateStateVersion) return
+                    lastAcceptedPrivateStateVersion = priv.stateVersion
                     _playerState.value = priv
                 }
                 "BOARD_ANIMATION" -> {
