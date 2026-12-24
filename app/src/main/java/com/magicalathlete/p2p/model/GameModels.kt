@@ -51,6 +51,7 @@ data class PublicGameState(
 
 @Serializable
 data class PrivatePlayerState(
+    val stateVersion: Long = 0L,
     val playerId: String = "",
     val name: String = "",
     val phase: String = "LOBBY",
