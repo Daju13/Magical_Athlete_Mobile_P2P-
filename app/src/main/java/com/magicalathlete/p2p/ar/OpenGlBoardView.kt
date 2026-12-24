@@ -77,6 +77,7 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
         private var runnerPivotPosition = FloatArray(3)
         private var runnerStatus = "runner aguardando"
         private var boardTopSurfaceY = 0f
+        private var boardSpaces: List<BoardSpaceTransform> = emptyList()
         private val runnerPlacement = FloatArray(16)
         private val runnerModel = FloatArray(16)
         private val runnerMvp = FloatArray(16)
@@ -114,6 +115,8 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
             try {
                 val asset = GlbBoardAsset.load(context, BOARD_ASSET_PATH)
                 boardTopSurfaceY = asset.topSurfaceY
+                boardSpaces = asset.spaces
+                require(boardSpaces.size == 31) { "Expected 31 board spaces, found ${boardSpaces.size}" }
                 val buffers = IntArray(3)
                 GLES30.glGenBuffers(3, buffers, 0)
                 vertexBuffer = buffers[0]
@@ -146,7 +149,7 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
                 GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bitmap, 0)
                 GLES20.glGenerateMipmap(GLES20.GL_TEXTURE_2D)
                 bitmap.recycle()
-                assetStatus = "GLB OK: ${asset.positions.size / 3} vértices, ${indexCount / 3} triângulos, textura carregada"
+                assetStatus = "GLB OK: ${asset.positions.size / 3} vértices, ${indexCount / 3} triângulos, ${boardSpaces.size} empties carregados, textura carregada"
                 Log.i(TAG, "$assetStatus bounds=[${asset.minBounds.contentToString()}..${asset.maxBounds.contentToString()}]")
             } catch (error: Exception) {
                 assetStatus = "Falha GLB: ${error.message}"
@@ -193,7 +196,7 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
                     TAG,
                     "$runnerStatus scale=${asset.nodeScale.contentToString()} " +
                         "nodeTranslation=${asset.nodeTranslation.contentToString()} " +
-                        "footPivot=${runnerPivotPosition.contentToString()} " +
+                        "authoredFootPivot=${runnerPivotPosition.contentToString()} spaces=${boardSpaces.size} " +
                         "boardTopY=$boardTopSurfaceY clearance=${RUNNER_CLEARANCE * 1000f}mm " +
                         "alphaBlend=${asset.alphaBlend}"
                 )
@@ -242,40 +245,31 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
             GLES20.glDisableVertexAttribArray(positionHandle)
             GLES20.glDisableVertexAttribArray(uvHandle)
 
-            if (runnerIndexCount > 0 && runnerTextureId != 0) {
-                // The pivot is derived from the lowest transformed mesh vertices,
-                // not from the GLB node origin. This matters because the source asset's
-                // node origin sits above the actual sole plane. Align the sole plane
-                // to the board's measured +Y top face, then apply the exact same
-                // board pose matrix used for the board itself.
-                val placementTranslation = RunnerFootPivot.translationToSurface(
-                    pivotPosition = runnerPivotPosition,
-                    surfaceY = boardTopSurfaceY,
-                    clearanceMeters = RUNNER_CLEARANCE
-                )
-                Matrix.setIdentityM(runnerPlacement, 0)
-                Matrix.translateM(
-                    runnerPlacement, 0,
-                    placementTranslation[0],
-                    placementTranslation[1],
-                    placementTranslation[2]
-                )
-                Matrix.multiplyMM(runnerModel, 0, model, 0, runnerPlacement, 0)
-                Matrix.multiplyMM(runnerMvp, 0, viewProjection, 0, runnerModel, 0)
-                GLES20.glUniformMatrix4fv(mvpHandle, 1, false, runnerMvp, 0)
-                GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, runnerVertexBuffer)
-                GLES20.glEnableVertexAttribArray(positionHandle)
-                GLES20.glVertexAttribPointer(positionHandle, 3, GLES20.GL_FLOAT, false, 0, 0)
-                GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, runnerUvBuffer)
-                GLES20.glEnableVertexAttribArray(uvHandle)
-                GLES20.glVertexAttribPointer(uvHandle, 2, GLES20.GL_FLOAT, false, 0, 0)
-                GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, runnerTextureId)
-                GLES20.glUniform1i(textureHandle, 0)
-                GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, runnerIndexBuffer)
-                GLES30.glDrawElements(GLES30.GL_TRIANGLES, runnerIndexCount, GLES20.GL_UNSIGNED_SHORT, 0)
-                GLES20.glDisableVertexAttribArray(positionHandle)
-                GLES20.glDisableVertexAttribArray(uvHandle)
+            if (runnerIndexCount > 0 && runnerTextureId != 0 && boardSpaces.isNotEmpty()) {
+                // Each SPACE node carries its own board-local translation and
+                // quaternion. Compose that transform once with the tracked board pose.
+                for (space in boardSpaces) {
+                    System.arraycopy(space.matrix, 0, runnerPlacement, 0, 16)
+                    // Empty origins are authored on the top face. Offset along each
+                    // empty's local +Y normal, not along a global/world axis.
+                    Matrix.translateM(runnerPlacement, 0, 0f, RUNNER_CLEARANCE, 0f)
+                    Matrix.multiplyMM(runnerModel, 0, model, 0, runnerPlacement, 0)
+                    Matrix.multiplyMM(runnerMvp, 0, viewProjection, 0, runnerModel, 0)
+                    GLES20.glUniformMatrix4fv(mvpHandle, 1, false, runnerMvp, 0)
+                    GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, runnerVertexBuffer)
+                    GLES20.glEnableVertexAttribArray(positionHandle)
+                    GLES20.glVertexAttribPointer(positionHandle, 3, GLES20.GL_FLOAT, false, 0, 0)
+                    GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, runnerUvBuffer)
+                    GLES20.glEnableVertexAttribArray(uvHandle)
+                    GLES20.glVertexAttribPointer(uvHandle, 2, GLES20.GL_FLOAT, false, 0, 0)
+                    GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, runnerTextureId)
+                    GLES20.glUniform1i(textureHandle, 0)
+                    GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, runnerIndexBuffer)
+                    GLES30.glDrawElements(GLES30.GL_TRIANGLES, runnerIndexCount, GLES20.GL_UNSIGNED_SHORT, 0)
+                    GLES20.glDisableVertexAttribArray(positionHandle)
+                    GLES20.glDisableVertexAttribArray(uvHandle)
+                }
             }
 
             frameCount++
@@ -318,7 +312,7 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
             "OpenGL ES 3 viewport=${width}x$height frames=$frameCount " +
                 "pose=${if (poseAvailable) "6DoF" else "aguardando pose"} " +
                 "$assetStatus | $runnerStatus topY=$boardTopSurfaceY " +
-                "footClearance=${RUNNER_CLEARANCE * 1000f}mm error=$lastError"
+                "spaces=${boardSpaces.size} localClearance=${RUNNER_CLEARANCE * 1000f}mm error=$lastError"
 
         private fun linkProgram(vertex: String, fragment: String): Int {
             val vs = compileShader(GLES20.GL_VERTEX_SHADER, vertex)
@@ -356,7 +350,7 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
         companion object {
             private const val BOARD_ASSET_PATH = "ar/board/mildmile3Dboard.glb"
             private const val RUNNER_ASSET_PATH = "ar/runners/3Drunner_alchemist.glb"
-            // 0.5 mm separation prevents z-fighting while keeping the feet on the face.
+            // 0.5 mm local +Y separation prevents z-fighting while keeping feet above the face.
             private const val RUNNER_CLEARANCE = 0.0005f
             private const val VERTEX_SHADER = """
                 uniform mat4 uMvp;
