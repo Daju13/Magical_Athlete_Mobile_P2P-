@@ -450,4 +450,33 @@ class PowerEngineTest {
         assertEquals(7, secondOpponent.position)
     }
 
+    @Test
+    fun lackeyReactionIsEmittedBeforeTheRollersMainMovement() {
+        val roller = racer("roller", "legs", 0)
+        val lackey = racer("lackey", "lackey", 10)
+        val state = ServerGameState(
+            phase = "RACING",
+            currentTurnIndex = 0,
+            currentTurnPlayerId = roller.id,
+            players = mutableListOf(roller, lackey)
+        )
+        val animations = mutableListOf<com.magicalathlete.p2p.model.BoardAnimationEvent>()
+        val engine = PowerEngine(
+            state = state,
+            onBroadcastState = {},
+            onBroadcastAnimation = { animations += it },
+            onLogEvent = {},
+            rollDie = { 6 }
+        )
+
+        engine.handleRoll(roller.id)
+
+        assertEquals(2, animations.size)
+        assertEquals("lackey", animations.first().movements.single().playerId)
+        assertEquals("LACKEY", animations.first().movements.single().cause)
+        assertEquals("roller", animations.last().movements.single().playerId)
+        assertEquals("DICE", animations.last().movements.single().cause)
+        org.junit.Assert.assertTrue(animations[0].seqId < animations[1].seqId)
+    }
+
 }
