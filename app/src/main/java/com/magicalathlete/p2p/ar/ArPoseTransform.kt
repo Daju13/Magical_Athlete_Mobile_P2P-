@@ -16,9 +16,9 @@ internal object ArPoseTransform {
      * Maps the canonical board basis into the AprilTag object basis.
      *
      * AprilTag object basis: +X right, +Y toward printed top, +Z outward.
-     * Board basis:           +X right, +Y outward, +Z toward printed top.
+     * Board basis:           +X right, +Y outward, +Z route-forward (printed bottom).
      *
-     * This is one proper -90 degree X rotation, not a reflection.
+     * This is one proper +90 degree X rotation, not a reflection.
      */
     fun markerToBoardRotation(rawRotation: Array<DoubleArray>): Array<DoubleArray> {
         require(rawRotation.size == 3 && rawRotation.all { it.size == 3 })
