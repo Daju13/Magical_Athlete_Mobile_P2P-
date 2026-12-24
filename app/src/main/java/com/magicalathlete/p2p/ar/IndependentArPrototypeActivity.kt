@@ -69,6 +69,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
     private lateinit var openGlBoardView: OpenGlBoardView
     private lateinit var runnerMoveView: TextView
     private lateinit var rollRunnerButton: android.widget.Button
+    private lateinit var diceResultView: TextView
     private var runnerLogicalSpace = 0
     private var runnerMoveInProgress = false
     private var runnerMoveGeneration = 0
@@ -319,6 +320,33 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             FrameLayout.LayoutParams.WRAP_CONTENT,
             Gravity.TOP
         ))
+
+        // Compact corner notification. It is updated only by a settled 3D-dice
+        // result; the temporary random button deliberately does not feed it.
+        diceResultView = TextView(this).apply {
+            text = ""
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            setBackgroundColor(0xDD101827.toInt())
+            visibility = View.GONE
+            elevation = dp(8).toFloat()
+        }
+        val resultParams = FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            Gravity.BOTTOM or Gravity.END
+        ).apply {
+            setMargins(dp(12), dp(12), dp(16), dp(20))
+        }
+        root.addView(diceResultView, resultParams)
+        openGlBoardView.setDiceResultListener { result ->
+            runOnUiThread {
+                diceResultView.text = "Resultado: $result"
+                diceResultView.visibility = View.VISIBLE
+            }
+        }
         setContentView(root)
     }
 
