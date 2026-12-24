@@ -352,19 +352,18 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             textSize = 14f
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
             setPadding(dp(12), dp(8), dp(12), dp(8))
             setBackgroundColor(0xDD101827.toInt())
             visibility = View.GONE
             elevation = dp(8).toFloat()
         }
-        val resultParams = FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.WRAP_CONTENT,
-            FrameLayout.LayoutParams.WRAP_CONTENT,
-            Gravity.BOTTOM or Gravity.END
+        overlay.addView(diceResultView, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply {
-            setMargins(dp(12), dp(12), dp(16), dp(20))
-        }
-        root.addView(diceResultView, resultParams)
+            setMargins(dp(8), dp(4), dp(8), dp(8))
+        })
         openGlBoardView.setDiceResultListener { result ->
             runOnUiThread {
                 diceResultView.text = "Resultado: $result"
@@ -375,14 +374,21 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                     if (steps > 0) {
                         runnerMoveInProgress = true
                         runnerMoveGeneration++
-                        openGlBoardView.moveRunner(steps)
-                        runnerLogicalSpace = nextSpace
+                        val moveGeneration = runnerMoveGeneration
+                        runnerMoveView.text = "Resultado: $result • movimento em 1,5 s…"
                         root.postDelayed({
-                            runnerMoveInProgress = false
-                            if (::runnerMoveView.isInitialized) {
-                                runnerMoveView.text = "Corredor na casa $runnerLogicalSpace / 30"
-                            }
-                        }, steps * 360L + 120L)
+                            if (moveGeneration != runnerMoveGeneration) return@postDelayed
+                            openGlBoardView.moveRunner(steps)
+                            runnerLogicalSpace = nextSpace
+                            root.postDelayed({
+                                if (moveGeneration != runnerMoveGeneration) return@postDelayed
+                                runnerMoveInProgress = false
+                                if (::runnerMoveView.isInitialized) {
+                                    runnerMoveView.text = "Corredor na casa $runnerLogicalSpace / 30" +
+                                        if (runnerLogicalSpace >= 30) " • CHEGADA" else ""
+                                }
+                            }, steps * 360L + 120L)
+                        }, 1_500L)
                     }
                 }
             }
