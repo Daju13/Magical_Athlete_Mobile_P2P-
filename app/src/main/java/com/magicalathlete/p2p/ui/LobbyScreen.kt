@@ -444,7 +444,10 @@ fun WaitingLobbyScreen(
     networkName: String,
     audioManager: GameAudioManager,
     onStartGame: () -> Unit,
-    onBackToHome: () -> Unit
+    onBackToHome: () -> Unit,
+    localPlayerId: String = "",
+    selectedDisplayMode: String = "2D",
+    onDisplayModeChange: (String) -> Unit = {}
 ) {
     var showAudioSettings by remember { mutableStateOf(false) }
     val qrBitmap = remember(networkName, groupPassphrase) {
@@ -490,6 +493,17 @@ fun WaitingLobbyScreen(
             }
         }
 
+        val localPlayerMode = players.firstOrNull { it.id == localPlayerId }?.displayMode ?: selectedDisplayMode
+        Surface(color = MagicalPalette.Panel, shape = RoundedCornerShape(14.dp), border = BorderStroke(2.dp, Color.Black), modifier = Modifier.fillMaxWidth()) {
+            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.weight(1f)) {
+                    MagicalText("MODO DESTE DISPOSITIVO", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black)
+                    MagicalText("Cada jogador pode escolher separadamente.", color = Color(0xFFCBD5E1), fontSize = 9.sp)
+                }
+                Button(onClick = { onDisplayModeChange("2D") }, colors = ButtonDefaults.buttonColors(containerColor = if (localPlayerMode == "2D") MagicalPalette.Yellow else MagicalPalette.Paper)) { MagicalText("2D", color = MagicalPalette.Ink, fontWeight = FontWeight.Black) }
+                Button(onClick = { onDisplayModeChange("AR") }, colors = ButtonDefaults.buttonColors(containerColor = if (localPlayerMode == "AR") MagicalPalette.Green else MagicalPalette.Paper)) { MagicalText("AR", color = MagicalPalette.Ink, fontWeight = FontWeight.Black) }
+            }
+        }
         Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.weight(1f).fillMaxHeight(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 repeat(5) { index ->
@@ -528,6 +542,7 @@ fun WaitingLobbyScreen(
                                     maxLines = 2, modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp))
                                 MagicalText(if (player.isHost) "CRIADOR DA SALA" else "CONECTADO",
                                     color = MagicalPalette.Green, fontSize = 9.sp, fontWeight = FontWeight.Black)
+                                MagicalText(if (player.displayMode == "AR") "MODO AR" else "MODO 2D", color = if (player.displayMode == "AR") MagicalPalette.Green else MagicalPalette.Purple, fontSize = 10.sp, fontWeight = FontWeight.Black)
                             } else {
                                 MagicalText("+", color = Color(0xFF718096), fontSize = 42.sp, fontWeight = FontWeight.Black)
                                 MagicalText("AGUARDANDO\nJOGADOR...", color = Color(0xFF475569),
