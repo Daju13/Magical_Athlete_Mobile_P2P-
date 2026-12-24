@@ -212,6 +212,11 @@ fun AppRoot() {
                             HostForegroundService.stop(context)
                             wifiDirect.leaveGroup()
                             showBoardManually = false
+                        },
+                        localPlayerId = playerState.playerId,
+                        selectedDisplayMode = playerState.displayMode,
+                        onDisplayModeChange = { mode ->
+                            repository.sendMessage("{\"type\":\"SET_DISPLAY_MODE\",\"displayMode\":\"" + mode + "\"}")
                         }
                     )
                     "DRAFT" -> DraftScreen(
