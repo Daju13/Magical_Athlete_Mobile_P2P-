@@ -386,7 +386,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                         runnerMoveInProgress = true
                         runnerMoveGeneration++
                         val moveGeneration = runnerMoveGeneration
-                        runnerMoveView.text = "Resultado: $result • movimento em 1,5 s…"
+                        runnerMoveView.text = "Resultado: $result • movimento em 1 s…"
                         root.postDelayed({
                             if (moveGeneration != runnerMoveGeneration) return@postDelayed
                             openGlBoardView.moveRunner(steps)
@@ -400,7 +400,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                                         if (runnerLogicalSpace >= 30) " • CHEGADA" else ""
                                 }
                             }, steps * 360L + 120L)
-                        }, 1_500L)
+                        }, 1_000L)
                     }
                 }
             }
