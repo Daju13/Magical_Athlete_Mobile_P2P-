@@ -350,8 +350,8 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
         companion object {
             private const val BOARD_ASSET_PATH = "ar/board/mildmile3Dboard.glb"
             private const val RUNNER_ASSET_PATH = "ar/runners/3Drunner_alchemist.glb"
-            // 0.5 mm local +Y separation prevents z-fighting while keeping feet above the face.
-            private const val RUNNER_CLEARANCE = 0.0005f
+            // 0.16 mm local +Y separation prevents z-fighting while keeping feet above the face.
+            private const val RUNNER_CLEARANCE = 0.00016f
             private const val VERTEX_SHADER = """
                 uniform mat4 uMvp;
                 attribute vec3 aPosition;
