@@ -964,12 +964,12 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             val boardWidth = BOARD_WIDTH_METERS
             val boardHeight = boardWidth * BOARD_SVG_HEIGHT / BOARD_SVG_WIDTH
             // Bitmap corner order TL, TR, BR, BL in the canonical board plane XZ.
-            // +Y is the surface normal; +Z points toward the printed top.
+            // +Y is the surface normal; +Z is route-forward (printed bottom here).
             val boardObjectPoints = MatOfPoint3f(
-                Point3(-boardWidth / 2.0, 0.0, boardHeight / 2.0),
-                Point3(boardWidth / 2.0, 0.0, boardHeight / 2.0),
+                Point3(-boardWidth / 2.0, 0.0, -boardHeight / 2.0),
                 Point3(boardWidth / 2.0, 0.0, -boardHeight / 2.0),
-                Point3(-boardWidth / 2.0, 0.0, -boardHeight / 2.0)
+                Point3(boardWidth / 2.0, 0.0, boardHeight / 2.0),
+                Point3(-boardWidth / 2.0, 0.0, boardHeight / 2.0)
             )
             val projectedBoard = MatOfPoint2f()
             Calib3d.projectPoints(boardObjectPoints, boardRvec, tvec, cameraMatrix, distortion, projectedBoard)
