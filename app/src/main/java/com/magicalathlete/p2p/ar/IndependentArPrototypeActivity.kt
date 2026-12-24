@@ -288,7 +288,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                     runnerMoveView.text = "Dado: $roll  •  avançando $actualSteps casa(s)…"
                     openGlBoardView.moveRunner(actualSteps)
                     runnerLogicalSpace = nextSpace
-                    runnerMoveView.postDelayed({
+                    root.postDelayed({
                         if (moveGeneration != runnerMoveGeneration) return@postDelayed
                         runnerMoveInProgress = false
                         runnerMoveView.text = "Dado: $roll  •  corredor na casa $runnerLogicalSpace / 30" +
