@@ -22,6 +22,7 @@ internal class DicePhysics(
 ) {
     data class Vec3(var x: Float, var y: Float, var z: Float) {
         operator fun plus(other: Vec3) = Vec3(x + other.x, y + other.y, z + other.z)
+        operator fun minus(other: Vec3) = Vec3(x - other.x, y - other.y, z - other.z)
         operator fun times(scale: Float) = Vec3(x * scale, y * scale, z * scale)
         fun dot(other: Vec3) = x * other.x + y * other.y + z * other.z
         fun length() = sqrt(dot(this))
