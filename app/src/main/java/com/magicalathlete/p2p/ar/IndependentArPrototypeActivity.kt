@@ -1154,7 +1154,6 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             aprilTagDetectorPtr = 0L
         }
                 previousQuaternion = null
-        previousCornerSignature = null
         previousRvec?.release()
         previousRvec = null
         previousTvec?.release()
