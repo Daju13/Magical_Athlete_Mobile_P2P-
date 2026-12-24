@@ -2,54 +2,77 @@ package com.magicalathlete.p2p.ar
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import kotlin.math.sqrt
 
 class ArPoseTransformTest {
     @Test
-    fun aprilTagCorrectionKeepsOutwardNormalAndRightHandedFrame() {
-        val rawFrontalRotation = arrayOf(
+    fun markerBasisMapsToCanonicalBoardAxesWithoutReflection() {
+        // Frontal AprilTag pose: marker +X is camera-right, marker +Y is
+        // camera-up on the print, and marker +Z points toward the camera.
+        val frontalMarkerRotation = arrayOf(
             doubleArrayOf(1.0, 0.0, 0.0),
             doubleArrayOf(0.0, -1.0, 0.0),
             doubleArrayOf(0.0, 0.0, -1.0)
         )
 
-        val corrected = ArPoseTransform.correctAprilTagBoardRotation(rawFrontalRotation)
+        val board = ArPoseTransform.markerToBoardRotation(frontalMarkerRotation)
 
-        assertEquals(-1.0, corrected[0][0], 0.000001)
-        assertEquals(1.0, corrected[1][1], 0.000001)
-        assertEquals(-1.0, corrected[2][2], 0.000001)
+        // Canonical board +X -> camera +X.
+        assertEquals(1.0, board[0][0], 1e-6)
+        assertEquals(0.0, board[1][0], 1e-6)
+        assertEquals(0.0, board[2][0], 1e-6)
+
+        // Canonical board +Y (outward normal) -> camera -Z.
+        assertEquals(0.0, board[0][1], 1e-6)
+        assertEquals(0.0, board[1][1], 1e-6)
+        assertEquals(-1.0, board[2][1], 1e-6)
+
+        // Canonical board +Z (printed top/front) -> camera +Y.
+        assertEquals(0.0, board[0][2], 1e-6)
+        assertEquals(1.0, board[1][2], 1e-6)
+        assertEquals(0.0, board[2][2], 1e-6)
+
         val determinant =
-            corrected[0][0] * (corrected[1][1] * corrected[2][2] - corrected[1][2] * corrected[2][1]) -
-            corrected[0][1] * (corrected[1][0] * corrected[2][2] - corrected[1][2] * corrected[2][0]) +
-            corrected[0][2] * (corrected[1][0] * corrected[2][1] - corrected[1][1] * corrected[2][0])
-        assertEquals(1.0, determinant, 0.000001)
+            board[0][0] * (board[1][1] * board[2][2] - board[1][2] * board[2][1]) -
+            board[0][1] * (board[1][0] * board[2][2] - board[1][2] * board[2][0]) +
+            board[0][2] * (board[1][0] * board[2][1] - board[1][1] * board[2][0])
+        assertEquals(1.0, determinant, 1e-6)
     }
 
     @Test
-    fun runnerUpAxisFollowsOutwardBoardNormal() {
-        // Frontal marker pose after the corrected 180-degree Z board-frame
-        // conversion: the marker's +Z normal points toward the camera.
+    fun canonicalBoardAxesMapToOpenGlCameraWithOnlyCameraConventionConversion() {
+        // The frontal canonical board rotation is Rx(-90 degrees).
+        val half = sqrt(0.5)
         val matrix = ArPoseTransform.toOpenGlModelMatrix(
-            quaternion = doubleArrayOf(0.0, 1.0, 0.0, 0.0),
+            quaternion = doubleArrayOf(-half, 0.0, 0.0, half),
             tx = 0.1,
             ty = 0.2,
             tz = 0.5
         )
 
-        // Column 1 is the transformed GLB local +Y axis (the board top normal).
-        assertEquals(0f, matrix[4], 0.000001f)
-        assertEquals(0f, matrix[5], 0.000001f)
-        assertEquals(1f, matrix[6], 0.000001f)
+        // Board +X remains screen-right.
+        assertEquals(1f, matrix[0], 1e-6f)
+        assertEquals(0f, matrix[1], 1e-6f)
+        assertEquals(0f, matrix[2], 1e-6f)
 
-        // Translation follows the OpenCV -> OpenGL camera convention.
-        assertEquals(0.1f, matrix[12], 0.000001f)
-        assertEquals(-0.2f, matrix[13], 0.000001f)
-        assertEquals(-0.5f, matrix[14], 0.000001f)
+        // Board +Y is the outward normal, toward the OpenGL camera (+Z).
+        assertEquals(0f, matrix[4], 1e-6f)
+        assertEquals(0f, matrix[5], 1e-6f)
+        assertEquals(1f, matrix[6], 1e-6f)
 
-        // A valid rigid rotation must remain right-handed (determinant +1).
+        // Board +Z points toward the printed top, screen-up (-Y in GL camera).
+        assertEquals(0f, matrix[8], 1e-6f)
+        assertEquals(-1f, matrix[9], 1e-6f)
+        assertEquals(0f, matrix[10], 1e-6f)
+
+        assertEquals(0.1f, matrix[12], 1e-6f)
+        assertEquals(-0.2f, matrix[13], 1e-6f)
+        assertEquals(-0.5f, matrix[14], 1e-6f)
+
         val determinant =
             matrix[0] * (matrix[5] * matrix[10] - matrix[9] * matrix[6]) -
-            matrix[4] * (matrix[1] * matrix[10] - matrix[2] * matrix[9]) +
+            matrix[4] * (matrix[1] * matrix[10] - matrix[2] * matrix[5]) +
             matrix[8] * (matrix[1] * matrix[6] - matrix[2] * matrix[5])
-        assertEquals(1f, determinant, 0.000001f)
+        assertEquals(1f, determinant, 1e-6f)
     }
 }
