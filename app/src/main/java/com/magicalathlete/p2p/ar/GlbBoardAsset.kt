@@ -215,21 +215,11 @@ internal data class GlbBoardAsset(
                 val name = node.optString("name", "")
                 if (name.matches(Regex("SPACE_\\d{2}"))) {
                     require(node.optInt("mesh", -1) == -1) { "$name must be an empty node, not a mesh" }
-                    // The rendered board artwork uses the established horizontal
-                    // reflection (U' = 1 - U) and the AR board frame reverses local X.
-                    // Mirror the complete SPACE transform in board-local X as well:
-                    // M' = S * M * S, S = diag(-1, 1, 1, 1).
-                    // This reflects both the empty position and its heading while
-                    // keeping a proper rotation (determinant +1), unlike negating
-                    // only the translation or applying a global yaw.
-                    val mirrored = worldMatrix(nodeIndex).copyOf()
-                    val signs = floatArrayOf(-1f, 1f, 1f, 1f)
-                    for (column in 0..3) {
-                        for (row in 0..3) {
-                            mirrored[column * 4 + row] *= signs[row] * signs[column]
-                        }
-                    }
-                    require(spacesByName.put(name, BoardSpaceTransform(name, mirrored)) == null) {
+                    // Keep each empty's authored glTF world transform unchanged.
+                    // All SPACE nodes and the board mesh share the canonical GLB frame:
+                    // +X right, +Y surface normal, +Z toward the printed top/front.
+                    val authoredTransform = worldMatrix(nodeIndex).copyOf()
+                    require(spacesByName.put(name, BoardSpaceTransform(name, authoredTransform)) == null) {
                         "Duplicate board empty $name"
                     }
                 }
