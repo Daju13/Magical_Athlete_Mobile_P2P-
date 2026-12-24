@@ -378,9 +378,15 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
             out[0]=1f-2f*(yy+zz); out[1]=2f*(xy+wz); out[2]=2f*(xz-wy)
             out[4]=2f*(xy-wz); out[5]=1f-2f*(xx+zz); out[6]=2f*(yz+wx)
             out[8]=2f*(xz+wy); out[9]=2f*(yz-wx); out[10]=1f-2f*(xx+yy)
-            out[12]=from[12]+(to[12]-from[12])*t
-            out[13]=from[13]+(to[13]-from[13])*t
-            out[14]=from[14]+(to[14]-from[14])*t
+            // Chess-like hop for every single space: rise along the interpolated
+            // board normal, then return to the destination surface at t = 1.
+            val linearX = from[12] + (to[12] - from[12]) * t
+            val linearY = from[13] + (to[13] - from[13]) * t
+            val linearZ = from[14] + (to[14] - from[14]) * t
+            val hop = kotlin.math.sin(Math.PI.toFloat() * t) * RUNNER_HOP_HEIGHT
+            out[12] = linearX + out[4] * hop
+            out[13] = linearY + out[5] * hop
+            out[14] = linearZ + out[6] * hop
         }
 
         private fun quaternionFromMatrix(m: FloatArray, q: FloatArray) {
@@ -465,6 +471,7 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
             private const val RUNNER_CLEARANCE = 0.00016f
             private const val FINISH_SPACE = 30
             private const val MOVE_PER_SPACE_MS = 360L
+            private const val RUNNER_HOP_HEIGHT = 0.012f
             private const val VERTEX_SHADER = """
                 uniform mat4 uMvp;
                 attribute vec3 aPosition;
