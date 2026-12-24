@@ -1,28 +1,47 @@
 package com.magicalathlete.p2p.ar
 
 /**
- * Converts the accepted OpenCV pose into an OpenGL camera-space model matrix.
+ * Converts the raw OpenCV AprilTag pose into the canonical GLB board frame.
  *
- * OpenCV camera coordinates: +X right, +Y down, +Z forward.
- * OpenGL camera coordinates: +X right, +Y up, -Z forward.
+ * Canonical board/asset frame (right-handed):
+ *   +X = right across the printed board
+ *   +Y = outward from the board surface (surface normal)
+ *   +Z = toward the top/front of the printed board
  *
- * The marker pose quaternion is the corrected board-frame orientation:
- * marker +Y points down the printed face and marker +Z points outward toward
- * the camera. The board GLB uses local +Y as its top-face normal.
+ * OpenCV camera frame: +X right, +Y down, +Z forward.
+ * OpenGL camera frame: +X right, +Y up, -Z forward.
  */
 internal object ArPoseTransform {
     /**
-     * Converts OpenCV's marker frame (+Y up, +Z outward) to the board frame
-     * (+Y down, +Z outward). The 180-degree Z rotation flips X and Y together,
-     * preserving a right-handed coordinate system.
+     * Maps the canonical board basis into the AprilTag object basis.
+     *
+     * AprilTag object basis: +X right, +Y toward printed top, +Z outward.
+     * Board basis:           +X right, +Y outward, +Z toward printed top.
+     *
+     * This is one proper -90 degree X rotation, not a reflection.
      */
-    fun correctAprilTagBoardRotation(rawRotation: Array<DoubleArray>): Array<DoubleArray> {
+    fun markerToBoardRotation(rawRotation: Array<DoubleArray>): Array<DoubleArray> {
         require(rawRotation.size == 3 && rawRotation.all { it.size == 3 })
+        // Columns are canonical board axes expressed in AprilTag coordinates:
+        // board +X -> marker +X; board +Y -> marker +Z; board +Z -> marker -Y.
+        val boardToMarker = arrayOf(
+            doubleArrayOf(1.0, 0.0, 0.0),
+            doubleArrayOf(0.0, 0.0, -1.0),
+            doubleArrayOf(0.0, 1.0, 0.0)
+        )
         return Array(3) { row ->
-            doubleArrayOf(-rawRotation[row][0], -rawRotation[row][1], rawRotation[row][2])
+            DoubleArray(3) { col ->
+                (0..2).sumOf { k -> rawRotation[row][k] * boardToMarker[k][col] }
+            }
         }
     }
 
+    /**
+     * Builds camera-from-board in OpenGL camera coordinates.
+     * Input quaternion represents camera-from-canonical-board in OpenCV camera
+     * coordinates. The only camera convention conversion is C=diag(1,-1,-1),
+     * a proper 180 degree rotation about camera X.
+     */
     fun toOpenGlModelMatrix(
         quaternion: DoubleArray,
         tx: Double,
@@ -30,12 +49,12 @@ internal object ArPoseTransform {
         tz: Double
     ): FloatArray {
         require(quaternion.size == 4)
-        val x = quaternion[0]
-        val y = quaternion[1]
-        val z = quaternion[2]
-        val w = quaternion[3]
+        val norm = kotlin.math.sqrt(quaternion.sumOf { it * it }).coerceAtLeast(1e-12)
+        val x = quaternion[0] / norm
+        val y = quaternion[1] / norm
+        val z = quaternion[2] / norm
+        val w = quaternion[3] / norm
 
-        // Rotation matrix from the normalized app-frame quaternion.
         val r00 = 1.0 - 2.0 * (y * y + z * z)
         val r01 = 2.0 * (x * y - z * w)
         val r02 = 2.0 * (x * z + y * w)
@@ -46,40 +65,20 @@ internal object ArPoseTransform {
         val r21 = 2.0 * (y * z + x * w)
         val r22 = 1.0 - 2.0 * (x * x + y * y)
 
-        // GLB local axes -> corrected board axes:
-        // local +X -> marker -X; local +Y -> marker +Z (outward);
-        // local +Z -> marker +Y (down the printed face).
-        // This is a proper rotation. Then convert OpenCV camera coordinates
-        // (+X right, +Y down, +Z forward) to OpenGL (+X right, +Y up, -Z forward).
-        val c0x = -r00
-        val c0y = r10
-        val c0z = r20
-
-        val c1x = r02
-        val c1y = -r12
-        val c1z = -r22
-
-        val c2x = r01
-        val c2y = -r11
-        val c2z = -r21
-
+        // Left-multiply by OpenCV-camera -> OpenGL-camera C=diag(1,-1,-1).
         val result = FloatArray(16)
-        // Column-major OpenGL matrix.
-        result[0] = c0x.toFloat()
-        result[1] = c0y.toFloat()
-        result[2] = c0z.toFloat()
+        result[0] = r00.toFloat()
+        result[1] = (-r10).toFloat()
+        result[2] = (-r20).toFloat()
         result[3] = 0f
-
-        result[4] = c1x.toFloat()
-        result[5] = c1y.toFloat()
-        result[6] = c1z.toFloat()
+        result[4] = r01.toFloat()
+        result[5] = (-r11).toFloat()
+        result[6] = (-r21).toFloat()
         result[7] = 0f
-
-        result[8] = c2x.toFloat()
-        result[9] = c2y.toFloat()
-        result[10] = c2z.toFloat()
+        result[8] = r02.toFloat()
+        result[9] = (-r12).toFloat()
+        result[10] = (-r22).toFloat()
         result[11] = 0f
-
         result[12] = tx.toFloat()
         result[13] = (-ty).toFloat()
         result[14] = (-tz).toFloat()
