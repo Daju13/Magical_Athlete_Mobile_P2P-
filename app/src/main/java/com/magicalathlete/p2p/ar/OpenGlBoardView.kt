@@ -49,6 +49,11 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
         queueEvent { boardRenderer.launchDice() }
     }
 
+    /** Hides the die immediately when AprilTag tracking is lost. */
+    fun markTrackingLost() {
+        queueEvent { boardRenderer.markTrackingLost() }
+    }
+
     /** Updates the board pose from the latest OpenCV camera-from-marker transform. */
     fun updateCameraIntrinsics(fx: Float, fy: Float, cx: Float, cy: Float, imageWidth: Int, imageHeight: Int) {
         if (imageWidth <= 0 || imageHeight <= 0) return
@@ -324,7 +329,6 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
             val near = 0.01f
             val top = near * kotlin.math.tan(Math.toRadians(30.0)).toFloat()
             Matrix.frustumM(diceProjection, 0, -top * aspect, top * aspect, -top, top, near, 10f)
-            Matrix.multiplyMM(diceViewProjection, 0, diceProjection, 0, view, 0)
             Log.i(TAG, "OpenGL board viewport: ${width}x$height")
         }
 
@@ -332,11 +336,11 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
             if (program == 0) return
             GLES20.glUseProgram(program)
-            // The die is a camera-space HUD element: it must render even before
-            // AprilTag tracking has produced a valid board pose.
+            // Board and die use the same calibrated camera projection.
+            // The die is hidden whenever the AprilTag pose is unavailable.
             val canDrawBoard = poseAvailable && indexCount > 0 && textureId != 0
-            if (canDrawBoard) {
             Matrix.multiplyMM(viewProjection, 0, projection, 0, view, 0)
+            if (canDrawBoard) {
             Matrix.multiplyMM(mvp, 0, viewProjection, 0, model, 0)
             GLES20.glUniformMatrix4fv(mvpHandle, 1, false, mvp, 0)
 
@@ -396,7 +400,7 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
             // board-local XZ, so its normal is the transformed local +Y axis.
             val planePoint = DicePhysics.Vec3(model[12], model[13], model[14])
             val planeNormal = DicePhysics.Vec3(model[4], model[5], model[6]).normalized()
-            val start = DicePhysics.Vec3(0f, -0.105f, -0.34f)
+            val start = DicePhysics.Vec3(0f, -0.075f, -0.28f)
             val toBoard = planePoint - start
             val distance = toBoard.length().coerceAtLeast(0.08f)
             val travelDirection = toBoard.normalized()
@@ -445,12 +449,13 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
         }
 
         private fun drawDiceOverlay() {
-            if (diceMeshes.isEmpty()) return
-            // Use a dedicated perspective so camera intrinsics/tracking cannot hide
-            // the die. Render each of the six textured face meshes as one HUD object.
-            GLES20.glDisable(GLES20.GL_DEPTH_TEST)
+            if (diceMeshes.isEmpty() || !poseAvailable || runnerMoving) return
+            // This is a real 24 mm object in camera coordinates, not a screen-space
+            // HUD. It shares the calibrated projection, depth buffer and scale
+            // convention with the board and runner, so perspective is natural.
+            GLES20.glEnable(GLES20.GL_DEPTH_TEST)
             Matrix.setIdentityM(diceModel, 0)
-            val dicePosition = if (diceHasRolled) dicePhysics.position else DicePhysics.Vec3(0f, -0.105f, -0.34f)
+            val dicePosition = if (diceHasRolled) dicePhysics.position else DicePhysics.Vec3(0f, -0.075f, -0.28f)
             Matrix.translateM(diceModel, 0, dicePosition.x, dicePosition.y, dicePosition.z)
             val q = if (diceHasRolled) dicePhysics.orientation else DicePhysics.Quaternion(0f, 0f, 0f, 1f)
             val angle = Math.toDegrees((2.0 * kotlin.math.acos(q.w.coerceIn(-1f, 1f))).toDouble()).toFloat()
@@ -458,8 +463,7 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
             if (sinHalf > 0.0001f) {
                 Matrix.rotateM(diceModel, 0, angle, q.x / sinHalf, q.y / sinHalf, q.z / sinHalf)
             }
-            Matrix.scaleM(diceModel, 0, 2.4f, 2.4f, 2.4f)
-            Matrix.multiplyMM(diceMvp, 0, diceViewProjection, 0, diceModel, 0)
+            Matrix.multiplyMM(diceMvp, 0, viewProjection, 0, diceModel, 0)
             GLES20.glUniformMatrix4fv(mvpHandle, 1, false, diceMvp, 0)
             GLES20.glEnableVertexAttribArray(positionHandle)
             GLES20.glEnableVertexAttribArray(uvHandle)
@@ -516,6 +520,10 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
         fun setModelMatrix(matrix: FloatArray) {
             System.arraycopy(matrix, 0, model, 0, 16)
             poseAvailable = true
+        }
+
+        fun markTrackingLost() {
+            poseAvailable = false
         }
 
         fun moveRunner(steps: Int) {
