@@ -271,23 +271,34 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.MATCH_PARENT
         ))
-        // Transparent hit target over the lower-center dice HUD area. It sits
-        // below the controls so the buttons keep their normal touch behavior.
+        // Hit region follows the die's camera-near starting projection. Only
+        // consume a gesture that begins on the visible die, leaving the rest of
+        // the camera preview and controls untouched.
         val diceTouchTarget = View(this).apply {
-            isClickable = true
+            var downOnDice = false
             setOnTouchListener { _, event ->
+                val hitWidth = width * 0.26f
+                val hitHeight = height * 0.18f
+                val centerX = width * 0.5f
+                val centerY = height * 0.72f
                 when (event.action) {
-                    android.view.MotionEvent.ACTION_UP -> {
-                        val hitWidth = width * 0.34f
-                        val hitHeight = height * 0.22f
-                        val centerX = width * 0.5f
-                        val centerY = height * 0.82f
-                        val hit = kotlin.math.abs(event.x - centerX) <= hitWidth * 0.5f &&
+                    android.view.MotionEvent.ACTION_DOWN -> {
+                        downOnDice = kotlin.math.abs(event.x - centerX) <= hitWidth * 0.5f &&
                             kotlin.math.abs(event.y - centerY) <= hitHeight * 0.5f
-                        if (hit) openGlBoardView.launchDice()
-                        hit
+                        downOnDice
                     }
-                    else -> true
+                    android.view.MotionEvent.ACTION_UP -> {
+                        if (downOnDice) openGlBoardView.launchDice()
+                        val handled = downOnDice
+                        downOnDice = false
+                        handled
+                    }
+                    android.view.MotionEvent.ACTION_CANCEL -> {
+                        val handled = downOnDice
+                        downOnDice = false
+                        handled
+                    }
+                    else -> downOnDice
                 }
             }
         }
@@ -590,6 +601,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                             "AprilTag não detectada (${elapsed} ms).\n$trackingLabel"
                     }
                     axisOverlay.markTrackingLost()
+                    openGlBoardView.markTrackingLost()
                 }
             }
         } catch (error: Exception) {
