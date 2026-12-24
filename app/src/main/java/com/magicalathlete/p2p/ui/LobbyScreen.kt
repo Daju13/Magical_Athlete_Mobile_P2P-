@@ -458,34 +458,34 @@ fun WaitingLobbyScreen(
     val players = publicState.players.take(5)
 
     Column(
-        modifier = Modifier.fillMaxSize().background(MagicalPalette.Ink).padding(10.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        modifier = Modifier.fillMaxSize().background(MagicalPalette.Ink).padding(horizontal = 7.dp, vertical = 5.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                MagicalText("MAGICAL ATHLETE", color = MagicalPalette.Yellow, fontSize = 21.sp,
+                MagicalText("MAGICAL ATHLETE", color = MagicalPalette.Yellow, fontSize = 17.sp,
                     fontWeight = FontWeight.Black)
                 Surface(color = MagicalPalette.Paper, shape = RoundedCornerShape(12.dp),
                     border = BorderStroke(3.dp, Color.Black)) {
-                    MagicalText("SALA DE ESPERA", color = MagicalPalette.Ink, fontSize = 19.sp,
-                        fontWeight = FontWeight.Black, modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp))
+                    MagicalText("SALA DE ESPERA", color = MagicalPalette.Ink, fontSize = 14.sp,
+                        fontWeight = FontWeight.Black, modifier = Modifier.padding(horizontal = 11.dp, vertical = 3.dp))
                 }
             }
             TextButton(onClick = { showAudioSettings = true }) {
-                MagicalText("♪ ÁUDIO", color = MagicalPalette.Blue, fontWeight = FontWeight.Black)
+                MagicalText("♪ ÁUDIO", color = MagicalPalette.Blue, fontWeight = FontWeight.Black, fontSize = 11.sp)
             }
         }
 
         Surface(color = MagicalPalette.Paper, shape = RoundedCornerShape(16.dp),
             border = BorderStroke(3.dp, Color.Black), modifier = Modifier.fillMaxWidth()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 7.dp),
+            Row(Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 MagicalText("${players.size} DE 5 COMPETIDORES", color = MagicalPalette.Ink,
-                    fontWeight = FontWeight.Black, fontSize = 17.sp)
+                    fontWeight = FontWeight.Black, fontSize = 14.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                     repeat(5) { index ->
-                        Surface(modifier = Modifier.size(22.dp), shape = RoundedCornerShape(50),
+                        Surface(modifier = Modifier.size(18.dp), shape = RoundedCornerShape(50),
                             color = if (index < players.size) MagicalPalette.Yellow else Color.White,
                             border = BorderStroke(2.dp, Color.Black)) {}
                     }
@@ -495,17 +495,17 @@ fun WaitingLobbyScreen(
 
         val localPlayerMode = players.firstOrNull { it.id == localPlayerId }?.displayMode ?: selectedDisplayMode
         Surface(color = MagicalPalette.Panel, shape = RoundedCornerShape(14.dp), border = BorderStroke(2.dp, Color.Black), modifier = Modifier.fillMaxWidth()) {
-            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Column(Modifier.weight(1f)) {
-                    MagicalText("MODO DESTE DISPOSITIVO", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black)
-                    MagicalText("Cada jogador pode escolher separadamente.", color = Color(0xFFCBD5E1), fontSize = 9.sp)
+                    MagicalText("MODO DESTE DISPOSITIVO", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Black)
+                    MagicalText("Escolha individual", color = Color(0xFFCBD5E1), fontSize = 8.sp)
                 }
-                Button(onClick = { onDisplayModeChange("2D") }, colors = ButtonDefaults.buttonColors(containerColor = if (localPlayerMode == "2D") MagicalPalette.Yellow else MagicalPalette.Paper)) { MagicalText("2D", color = MagicalPalette.Ink, fontWeight = FontWeight.Black) }
-                Button(onClick = { onDisplayModeChange("AR") }, colors = ButtonDefaults.buttonColors(containerColor = if (localPlayerMode == "AR") MagicalPalette.Green else MagicalPalette.Paper)) { MagicalText("AR", color = MagicalPalette.Ink, fontWeight = FontWeight.Black) }
+                Button(onClick = { onDisplayModeChange("2D") }, modifier = Modifier.height(32.dp), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp), colors = ButtonDefaults.buttonColors(containerColor = if (localPlayerMode == "2D") MagicalPalette.Yellow else MagicalPalette.Paper)) { MagicalText("2D", color = MagicalPalette.Ink, fontWeight = FontWeight.Black) }
+                Button(onClick = { onDisplayModeChange("AR") }, modifier = Modifier.height(32.dp), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp), colors = ButtonDefaults.buttonColors(containerColor = if (localPlayerMode == "AR") MagicalPalette.Green else MagicalPalette.Paper)) { MagicalText("AR", color = MagicalPalette.Ink, fontWeight = FontWeight.Black) }
             }
         }
-        Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.weight(1f).fillMaxHeight(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.weight(1f).fillMaxHeight(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 repeat(5) { index ->
                     val player = players.getOrNull(index)
                     val accent = when (index % 4) {
@@ -516,7 +516,7 @@ fun WaitingLobbyScreen(
                     }
                     Card(modifier = Modifier.weight(1f).fillMaxHeight(),
                         colors = CardDefaults.cardColors(containerColor = MagicalPalette.Paper),
-                        border = BorderStroke(3.dp, Color.Black), shape = RoundedCornerShape(17.dp)) {
+                        border = BorderStroke(2.dp, Color.Black), shape = RoundedCornerShape(14.dp)) {
                         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                             Surface(color = accent, modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(topStart = 13.dp, topEnd = 13.dp)) {
@@ -525,20 +525,20 @@ fun WaitingLobbyScreen(
                                     player.isHost -> "HOST"
                                     else -> "JOGADOR ${index + 1}"
                                 }, color = Color.Black, fontWeight = FontWeight.Black,
-                                    fontSize = 12.sp, modifier = Modifier.padding(vertical = 8.dp),
+                                    fontSize = 10.sp, modifier = Modifier.padding(vertical = 5.dp),
                                     textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                             }
                             Spacer(Modifier.weight(1f))
                             if (player != null) {
                                 Surface(color = Color.White, shape = RoundedCornerShape(50),
-                                    border = BorderStroke(3.dp, Color.Black), modifier = Modifier.size(56.dp)) {
+                                    border = BorderStroke(3.dp, Color.Black), modifier = Modifier.size(64.dp)) {
                                     Box(contentAlignment = Alignment.Center) {
                                         MagicalText("${player.name.firstOrNull()?.uppercaseChar() ?: '?'}",
-                                            color = MagicalPalette.Purple, fontSize = 27.sp, fontWeight = FontWeight.Black)
+                                            color = MagicalPalette.Purple, fontSize = 30.sp, fontWeight = FontWeight.Black)
                                     }
                                 }
                                 MagicalText(player.name, color = MagicalPalette.Ink, fontWeight = FontWeight.Black,
-                                    fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                    fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                     maxLines = 2, modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp))
                                 MagicalText(if (player.isHost) "CRIADOR DA SALA" else "CONECTADO",
                                     color = MagicalPalette.Green, fontSize = 9.sp, fontWeight = FontWeight.Black)
@@ -556,19 +556,19 @@ fun WaitingLobbyScreen(
             }
 
             if (isHost && networkName.isNotBlank()) {
-                Card(modifier = Modifier.width(205.dp).fillMaxHeight(),
+                Card(modifier = Modifier.width(232.dp).fillMaxHeight(),
                     colors = CardDefaults.cardColors(containerColor = MagicalPalette.Paper),
-                    border = BorderStroke(3.dp, Color.Black), shape = RoundedCornerShape(17.dp)) {
-                    Column(Modifier.fillMaxSize().padding(8.dp),
+                    border = BorderStroke(2.dp, Color.Black), shape = RoundedCornerShape(14.dp)) {
+                    Column(Modifier.fillMaxSize().padding(6.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.SpaceEvenly) {
                         MagicalText("CONVITE PARA A CORRIDA", color = MagicalPalette.Ink,
-                            fontSize = 12.sp, fontWeight = FontWeight.Black,
+                            fontSize = 11.sp, fontWeight = FontWeight.Black,
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                         if (qrBitmap != null) Image(bitmap = qrBitmap.asImageBitmap(),
                             contentDescription = "QR Code com SSID e senha da sala",
-                            modifier = Modifier.size(112.dp), contentScale = ContentScale.Fit)
-                        MagicalText("REDE DA SALA", color = MagicalPalette.Purple, fontWeight = FontWeight.Black, fontSize = 11.sp)
+                            modifier = Modifier.size(168.dp), contentScale = ContentScale.Fit)
+                        MagicalText("REDE DA SALA", color = MagicalPalette.Purple, fontWeight = FontWeight.Black, fontSize = 10.sp)
                         MagicalText(networkName, color = MagicalPalette.Ink, fontSize = 10.sp,
                             fontWeight = FontWeight.Bold, maxLines = 1)
                         MagicalText("Senha: $groupPassphrase", color = MagicalPalette.Ink, fontSize = 10.sp)
