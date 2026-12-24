@@ -54,6 +54,11 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
         queueEvent { boardRenderer.markTrackingLost() }
     }
 
+    /** Returns the die to its camera-near waiting position after the runner moves. */
+    fun finishDiceTurn() {
+        queueEvent { boardRenderer.finishDiceTurn() }
+    }
+
     /** Updates the board pose from the latest OpenCV camera-from-marker transform. */
     fun updateCameraIntrinsics(fx: Float, fy: Float, cx: Float, cy: Float, imageWidth: Int, imageHeight: Int) {
         if (imageWidth <= 0 || imageHeight <= 0) return
@@ -524,6 +529,13 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
 
         fun markTrackingLost() {
             poseAvailable = false
+        }
+
+        fun finishDiceTurn() {
+            dicePhysics.reset()
+            diceHasRolled = false
+            diceRollInProgress = false
+            lastDiceFrameNs = 0L
         }
 
         fun moveRunner(steps: Int) {
