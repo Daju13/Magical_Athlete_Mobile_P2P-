@@ -44,6 +44,11 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
         boardRenderer.setDiceResultListener(listener)
     }
 
+    /** Launch the visible die; repeated requests are ignored while it is moving. */
+    fun launchDice() {
+        queueEvent { boardRenderer.launchDice() }
+    }
+
     /** Updates the board pose from the latest OpenCV camera-from-marker transform. */
     fun updateCameraIntrinsics(fx: Float, fy: Float, cx: Float, cy: Float, imageWidth: Int, imageHeight: Int) {
         if (imageWidth <= 0 || imageHeight <= 0) return
@@ -101,6 +106,9 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
         private val diceProjection = FloatArray(16)
         private val diceViewProjection = FloatArray(16)
         private var diceStatus = "dado aguardando"
+        private val dicePhysics = DicePhysics()
+        private var lastDiceFrameNs = 0L
+        private var diceRollInProgress = false
         @Volatile private var diceResultListener: ((Int) -> Unit)? = null
         private var runnerPositions = FloatArray(0)
         private var runnerPivotPosition = FloatArray(3)
@@ -368,6 +376,7 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
             }
 
             }
+            updateDiceSimulation()
             drawDiceOverlay()
 
 
@@ -379,14 +388,65 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
             }
         }
 
+        fun launchDice() {
+            if (diceRollInProgress || diceMeshes.isEmpty() || runnerMoving) return
+            val start = DicePhysics.Vec3(0f, -0.105f, -0.34f)
+            val planePoint = DicePhysics.Vec3(0f, -0.17f, -0.82f)
+            val planeNormal = DicePhysics.Vec3(0f, 1f, 0f)
+            val spin = DicePhysics.Vec3(
+                (kotlin.random.Random.nextFloat() - 0.5f) * 24f,
+                14f + kotlin.random.Random.nextFloat() * 12f,
+                (kotlin.random.Random.nextFloat() - 0.5f) * 24f
+            )
+            dicePhysics.launch(
+                start = start,
+                initialVelocity = DicePhysics.Vec3(
+                    (kotlin.random.Random.nextFloat() - 0.5f) * 0.18f,
+                    -0.18f,
+                    -1.15f
+                ),
+                initialAngularVelocity = spin,
+                targetPlanePoint = planePoint,
+                targetPlaneNormal = planeNormal
+            )
+            diceRollInProgress = true
+            lastDiceFrameNs = 0L
+            diceStatus = "Dado lançado"
+            Log.i(TAG, diceStatus)
+        }
+
+        private fun updateDiceSimulation() {
+            if (!dicePhysics.isActive) return
+            val now = System.nanoTime()
+            val dt = if (lastDiceFrameNs == 0L) 1f / 60f
+                else ((now - lastDiceFrameNs) / 1_000_000_000f).coerceIn(1f / 240f, 1f / 20f)
+            lastDiceFrameNs = now
+            dicePhysics.step(dt)
+            if (dicePhysics.isSettled && diceRollInProgress) {
+                diceRollInProgress = false
+                val result = dicePhysics.topFaceValue()
+                diceStatus = "Resultado do dado 3D: $result"
+                Log.i(TAG, diceStatus)
+                diceResultListener?.invoke(result)
+                // Runner movement is intentionally triggered by the activity callback
+                // after the result has been delivered on the UI thread.
+            }
+        }
+
         private fun drawDiceOverlay() {
             if (diceMeshes.isEmpty()) return
             // Use a dedicated perspective so camera intrinsics/tracking cannot hide
             // the die. Render each of the six textured face meshes as one HUD object.
             GLES20.glDisable(GLES20.GL_DEPTH_TEST)
             Matrix.setIdentityM(diceModel, 0)
-            Matrix.translateM(diceModel, 0, 0f, -0.105f, -0.34f)
-            Matrix.rotateM(diceModel, 0, -18f, 1f, 0.25f, 0f)
+            val dicePosition = dicePhysics.position
+            Matrix.translateM(diceModel, 0, dicePosition.x, dicePosition.y, dicePosition.z)
+            val q = dicePhysics.orientation
+            val angle = Math.toDegrees((2.0 * kotlin.math.acos(q.w.coerceIn(-1f, 1f))).toDouble()).toFloat()
+            val sinHalf = kotlin.math.sqrt((1f - q.w * q.w).coerceAtLeast(0f))
+            if (sinHalf > 0.0001f) {
+                Matrix.rotateM(diceModel, 0, angle, q.x / sinHalf, q.y / sinHalf, q.z / sinHalf)
+            }
             Matrix.scaleM(diceModel, 0, 2.4f, 2.4f, 2.4f)
             Matrix.multiplyMM(diceMvp, 0, diceViewProjection, 0, diceModel, 0)
             GLES20.glUniformMatrix4fv(mvpHandle, 1, false, diceMvp, 0)
