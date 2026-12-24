@@ -27,7 +27,8 @@ data class PublicPlayerInfo(
     val eliminated: Boolean = false,
     val finishedRank: Int? = null,
     val ready: Boolean = false,
-    val isHost: Boolean = false
+    val isHost: Boolean = false,
+    val displayMode: String = "2D"
 )
 
 @Serializable
@@ -69,7 +70,8 @@ data class PrivatePlayerState(
     val pendingPrompt: PlayerPrompt? = null,
     val tripped: Boolean = false,
     val eliminated: Boolean = false,
-    val finishedRank: Int? = null
+    val finishedRank: Int? = null,
+    val displayMode: String = "2D"
 )
 
 @Serializable
@@ -103,13 +105,15 @@ data class ClientCommand(
     val isReroll: Boolean = false,
     val doubleRocket: Boolean = false,
     val jogLegs: Boolean = false,
-    val seqId: Long? = null
+    val seqId: Long? = null,
+    val displayMode: String? = null
 )
 
 data class ServerPlayer(
     val id: String,
     var name: String,
     var isHost: Boolean = false,
+    var displayMode: String = "2D",
     var points: Int = 0,
     var position: Int = 0,
     var roster: MutableList<Runner> = mutableListOf(),
