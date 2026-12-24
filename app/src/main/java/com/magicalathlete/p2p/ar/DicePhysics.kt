@@ -112,7 +112,7 @@ internal class DicePhysics(
 
     private fun integrate(dt: Float) {
         val normal = planeNormal
-        velocity += Vec3(0f, -gravity * dt, 0f)
+        velocity += planeNormal * (-gravity * dt)
         position += velocity * dt
 
         // Conservative sphere support radius for a cube: stable plane contact
