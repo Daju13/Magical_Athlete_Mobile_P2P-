@@ -1,6 +1,7 @@
 package com.magicalathlete.p2p.ar
 
 import android.content.Context
+import android.opengl.Matrix
 import android.graphics.BitmapFactory
 import org.json.JSONObject
 import java.nio.ByteBuffer
@@ -12,6 +13,8 @@ import java.nio.ByteOrder
  * and an embedded PNG/JPEG image. It deliberately does not normalize or rewrite
  * mesh coordinates: authored vertex positions are returned unchanged.
  */
+internal data class BoardSpaceTransform(val name: String, val matrix: FloatArray)
+
 internal data class GlbBoardAsset(
     val positions: FloatArray,
     val uvs: FloatArray,
@@ -20,7 +23,8 @@ internal data class GlbBoardAsset(
     val minBounds: FloatArray,
     val maxBounds: FloatArray,
     /** Y coordinate of the board face whose vertex normals point toward local +Y. */
-    val topSurfaceY: Float
+    val topSurfaceY: Float,
+    val spaces: List<BoardSpaceTransform>
 ) {
     companion object {
         fun load(context: Context, assetPath: String): GlbBoardAsset {
@@ -138,11 +142,86 @@ internal data class GlbBoardAsset(
             }
             val min = positionAccessor.getJSONArray("min")
             val max = positionAccessor.getJSONArray("max")
+            val nodes = doc.getJSONArray("nodes")
+            val parents = IntArray(nodes.length()) { -1 }
+            for (parentIndex in 0 until nodes.length()) {
+                val children = nodes.getJSONObject(parentIndex).optJSONArray("children") ?: continue
+                for (childIndex in 0 until children.length()) {
+                    val child = children.getInt(childIndex)
+                    require(child in 0 until nodes.length()) { "Invalid glTF child node index" }
+                    require(parents[child] == -1) { "glTF node has more than one parent" }
+                    parents[child] = parentIndex
+                }
+            }
+            val worldMatrices = arrayOfNulls<FloatArray>(nodes.length())
+            val visiting = BooleanArray(nodes.length())
+
+            fun localMatrix(node: JSONObject): FloatArray {
+                if (node.has("matrix")) {
+                    val values = node.getJSONArray("matrix")
+                    require(values.length() == 16) { "glTF node matrix must contain 16 values" }
+                    return FloatArray(16) { values.getDouble(it).toFloat() }
+                }
+                val translation = node.optJSONArray("translation")
+                val rotation = node.optJSONArray("rotation")
+                val scale = node.optJSONArray("scale")
+                val t = FloatArray(3) { translation?.getDouble(it)?.toFloat() ?: 0f }
+                val q = FloatArray(4) { rotation?.getDouble(it)?.toFloat() ?: if (it == 3) 1f else 0f }
+                val sc = FloatArray(3) { scale?.getDouble(it)?.toFloat() ?: 1f }
+                val x=q[0]; val y=q[1]; val z=q[2]; val w=q[3]
+                val norm=kotlin.math.sqrt(x*x+y*y+z*z+w*w).coerceAtLeast(1e-12f)
+                val nx=x/norm; val ny=y/norm; val nz=z/norm; val nw=w/norm
+                val result=FloatArray(16)
+                result[0]=(1f-2f*(ny*ny+nz*nz))*sc[0]
+                result[1]=(2f*(nx*ny+nz*nw))*sc[0]
+                result[2]=(2f*(nx*nz-ny*nw))*sc[0]
+                result[4]=(2f*(nx*ny-nz*nw))*sc[1]
+                result[5]=(1f-2f*(nx*nx+nz*nz))*sc[1]
+                result[6]=(2f*(ny*nz+nx*nw))*sc[1]
+                result[8]=(2f*(nx*nz+ny*nw))*sc[2]
+                result[9]=(2f*(ny*nz-nx*nw))*sc[2]
+                result[10]=(1f-2f*(nx*nx+ny*ny))*sc[2]
+                result[12]=t[0]; result[13]=t[1]; result[14]=t[2]; result[15]=1f
+                return result
+            }
+
+            fun worldMatrix(index: Int): FloatArray {
+                worldMatrices[index]?.let { return it }
+                check(!visiting[index]) { "Cycle detected in glTF node hierarchy" }
+                visiting[index] = true
+                val local = localMatrix(nodes.getJSONObject(index))
+                val parent = parents[index]
+                val world = if (parent >= 0) {
+                    FloatArray(16).also { Matrix.multiplyMM(it, 0, worldMatrix(parent), 0, local, 0) }
+                } else local
+                visiting[index] = false
+                worldMatrices[index] = world
+                return world
+            }
+
+            val spacesByName = linkedMapOf<String, BoardSpaceTransform>()
+            for (nodeIndex in 0 until nodes.length()) {
+                val node = nodes.getJSONObject(nodeIndex)
+                val name = node.optString("name", "")
+                if (name.matches(Regex("SPACE_\\d{2}"))) {
+                    require(node.optInt("mesh", -1) == -1) { "$name must be an empty node, not a mesh" }
+                    require(spacesByName.put(name, BoardSpaceTransform(name, worldMatrix(nodeIndex).copyOf())) == null) {
+                        "Duplicate board empty $name"
+                    }
+                }
+            }
+            val expectedNames = (0..30).map { "SPACE_%02d".format(it) }
+            require(spacesByName.keys == expectedNames.toSet()) {
+                "Board must contain exactly SPACE_00..SPACE_30; found ${spacesByName.keys}"
+            }
+            val spaces = expectedNames.map { spacesByName.getValue(it) }
+
             return GlbBoardAsset(
                 positions, uvs, indices, textureBytes,
                 FloatArray(3) { min.getDouble(it).toFloat() },
                 FloatArray(3) { max.getDouble(it).toFloat() },
-                topSurfaceY
+                topSurfaceY,
+                spaces
             )
         }
     }
