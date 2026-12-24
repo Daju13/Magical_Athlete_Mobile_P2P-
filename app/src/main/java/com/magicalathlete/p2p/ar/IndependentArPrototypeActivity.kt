@@ -271,6 +271,30 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.MATCH_PARENT
         ))
+        // Transparent hit target over the lower-center dice HUD area. It sits
+        // below the controls so the buttons keep their normal touch behavior.
+        val diceTouchTarget = View(this).apply {
+            isClickable = true
+            setOnTouchListener { _, event ->
+                when (event.action) {
+                    android.view.MotionEvent.ACTION_UP -> {
+                        val hitWidth = width * 0.34f
+                        val hitHeight = height * 0.22f
+                        val centerX = width * 0.5f
+                        val centerY = height * 0.82f
+                        val hit = kotlin.math.abs(event.x - centerX) <= hitWidth * 0.5f &&
+                            kotlin.math.abs(event.y - centerY) <= hitHeight * 0.5f
+                        if (hit) openGlBoardView.launchDice()
+                        hit
+                    }
+                    else -> true
+                }
+            }
+        }
+        root.addView(diceTouchTarget, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            FrameLayout.LayoutParams.MATCH_PARENT
+        ))
         val overlay = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             // Keep the AR screen focused on gameplay controls. Diagnostic text and
@@ -345,6 +369,22 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             runOnUiThread {
                 diceResultView.text = "Resultado: $result"
                 diceResultView.visibility = View.VISIBLE
+                if (!runnerMoveInProgress && runnerLogicalSpace < 30) {
+                    val nextSpace = (runnerLogicalSpace + result).coerceAtMost(30)
+                    val steps = nextSpace - runnerLogicalSpace
+                    if (steps > 0) {
+                        runnerMoveInProgress = true
+                        runnerMoveGeneration++
+                        openGlBoardView.moveRunner(steps)
+                        runnerLogicalSpace = nextSpace
+                        root.postDelayed({
+                            runnerMoveInProgress = false
+                            if (::runnerMoveView.isInitialized) {
+                                runnerMoveView.text = "Corredor na casa $runnerLogicalSpace / 30"
+                            }
+                        }, steps * 360L + 120L)
+                    }
+                }
             }
         }
         setContentView(root)
