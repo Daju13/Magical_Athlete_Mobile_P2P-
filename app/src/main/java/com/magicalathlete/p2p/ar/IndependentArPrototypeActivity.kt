@@ -71,6 +71,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
     private lateinit var rollRunnerButton: android.widget.Button
     private var runnerLogicalSpace = 0
     private var runnerMoveInProgress = false
+    private var runnerMoveGeneration = 0
     private lateinit var analysisExecutor: ExecutorService
     private val processingFrame = AtomicBoolean(false)
     private val pendingPoseUi = AtomicReference<PendingPoseUi?>(null)
@@ -283,11 +284,13 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                     val actualSteps = nextSpace - runnerLogicalSpace
                     if (actualSteps <= 0) return@setOnClickListener
                     runnerMoveInProgress = true
+                    val moveGeneration = ++runnerMoveGeneration
                     isEnabled = false
                     runnerMoveView.text = "Dado: $roll  •  avançando $actualSteps casa(s)…"
                     openGlBoardView.moveRunner(actualSteps)
                     runnerLogicalSpace = nextSpace
                     runnerMoveView.postDelayed({
+                        if (moveGeneration != runnerMoveGeneration) return@postDelayed
                         runnerMoveInProgress = false
                         runnerMoveView.text = "Dado: $roll  •  corredor na casa $runnerLogicalSpace / 30" +
                             if (runnerLogicalSpace >= 30) "  •  CHEGADA" else ""
@@ -300,6 +303,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                 text = "REINICIAR CORREDOR"
                 setOnClickListener {
                     runnerLogicalSpace = 0
+                    runnerMoveGeneration++
                     runnerMoveInProgress = false
                     openGlBoardView.resetRunner()
                     rollRunnerButton.isEnabled = true
