@@ -27,9 +27,9 @@ class ArPoseTransformTest {
         assertEquals(0.0, board[1][1], 1e-6)
         assertEquals(-1.0, board[2][1], 1e-6)
 
-        // Canonical board +Z (printed top/front) -> camera +Y.
+        // Canonical board +Z (route-forward, printed bottom) -> camera -Y.
         assertEquals(0.0, board[0][2], 1e-6)
-        assertEquals(1.0, board[1][2], 1e-6)
+        assertEquals(-1.0, board[1][2], 1e-6)
         assertEquals(0.0, board[2][2], 1e-6)
 
         val determinant =
@@ -60,9 +60,9 @@ class ArPoseTransformTest {
         assertEquals(0f, matrix[5], 1e-6f)
         assertEquals(1f, matrix[6], 1e-6f)
 
-        // Board +Z points toward the printed top, screen-up (-Y in GL camera).
+        // Board +Z is route-forward (toward printed bottom), screen-down (+Y in GL camera).
         assertEquals(0f, matrix[8], 1e-6f)
-        assertEquals(-1f, matrix[9], 1e-6f)
+        assertEquals(1f, matrix[9], 1e-6f)
         assertEquals(0f, matrix[10], 1e-6f)
 
         assertEquals(0.1f, matrix[12], 1e-6f)
