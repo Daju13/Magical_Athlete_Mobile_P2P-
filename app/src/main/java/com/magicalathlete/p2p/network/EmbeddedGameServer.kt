@@ -491,12 +491,15 @@ class EmbeddedGameServer(private val port: Int = 8080) {
         }
 
         activeAnimationSeqId = next.seqId
+        val recipients = state.players.mapNotNull { player ->
+            sessions[player.id]?.let { player.id to it }
+        }
         pendingAnimAcks.clear()
-        pendingAnimAcks.addAll(sessions.keys)
+        pendingAnimAcks.addAll(recipients.map { it.first })
 
         val payload = """{"type":"BOARD_ANIMATION","data":${json.encodeToString(next)}}"""
         serverScope.launch {
-            sessions.values.forEach { session ->
+            recipients.forEach { (_, session) ->
                 runCatching { session.send(Frame.Text(payload)) }
             }
         }
