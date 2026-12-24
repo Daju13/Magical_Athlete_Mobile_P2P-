@@ -336,6 +336,40 @@ class PowerEngineTest {
     }
 
     @Test
+    fun centaurPublishesEveryPositionChangeInAuthoritativeOrder() {
+        val centaur = racer("centaur-player", "centaur", 10)
+        val target = racer("target-player", "legs", 12)
+        val state = ServerGameState(
+            phase = "RACING",
+            currentTurnIndex = 0,
+            currentTurnPlayerId = centaur.id,
+            players = mutableListOf(centaur, target)
+        )
+        val events = mutableListOf<com.magicalathlete.p2p.model.BoardAnimationEvent>()
+        val engine = PowerEngine(
+            state = state,
+            onBroadcastState = {},
+            onBroadcastAnimation = { events += it },
+            onLogEvent = {},
+            rollDie = { 3 }
+        )
+
+        engine.handleRoll(centaur.id)
+
+        val movements = events.flatMap { it.movements }
+        assertEquals(
+            listOf(
+                centaur.id to (10 to 11),
+                centaur.id to (11 to 12),
+                target.id to (12 to 10),
+                centaur.id to (12 to 13)
+            ),
+            movements.map { it.playerId to (it.fromSpace to it.toSpace) }
+        )
+        assertEquals(movements.indices.map { it.toLong() }, movements.map { it.sequence })
+    }
+
+    @Test
     fun flipFlopSwapResolvesLandingPowersAtBothDestinations() {
         val flip = racer("flip", "flipflop", 5)
         val target = racer("target", "legs", 8)
