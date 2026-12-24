@@ -20,6 +20,16 @@ class PowerEngine(
     )
     private var scoocherDepth = 0
     private var animSeqCounter = 1L
+    private val pendingMovementEvents = mutableListOf<RunnerMovementEvent>()
+    private var movementEventSequence = 0L
+
+    private fun setPlayerPosition(player: ServerPlayer, newPosition: Int, cause: String) {
+        val target = newPosition.coerceIn(0, state.trackLength)
+        val previous = player.position
+        if (previous == target) return
+        player.position = target
+        pendingMovementEvents += RunnerMovementEvent(movementEventSequence++, player.id, previous, target, cause)
+    }
 
     private fun emitLogEvent(message: String) {
         var formatted = message
@@ -143,10 +153,12 @@ class PowerEngine(
                     rollerName = rollerName,
                     headline = headline,
                     fromPositions = fromPositions,
-                    toPositions = toPositions
+                    toPositions = toPositions,
+                    movements = pendingMovementEvents.toList()
                 )
             )
         }
+        pendingMovementEvents.clear()
     }
 
     fun enforceHugeBabyRule() {
@@ -165,7 +177,7 @@ class PowerEngine(
                 val intruders = active.filter { it.id != baby.id && it.position == baby.position }
                 for (intruder in intruders) {
                     val oldPos = intruder.position
-                    intruder.position = max(0, intruder.position - 1)
+                    setPlayerPosition(intruder, max(0, intruder.position - 1), "HUGE_BABY")
                     if (intruder.position != oldPos) {
                         emitLogEvent("👶 Huge Baby não divide espaço! ${intruder.name} foi para a casa ${intruder.position}!")
                         notifyPowerTriggered(baby.id, "Huge Baby")
@@ -179,7 +191,7 @@ class PowerEngine(
     fun warpPlayer(player: ServerPlayer, targetPos: Int, sourceLabel: String = "WARP") {
         if (player.eliminated || player.finishedRank != null) return
         val finishLine = state.trackLength
-        player.position = targetPos.coerceIn(0, finishLine)
+        setPlayerPosition(player, targetPos.coerceIn(0, finishLine), sourceLabel)
         enforceHugeBabyRule()
         if (!checkFinishers() && player.position in 1 until finishLine) {
             resolveLandingEffects(player)
@@ -195,7 +207,7 @@ class PowerEngine(
             .sortedByDescending { it.position }
 
         for (p in newlyFinished) {
-            p.position = finishLine
+            setPlayerPosition(p, finishLine, "FINISH_LINE")
             if (state.raceFinishers.size < 2) {
                 val rank = state.raceFinishers.size + 1
                 p.finishedRank = rank
@@ -309,7 +321,7 @@ class PowerEngine(
             if (player.eliminated || player.finishedRank != null) break
             val nextPos = (player.position + step).coerceIn(0, finishLine)
             if (nextPos == player.position) break
-            player.position = nextPos
+            setPlayerPosition(player, nextPos, source)
 
             if (isLeaptoad) {
                 var skipped = 0
@@ -318,7 +330,7 @@ class PowerEngine(
                     val skippedTo = player.position + step
                     if (skippedTo !in 0..finishLine) break
                     skipped++
-                    player.position = skippedTo
+                    setPlayerPosition(player, skippedTo, "LEAPTOAD")
                 }
                 if (skipped > 0) {
                     emitLogEvent("🐸 Leaptoad (${player.name}) pulou $skipped casa(s) ocupada(s)!")
@@ -336,7 +348,7 @@ class PowerEngine(
                     }
                     if (hasPower(player, "centaur")) {
                         val before = other.position
-                        other.position = max(0, other.position - 2)
+                        setPlayerPosition(other, max(0, other.position - 2), "CENTAUR")
                         if (other.position != before) {
                             emitLogEvent("🐴 Centaur (${player.name}) acertou ${other.name} (move -2)!")
                             notifyPowerTriggered(player.id, "Centaur")
@@ -585,7 +597,7 @@ class PowerEngine(
             destinations.forEach { (id, destination) ->
                 getPlayer(id)?.let { racer ->
                     if (!racer.eliminated && racer.finishedRank == null) {
-                        racer.position = destination.coerceIn(0, state.trackLength)
+                        setPlayerPosition(racer, destination, "PARTY_ANIMAL")
                     }
                 }
             }
@@ -1039,8 +1051,8 @@ class PowerEngine(
                     val targetPos = target.position
                     // Flip Flop is a simultaneous warp: neither racer passes through
                     // the other, but both resolve powers that care about stopping.
-                    player.position = targetPos
-                    target.position = myPos
+                    setPlayerPosition(player, targetPos, "FLIP_FLOP")
+                    setPlayerPosition(target, myPos, "FLIP_FLOP")
                     val msg = "🔄 Flip Flop (${player.name}) trocou de casa com ${target.name}!"
                     emitLogEvent(msg)
                     notifyPowerTriggered(player.id, "Flip Flop")
