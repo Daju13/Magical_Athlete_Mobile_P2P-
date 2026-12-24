@@ -125,13 +125,8 @@ internal data class GlbRunnerAsset(
                 positions[i + 1] = positions[i + 1] * scale[1] + translation[1]
                 positions[i + 2] = positions[i + 2] * scale[2] + translation[2]
 
-                // glTF export has already converted Blender Z-up to glTF Y-up.
-                // Keep Y positive so the runner grows AWAY from the board surface.
-                // The board convention requires the runner's forward direction to
-                // use -Z, so rotate 180 degrees around Y (X and Z flip; Y is kept).
-                // This is a proper rotation (det = +1), not a reflection.
-                positions[i] = -positions[i]
-                positions[i + 2] = -positions[i + 2]
+                // Preserve the authored GLB axes unchanged: +Y is runner-up
+                // and +Z is runner-forward in the canonical asset convention.
             }
             // The authored GLB node origin is the foot pivot. Preserve it exactly;
             // the SPACE node will be placed at this origin by the board renderer.
