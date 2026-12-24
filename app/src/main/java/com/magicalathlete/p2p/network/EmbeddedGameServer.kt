@@ -29,6 +29,7 @@ class EmbeddedGameServer(private val port: Int = 8080) {
     private val pendingAnimAcks = ConcurrentHashMap.newKeySet<String>()
     private val animationQueue = ArrayDeque<BoardAnimationEvent>()
     private var activeAnimationSeqId: Long? = null
+    private var resolvingPlayerAction = false
     private var animTimeoutJob: Job? = null
 
     private val state = ServerGameState()
@@ -153,13 +154,29 @@ class EmbeddedGameServer(private val port: Int = 8080) {
 
             "ROLL_DICE" -> {
                 if (state.phase != "RACING" || state.isAnimating) return
-                engine.handleRoll(connId, cmd.isReroll, cmd.doubleRocket, cmd.jogLegs)
+                resolvingPlayerAction = true
+                try {
+                    engine.handleRoll(connId, cmd.isReroll, cmd.doubleRocket, cmd.jogLegs)
+                } finally {
+                    resolvingPlayerAction = false
+                    if (activeAnimationSeqId == null && animationQueue.isEmpty() && !state.isAnimating) {
+                        broadcastAll()
+                    }
+                }
             }
 
             "PROMPT_RESPONSE" -> {
                 if (state.phase != "RACING" || state.isAnimating) return
                 val choiceId = cmd.choiceId ?: return
-                engine.handleAction(connId, choiceId)
+                resolvingPlayerAction = true
+                try {
+                    engine.handleAction(connId, choiceId)
+                } finally {
+                    resolvingPlayerAction = false
+                    if (activeAnimationSeqId == null && animationQueue.isEmpty() && !state.isAnimating) {
+                        broadcastAll()
+                    }
+                }
             }
 
             "ANIMATION_COMPLETE" -> {
@@ -418,7 +435,7 @@ class EmbeddedGameServer(private val port: Int = 8080) {
      */
     private fun broadcastLogUpdate() {
         // Do not leak a FINISHED snapshot while its final movement is still playing.
-        if (state.isAnimating || activeAnimationSeqId != null || animationQueue.isNotEmpty()) return
+        if (resolvingPlayerAction || state.isAnimating || activeAnimationSeqId != null || animationQueue.isNotEmpty()) return
         stateVersion += 1L
         val publicState = buildPublicState()
         val payload = """{"type":"PUBLIC_STATE","data":${json.encodeToString(publicState)}}"""
@@ -431,7 +448,7 @@ class EmbeddedGameServer(private val port: Int = 8080) {
 
     private fun broadcastAll() {
         // Snapshots are withheld until the complete animation sequence has been ACKed.
-        if (state.isAnimating || activeAnimationSeqId != null || animationQueue.isNotEmpty()) return
+        if (resolvingPlayerAction || state.isAnimating || activeAnimationSeqId != null || animationQueue.isNotEmpty()) return
         // A single monotonically increasing version identifies every authoritative snapshot.
         stateVersion += 1L
         val publicState = buildPublicState()
