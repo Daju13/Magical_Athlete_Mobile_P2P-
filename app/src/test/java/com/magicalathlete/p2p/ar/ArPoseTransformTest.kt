@@ -6,6 +6,25 @@ import kotlin.math.sqrt
 
 class ArPoseTransformTest {
     @Test
+    fun aprilTagCornersAreReorderedToIppeSquareObjectPointOrder() {
+        // Detector order is BL, BR, TR, TL. IPPE_SQUARE object points are
+        // TL, TR, BR, BL. Use distinct coordinates to verify identity exactly.
+        val detectorCorners = listOf(
+            org.opencv.core.Point(10.0, 90.0),  // BL
+            org.opencv.core.Point(90.0, 90.0),  // BR
+            org.opencv.core.Point(90.0, 10.0),  // TR
+            org.opencv.core.Point(10.0, 10.0)   // TL
+        )
+
+        val ordered = ArPoseTransform.aprilTagCornersToIppeSquareOrder(detectorCorners)
+
+        assertEquals(detectorCorners[3], ordered[0]) // TL
+        assertEquals(detectorCorners[2], ordered[1]) // TR
+        assertEquals(detectorCorners[1], ordered[2]) // BR
+        assertEquals(detectorCorners[0], ordered[3]) // BL
+    }
+
+    @Test
     fun markerBasisMapsToCanonicalBoardAxesWithoutReflection() {
         // Frontal AprilTag pose: marker +X is camera-right, marker +Y is
         // camera-up on the print, and marker +Z points toward the camera.
