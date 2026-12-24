@@ -81,6 +81,14 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
         private val runnerPlacement = FloatArray(16)
         private val runnerModel = FloatArray(16)
         private val runnerMvp = FloatArray(16)
+        private val runnerFromRotation = FloatArray(4)
+        private val runnerToRotation = FloatArray(4)
+        private val runnerCurrentRotation = FloatArray(4)
+        private var runnerSpaceIndex = 0
+        private var runnerMoveStartSpace = 0
+        private var runnerMoveTargetSpace = 0
+        private var runnerMoveStartedNs = 0L
+        private var runnerMoving = false
         private var frameCount = 0L
         private var lastError = "not initialized"
         private var assetStatus = "GLB aguardando"
@@ -246,31 +254,25 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
             GLES20.glDisableVertexAttribArray(uvHandle)
 
             if (runnerIndexCount > 0 && runnerTextureId != 0 && boardSpaces.isNotEmpty()) {
-                // Each SPACE node carries its own board-local translation and
-                // quaternion. Compose that transform once with the tracked board pose.
-                for (space in boardSpaces) {
-                    System.arraycopy(space.matrix, 0, runnerPlacement, 0, 16)
-                    // Canonical GLB convention: runner +Y is up and SPACE +Y is
-                    // the board's outward normal. No per-runner corrective rotation.
-                    // Apply only a tiny clearance along the empty's local +Y normal.
-                    Matrix.translateM(runnerPlacement, 0, 0f, RUNNER_CLEARANCE, 0f)
-                    Matrix.multiplyMM(runnerModel, 0, model, 0, runnerPlacement, 0)
-                    Matrix.multiplyMM(runnerMvp, 0, viewProjection, 0, runnerModel, 0)
-                    GLES20.glUniformMatrix4fv(mvpHandle, 1, false, runnerMvp, 0)
-                    GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, runnerVertexBuffer)
-                    GLES20.glEnableVertexAttribArray(positionHandle)
-                    GLES20.glVertexAttribPointer(positionHandle, 3, GLES20.GL_FLOAT, false, 0, 0)
-                    GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, runnerUvBuffer)
-                    GLES20.glEnableVertexAttribArray(uvHandle)
-                    GLES20.glVertexAttribPointer(uvHandle, 2, GLES20.GL_FLOAT, false, 0, 0)
-                    GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, runnerTextureId)
-                    GLES20.glUniform1i(textureHandle, 0)
-                    GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, runnerIndexBuffer)
-                    GLES30.glDrawElements(GLES30.GL_TRIANGLES, runnerIndexCount, GLES20.GL_UNSIGNED_SHORT, 0)
-                    GLES20.glDisableVertexAttribArray(positionHandle)
-                    GLES20.glDisableVertexAttribArray(uvHandle)
-                }
+                // Render one test runner along the authored SPACE transforms.
+                updateRunnerPlacementForFrame()
+                Matrix.translateM(runnerPlacement, 0, 0f, RUNNER_CLEARANCE, 0f)
+                Matrix.multiplyMM(runnerModel, 0, model, 0, runnerPlacement, 0)
+                Matrix.multiplyMM(runnerMvp, 0, viewProjection, 0, runnerModel, 0)
+                GLES20.glUniformMatrix4fv(mvpHandle, 1, false, runnerMvp, 0)
+                GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, runnerVertexBuffer)
+                GLES20.glEnableVertexAttribArray(positionHandle)
+                GLES20.glVertexAttribPointer(positionHandle, 3, GLES20.GL_FLOAT, false, 0, 0)
+                GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, runnerUvBuffer)
+                GLES20.glEnableVertexAttribArray(uvHandle)
+                GLES20.glVertexAttribPointer(uvHandle, 2, GLES20.GL_FLOAT, false, 0, 0)
+                GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, runnerTextureId)
+                GLES20.glUniform1i(textureHandle, 0)
+                GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, runnerIndexBuffer)
+                GLES30.glDrawElements(GLES30.GL_TRIANGLES, runnerIndexCount, GLES20.GL_UNSIGNED_SHORT, 0)
+                GLES20.glDisableVertexAttribArray(positionHandle)
+                GLES20.glDisableVertexAttribArray(uvHandle)
             }
 
             frameCount++
@@ -309,11 +311,109 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
             poseAvailable = true
         }
 
+        fun moveRunner(steps: Int) {
+            if (steps !in 1..6 || runnerMoving || boardSpaces.size != 31 || runnerIndexCount == 0) return
+            val target = (runnerSpaceIndex + steps).coerceAtMost(FINISH_SPACE)
+            if (target == runnerSpaceIndex) return
+            runnerMoveStartSpace = runnerSpaceIndex
+            runnerMoveTargetSpace = target
+            runnerMoveStartedNs = System.nanoTime()
+            runnerMoving = true
+        }
+
+        fun resetRunner() {
+            runnerSpaceIndex = 0
+            runnerMoveStartSpace = 0
+            runnerMoveTargetSpace = 0
+            runnerMoveStartedNs = 0L
+            runnerMoving = false
+        }
+
+        private fun updateRunnerPlacementForFrame() {
+            if (!runnerMoving) {
+                System.arraycopy(boardSpaces[runnerSpaceIndex].matrix, 0, runnerPlacement, 0, 16)
+                return
+            }
+            val elapsedNs = (System.nanoTime() - runnerMoveStartedNs).coerceAtLeast(0L)
+            val segmentNs = MOVE_PER_SPACE_MS * 1_000_000L
+            val totalSegments = runnerMoveTargetSpace - runnerMoveStartSpace
+            if (elapsedNs >= totalSegments * segmentNs) {
+                runnerSpaceIndex = runnerMoveTargetSpace
+                runnerMoving = false
+                System.arraycopy(boardSpaces[runnerSpaceIndex].matrix, 0, runnerPlacement, 0, 16)
+                return
+            }
+            val segment = (elapsedNs / segmentNs).toInt().coerceIn(0, totalSegments - 1)
+            val fraction = (elapsedNs % segmentNs).toFloat() / segmentNs.toFloat()
+            interpolateRigidTransform(
+                boardSpaces[runnerMoveStartSpace + segment].matrix,
+                boardSpaces[runnerMoveStartSpace + segment + 1].matrix,
+                fraction,
+                runnerPlacement
+            )
+        }
+
+        private fun interpolateRigidTransform(from: FloatArray, to: FloatArray, t: Float, out: FloatArray) {
+            quaternionFromMatrix(from, runnerFromRotation)
+            quaternionFromMatrix(to, runnerToRotation)
+            slerp(runnerFromRotation, runnerToRotation, t, runnerCurrentRotation)
+            val x = runnerCurrentRotation[0]
+            val y = runnerCurrentRotation[1]
+            val z = runnerCurrentRotation[2]
+            val w = runnerCurrentRotation[3]
+            val xx=x*x; val yy=y*y; val zz=z*z
+            val xy=x*y; val xz=x*z; val yz=y*z
+            val wx=w*x; val wy=w*y; val wz=w*z
+            Matrix.setIdentityM(out, 0)
+            out[0]=1f-2f*(yy+zz); out[1]=2f*(xy+wz); out[2]=2f*(xz-wy)
+            out[4]=2f*(xy-wz); out[5]=1f-2f*(xx+zz); out[6]=2f*(yz+wx)
+            out[8]=2f*(xz+wy); out[9]=2f*(yz-wx); out[10]=1f-2f*(xx+yy)
+            out[12]=from[12]+(to[12]-from[12])*t
+            out[13]=from[13]+(to[13]-from[13])*t
+            out[14]=from[14]+(to[14]-from[14])*t
+        }
+
+        private fun quaternionFromMatrix(m: FloatArray, q: FloatArray) {
+            val m00=m[0]; val m11=m[5]; val m22=m[10]
+            val trace=m00+m11+m22
+            if (trace>0f) {
+                val s=kotlin.math.sqrt(trace+1f)*2f
+                q[3]=0.25f*s; q[0]=(m[6]-m[9])/s; q[1]=(m[8]-m[2])/s; q[2]=(m[1]-m[4])/s
+            } else if (m00>m11 && m00>m22) {
+                val s=kotlin.math.sqrt(1f+m00-m11-m22)*2f
+                q[3]=(m[6]-m[9])/s; q[0]=0.25f*s; q[1]=(m[4]+m[1])/s; q[2]=(m[8]+m[2])/s
+            } else if (m11>m22) {
+                val s=kotlin.math.sqrt(1f+m11-m00-m22)*2f
+                q[3]=(m[8]-m[2])/s; q[0]=(m[4]+m[1])/s; q[1]=0.25f*s; q[2]=(m[9]+m[6])/s
+            } else {
+                val s=kotlin.math.sqrt(1f+m22-m00-m11)*2f
+                q[3]=(m[1]-m[4])/s; q[0]=(m[8]+m[2])/s; q[1]=(m[9]+m[6])/s; q[2]=0.25f*s
+            }
+        }
+
+        private fun slerp(a: FloatArray, b: FloatArray, t: Float, out: FloatArray) {
+            var dot=a[0]*b[0]+a[1]*b[1]+a[2]*b[2]+a[3]*b[3]
+            val sign=if(dot<0f)-1f else 1f
+            dot=kotlin.math.abs(dot).coerceIn(-1f,1f)
+            if(dot>0.9995f) {
+                var norm=0f
+                for(i in 0..3) { out[i]=a[i]+(b[i]*sign-a[i])*t; norm+=out[i]*out[i] }
+                val inverse=1f/kotlin.math.sqrt(norm.coerceAtLeast(1e-12f))
+                for(i in 0..3) out[i]*=inverse
+                return
+            }
+            val theta=kotlin.math.acos(dot)
+            val sinTheta=kotlin.math.sin(theta)
+            val wa=kotlin.math.sin((1f-t)*theta)/sinTheta
+            val wb=kotlin.math.sin(t*theta)/sinTheta*sign
+            for(i in 0..3) out[i]=a[i]*wa+b[i]*wb
+        }
+
         fun diagnostics(): String =
             "OpenGL ES 3 viewport=${width}x$height frames=$frameCount " +
                 "pose=${if (poseAvailable) "6DoF" else "aguardando pose"} " +
                 "$assetStatus | $runnerStatus topY=$boardTopSurfaceY " +
-                "spaces=${boardSpaces.size} localClearance=${RUNNER_CLEARANCE * 1000f}mm error=$lastError"
+                "spaces=${boardSpaces.size} runnerSpace=${runnerSpaceIndex} moving=${runnerMoving} localClearance=${RUNNER_CLEARANCE * 1000f}mm error=$lastError"
 
         private fun linkProgram(vertex: String, fragment: String): Int {
             val vs = compileShader(GLES20.GL_VERTEX_SHADER, vertex)
@@ -353,6 +453,8 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
             private const val RUNNER_ASSET_PATH = "ar/runners/3Drunner_alchemist.glb"
             // 0.16 mm separation along the canonical board +Y surface normal.
             private const val RUNNER_CLEARANCE = 0.00016f
+            private const val FINISH_SPACE = 30
+            private const val MOVE_PER_SPACE_MS = 360L
             private const val VERTEX_SHADER = """
                 uniform mat4 uMvp;
                 attribute vec3 aPosition;
