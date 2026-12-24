@@ -390,22 +390,31 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
         }
 
         fun launchDice() {
-            if (diceRollInProgress || diceMeshes.isEmpty() || runnerMoving) return
+            if (diceRollInProgress || diceMeshes.isEmpty() || runnerMoving || !poseAvailable) return
+
+            // model is the current camera-from-tag transform. The board plane is
+            // board-local XZ, so its normal is the transformed local +Y axis.
+            val planePoint = DicePhysics.Vec3(model[12], model[13], model[14])
+            val planeNormal = DicePhysics.Vec3(model[4], model[5], model[6]).normalized()
             val start = DicePhysics.Vec3(0f, -0.105f, -0.34f)
-            val planePoint = DicePhysics.Vec3(0f, -0.17f, -0.82f)
-            val planeNormal = DicePhysics.Vec3(0f, 1f, 0f)
+            val toBoard = planePoint - start
+            val distance = toBoard.length().coerceAtLeast(0.08f)
+            val travelDirection = toBoard.normalized()
+            val lateral = DicePhysics.Vec3(
+                (kotlin.random.Random.nextFloat() - 0.5f) * 0.22f,
+                0f,
+                (kotlin.random.Random.nextFloat() - 0.5f) * 0.22f
+            )
+            val launchVelocity = travelDirection * (1.15f + distance * 0.35f) +
+                planeNormal * (0.35f + kotlin.random.Random.nextFloat() * 0.18f) + lateral
             val spin = DicePhysics.Vec3(
-                (kotlin.random.Random.nextFloat() - 0.5f) * 24f,
-                14f + kotlin.random.Random.nextFloat() * 12f,
-                (kotlin.random.Random.nextFloat() - 0.5f) * 24f
+                (kotlin.random.Random.nextFloat() - 0.5f) * 30f,
+                12f + kotlin.random.Random.nextFloat() * 18f,
+                (kotlin.random.Random.nextFloat() - 0.5f) * 30f
             )
             dicePhysics.launch(
                 start = start,
-                initialVelocity = DicePhysics.Vec3(
-                    (kotlin.random.Random.nextFloat() - 0.5f) * 0.18f,
-                    -0.18f,
-                    -1.15f
-                ),
+                initialVelocity = launchVelocity,
                 initialAngularVelocity = spin,
                 targetPlanePoint = planePoint,
                 targetPlaneNormal = planeNormal
