@@ -127,10 +127,8 @@ class IndependentArPrototypeActivity : ComponentActivity() {
     private var aprilTagDetectorPtr = 0L
     // Analyzer is single-threaded, so this state needs no additional lock.
     private var previousQuaternion: DoubleArray? = null
-    // ML Kit reports QR corners clockwise from the image's top-left, so its first
-    // corner can change when the marker crosses an image quadrant. Keep a temporal
-    // cyclic correspondence to the same physical marker corners (never mirror them).
-    private var previousCornerSignature: List<Point>? = null
+    // AprilTag corner identity/order is deterministic; conversion to IPPE_SQUARE
+    // order is handled explicitly by ArPoseTransform, without temporal reordering.
     // Last trusted OpenCV extrinsics seed ITERATIVE PnP through planar edge-on views.
     private var previousRvec: Mat? = null
     private var previousTvec: Mat? = null
@@ -421,7 +419,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                         else -> Point(point.x, point.y)
                     }
                 }
-                orderCornersContinuously(uprightCorners).let {
+                ArPoseTransform.aprilTagCornersToIppeSquareOrder(uprightCorners).let {
                     estimatePose(it, rawWidth, rawHeight, rotation)
                 }
             } else null
@@ -466,7 +464,6 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                 }
                 if (elapsed > TRACKING_REFERENCE_RESET_MS) {
                     previousQuaternion = null
-                    previousCornerSignature = null
                     previousRvec?.release()
                     previousRvec = null
                     previousTvec?.release()
@@ -747,30 +744,6 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             if (renderLatencyCount > 0) renderLatencyTotalMs / renderLatencyCount else 0.0,
             renderLatencyMaxMs
         )
-    }
-
-    /**
-     * Stabilizes the physical identity of the four QR corners across image-quadrant
-     * transitions. Only cyclic shifts are considered: winding is preserved, so a
-     * mirrored correspondence can never be introduced. The normalized signature
-     * removes translation and scale while retaining in-image rotation continuity.
-     */
-    private fun orderCornersContinuously(corners: List<Point>): List<Point> {
-        if (corners.size != 4) return corners
-        // Absolute corner identity is now supplied by the asymmetric finder-pattern
-        // signature. Do not cyclically rotate this list again: doing so would undo
-        // the physical orientation decision exactly at image-quadrant transitions.
-        val cx = corners.sumOf { it.x } / 4.0
-        val cy = corners.sumOf { it.y } / 4.0
-        val scale = sqrt(corners.sumOf {
-            val dx = it.x - cx
-            val dy = it.y - cy
-            dx * dx + dy * dy
-        } / 4.0).coerceAtLeast(1e-9)
-        previousCornerSignature = corners.map {
-            Point((it.x - cx) / scale, (it.y - cy) / scale)
-        }
-        return corners
     }
 
     private fun estimatePose(
