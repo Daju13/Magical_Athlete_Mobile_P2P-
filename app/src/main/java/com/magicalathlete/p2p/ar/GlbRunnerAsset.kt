@@ -15,7 +15,7 @@ internal data class GlbRunnerAsset(
     val nodeScale: FloatArray,
     val nodeTranslation: FloatArray,
     val alphaBlend: Boolean,
-    /** Center of the lowest transformed sole vertices, in board-local coordinates. */
+    /** Authored GLB node origin (foot pivot), in runner-local coordinates. */
     val pivotPosition: FloatArray
 ) {
     companion object {
@@ -133,10 +133,9 @@ internal data class GlbRunnerAsset(
                 positions[i] = -positions[i]
                 positions[i + 2] = -positions[i + 2]
             }
-            // The GLB node origin is not the actual sole plane in this asset.
-            // Derive the pivot from the transformed mesh contact vertices instead,
-            // after scale, translation and the 180-degree Y orientation are baked in.
-            val pivotPosition = RunnerFootPivot.fromPositions(positions)
+            // The authored GLB node origin is the foot pivot. Preserve it exactly;
+            // the SPACE node will be placed at this origin by the board renderer.
+            val pivotPosition = floatArrayOf(0f, 0f, 0f)
             return GlbRunnerAsset(positions, uvs, indices, textureBytes, scale, translation, alphaBlend, pivotPosition)
         }
     }
