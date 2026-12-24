@@ -39,6 +39,11 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
 
     fun diagnostics(): String = boardRenderer.diagnostics()
 
+    /** Receives the settled value from the 3D dice simulation on the GL thread. */
+    fun setDiceResultListener(listener: ((Int) -> Unit)?) {
+        boardRenderer.setDiceResultListener(listener)
+    }
+
     /** Updates the board pose from the latest OpenCV camera-from-marker transform. */
     fun updateCameraIntrinsics(fx: Float, fy: Float, cx: Float, cy: Float, imageWidth: Int, imageHeight: Int) {
         if (imageWidth <= 0 || imageHeight <= 0) return
@@ -93,6 +98,7 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
         private val diceProjection = FloatArray(16)
         private val diceViewProjection = FloatArray(16)
         private var diceStatus = "dado aguardando"
+        @Volatile private var diceResultListener: ((Int) -> Unit)? = null
         private var runnerPositions = FloatArray(0)
         private var runnerPivotPosition = FloatArray(3)
         private var runnerStatus = "runner aguardando"
@@ -379,6 +385,15 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
             GLES20.glDisableVertexAttribArray(positionHandle)
             GLES20.glDisableVertexAttribArray(uvHandle)
             GLES20.glEnable(GLES20.GL_DEPTH_TEST)
+        }
+
+        fun setDiceResultListener(listener: ((Int) -> Unit)?) {
+            diceResultListener = listener
+        }
+
+        /** Called only after the 3D die has settled and its top face is known. */
+        fun reportDiceResult(value: Int) {
+            if (value in 1..6) diceResultListener?.invoke(value)
         }
 
         fun setCameraIntrinsics(fx: Float, fy: Float, cx: Float, cy: Float, imageWidth: Int, imageHeight: Int) {
