@@ -13,6 +13,21 @@ package com.magicalathlete.p2p.ar
  */
 internal object ArPoseTransform {
     /**
+     * OpenFTC/libapriltag supplies image corners counter-clockwise starting at
+     * the tag's bottom-left: BL, BR, TR, TL. SOLVEPNP_IPPE_SQUARE requires
+     * TL, TR, BR, BL to correspond to object points
+     * (-s/2,+s/2), (+s/2,+s/2), (+s/2,-s/2), (-s/2,-s/2).
+     *
+     * Reversing the detector's cyclic order preserves physical corner identity
+     * and gives IPPE_SQUARE the exact required correspondence. No image-space
+     * sorting or temporal corner guessing is involved.
+     */
+    fun aprilTagCornersToIppeSquareOrder(corners: List<org.opencv.core.Point>): List<org.opencv.core.Point> {
+        require(corners.size == 4) { "AprilTag pose requires exactly four corners" }
+        return listOf(corners[3], corners[2], corners[1], corners[0])
+    }
+
+    /**
      * Maps the canonical board basis into the AprilTag object basis.
      *
      * AprilTag object basis: +X right, +Y toward printed top, +Z outward.
