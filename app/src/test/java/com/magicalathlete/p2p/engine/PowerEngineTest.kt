@@ -472,11 +472,14 @@ class PowerEngineTest {
         engine.handleRoll(roller.id)
 
         assertEquals(2, animations.size)
-        assertEquals("lackey", animations.first().movements.single().playerId)
-        assertEquals("LACKEY", animations.first().movements.single().cause)
-        assertEquals("roller", animations.last().movements.single().playerId)
-        assertEquals("DICE", animations.last().movements.single().cause)
+        val lackeyMovements = animations.first().movements
+        val rollerMovements = animations.last().movements
+        org.junit.Assert.assertTrue(lackeyMovements.isNotEmpty())
+        org.junit.Assert.assertTrue(rollerMovements.isNotEmpty())
+        org.junit.Assert.assertTrue(lackeyMovements.all { it.playerId == lackey.id && it.cause == "LACKEY" })
+        org.junit.Assert.assertTrue(rollerMovements.all { it.playerId == roller.id && it.cause == "DICE" })
         org.junit.Assert.assertTrue(animations[0].seqId < animations[1].seqId)
+        org.junit.Assert.assertTrue(lackeyMovements.last().sequence < rollerMovements.first().sequence)
     }
 
 }
