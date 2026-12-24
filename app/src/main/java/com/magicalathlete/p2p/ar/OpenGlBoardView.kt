@@ -51,6 +51,16 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
         queueEvent { boardRenderer.setModelMatrix(snapshot) }
     }
 
+    /** Starts a one-runner move through the next authored board spaces. */
+    fun moveRunner(steps: Int) {
+        queueEvent { boardRenderer.moveRunner(steps) }
+    }
+
+    /** Returns the test runner to SPACE_00. */
+    fun resetRunner() {
+        queueEvent { boardRenderer.resetRunner() }
+    }
+
     override fun onPause() { super.onPause() }
 
     private class BoardRenderer(private val context: Context) : Renderer {
