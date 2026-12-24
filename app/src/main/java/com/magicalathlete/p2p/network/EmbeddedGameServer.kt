@@ -118,6 +118,16 @@ class EmbeddedGameServer(private val port: Int = 8080) {
                 broadcastAll()
             }
 
+            "SET_DISPLAY_MODE" -> {
+                if (state.phase != "LOBBY") return
+                val player = state.players.find { it.id == connId } ?: return
+                val requestedMode = cmd.displayMode?.uppercase() ?: return
+                if (requestedMode !in setOf("2D", "AR")) return
+                player.displayMode = requestedMode
+                addLog("🕶️ ${player.name} selecionou o modo $requestedMode.")
+                broadcastAll()
+            }
+
             "START_GAME" -> {
                 val requester = state.players.find { it.id == connId } ?: return
                 if (!requester.isHost || state.players.size < 2) return
@@ -387,7 +397,8 @@ class EmbeddedGameServer(private val port: Int = 8080) {
                     eliminated = p.eliminated,
                     finishedRank = p.finishedRank,
                     ready = p.activeRunner != null,
-                    isHost = p.isHost
+                    isHost = p.isHost,
+                    displayMode = p.displayMode
                 )
             },
             raceFinishers = state.raceFinishers.map { f ->
@@ -425,7 +436,8 @@ class EmbeddedGameServer(private val port: Int = 8080) {
             pendingPrompt = p.pendingPrompt,
             tripped = p.tripped,
             eliminated = p.eliminated,
-            finishedRank = p.finishedRank
+            finishedRank = p.finishedRank,
+            displayMode = p.displayMode
         )
     }
 
