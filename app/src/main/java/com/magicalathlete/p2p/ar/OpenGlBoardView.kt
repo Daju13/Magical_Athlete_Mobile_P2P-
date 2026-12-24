@@ -250,8 +250,14 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
                 // quaternion. Compose that transform once with the tracked board pose.
                 for (space in boardSpaces) {
                     System.arraycopy(space.matrix, 0, runnerPlacement, 0, 16)
-                    // Empty origins are authored on the top face. Offset along each
-                    // empty's local +Y normal, not along a global/world axis.
+                    // The accepted AprilTag/OpenGL board frame maps the GLB's
+                    // authored +Y runner-up axis to the back side of the printed
+                    // board. Turn the runner 180 degrees around local X so its
+                    // height extends toward the camera-facing side. This correction
+                    // is runner-only: board pose, mesh, UVs and SPACE yaw stay intact.
+                    Matrix.rotateM(runnerPlacement, 0, 180f, 1f, 0f, 0f)
+                    // After the local-X correction, local +Y points toward the
+                    // visible side. Keep the authored foot pivot just off the face.
                     Matrix.translateM(runnerPlacement, 0, 0f, RUNNER_CLEARANCE, 0f)
                     Matrix.multiplyMM(runnerModel, 0, model, 0, runnerPlacement, 0)
                     Matrix.multiplyMM(runnerMvp, 0, viewProjection, 0, runnerModel, 0)
@@ -350,7 +356,7 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
         companion object {
             private const val BOARD_ASSET_PATH = "ar/board/mildmile3Dboard.glb"
             private const val RUNNER_ASSET_PATH = "ar/runners/3Drunner_alchemist.glb"
-            // 0.16 mm local +Y separation prevents z-fighting while keeping feet above the face.
+            // 0.16 mm runner-local +Y separation after the visible-side orientation correction.
             private const val RUNNER_CLEARANCE = 0.00016f
             private const val VERTEX_SHADER = """
                 uniform mat4 uMvp;
