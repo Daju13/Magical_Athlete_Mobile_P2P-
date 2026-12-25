@@ -67,11 +67,6 @@ class IndependentArPrototypeActivity : ComponentActivity() {
     private lateinit var trackingView: TextView
     private lateinit var axisOverlay: AxisOverlayView
     private lateinit var openGlBoardView: OpenGlBoardView
-    private lateinit var runnerMoveView: TextView
-    private lateinit var rollRunnerButton: android.widget.Button
-    private var runnerLogicalSpace = 0
-    private var runnerMoveInProgress = false
-    private var runnerMoveGeneration = 0
     private lateinit var analysisExecutor: ExecutorService
     private val processingFrame = AtomicBoolean(false)
     private val pendingPoseUi = AtomicReference<PendingPoseUi?>(null)
@@ -248,15 +243,6 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             setBackgroundColor(0xAA080E1C.toInt())
         }
 
-        runnerMoveView = TextView(this).apply {
-            text = "Corredor: casa 0 / 30"
-            textSize = 13f
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            setPadding(dp(12), dp(8), dp(12), dp(8))
-            setBackgroundColor(0xCC10251B.toInt())
-        }
-
         val root = FrameLayout(this)
         root.addView(previewView, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
@@ -272,43 +258,6 @@ class IndependentArPrototypeActivity : ComponentActivity() {
         ))
         val overlay = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            // Keep the AR screen focused on gameplay controls. Diagnostic text and
-            // the rotation-test control remain out of the user-facing layout.
-            rollRunnerButton = android.widget.Button(this@IndependentArPrototypeActivity).apply {
-                text = "TESTAR MOVIMENTO (1–6)"
-                setOnClickListener {
-                    if (runnerMoveInProgress || runnerLogicalSpace >= 30) return@setOnClickListener
-                    val roll = (1..6).random()
-                    val nextSpace = (runnerLogicalSpace + roll).coerceAtMost(30)
-                    val actualSteps = nextSpace - runnerLogicalSpace
-                    if (actualSteps <= 0) return@setOnClickListener
-                    runnerMoveInProgress = true
-                    val moveGeneration = ++runnerMoveGeneration
-                    isEnabled = false
-                    runnerMoveView.text = "Dado: $roll  •  avançando $actualSteps casa(s)…"
-                    openGlBoardView.moveRunner(actualSteps)
-                    runnerLogicalSpace = nextSpace
-                    root.postDelayed({
-                        if (moveGeneration != runnerMoveGeneration) return@postDelayed
-                        runnerMoveInProgress = false
-                        runnerMoveView.text = "Dado: $roll  •  corredor na casa $runnerLogicalSpace / 30" +
-                            if (runnerLogicalSpace >= 30) "  •  CHEGADA" else ""
-                        isEnabled = runnerLogicalSpace < 30
-                    }, actualSteps * 360L + 120L)
-                }
-            }
-            addView(rollRunnerButton)
-            addView(android.widget.Button(this@IndependentArPrototypeActivity).apply {
-                text = "REINICIAR CORREDOR"
-                setOnClickListener {
-                    runnerLogicalSpace = 0
-                    runnerMoveGeneration++
-                    runnerMoveInProgress = false
-                    openGlBoardView.resetRunner()
-                    rollRunnerButton.isEnabled = true
-                    runnerMoveView.text = "Corredor: casa 0 / 30"
-                }
-            })
             addView(android.widget.Button(this@IndependentArPrototypeActivity).apply {
                 text = "VOLTAR"
                 setOnClickListener { finish() }
