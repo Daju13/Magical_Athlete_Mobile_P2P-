@@ -22,7 +22,8 @@ data class ArRaceSnapshot(
     val publicState: PublicGameState = PublicGameState(),
     val playerState: PrivatePlayerState = PrivatePlayerState(),
     val animationEvent: BoardAnimationEvent? = null,
-    val animatedPositions: Map<String, Float> = emptyMap()
+    val animatedPositions: Map<String, Float> = emptyMap(),
+    val isHost: Boolean = false
 )
 
 sealed interface ArRaceAction {
@@ -32,6 +33,8 @@ sealed interface ArRaceAction {
         val jogLegs: Boolean
     ) : ArRaceAction
     data class PromptChoice(val choiceId: String) : ArRaceAction
+    data object NextRace : ArRaceAction
+    data object ResetLobby : ArRaceAction
 }
 
 object ArRaceSession {
@@ -45,13 +48,15 @@ object ArRaceSession {
         publicState: PublicGameState,
         animatedPositions: Map<String, Float>,
         playerState: PrivatePlayerState,
-        animationEvent: BoardAnimationEvent?
+        animationEvent: BoardAnimationEvent?,
+        isHost: Boolean
     ) {
         mutableSnapshot.value = ArRaceSnapshot(
             publicState = publicState,
             playerState = playerState,
             animationEvent = animationEvent,
-            animatedPositions = animatedPositions.toMap()
+            animatedPositions = animatedPositions.toMap(),
+            isHost = isHost
         )
     }
 
