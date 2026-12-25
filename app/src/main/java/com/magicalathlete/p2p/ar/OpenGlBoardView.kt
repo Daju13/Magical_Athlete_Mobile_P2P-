@@ -56,6 +56,15 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
         queueEvent { boardRenderer.moveRunner(steps) }
     }
 
+    /**
+     * Applies the authoritative logical position supplied by the existing game engine.
+     * This is a render-only update; it never rolls dice or evaluates runner abilities.
+     */
+    fun setRunnerPosition(logicalSpace: Int) {
+        if (logicalSpace !in BoardSpaceMapping.FIRST_SPACE..BoardSpaceMapping.LAST_SPACE) return
+        queueEvent { boardRenderer.setRunnerPosition(logicalSpace) }
+    }
+
     /** Returns the test runner to SPACE_00. */
     fun resetRunner() {
         queueEvent { boardRenderer.resetRunner() }
@@ -336,17 +345,23 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
             runnerMoving = true
         }
 
-        fun resetRunner() {
-            runnerSpaceIndex = 0
-            runnerMoveStartSpace = 0
-            runnerMoveTargetSpace = 0
+        fun setRunnerPosition(logicalSpace: Int) {
+            if (boardSpaces.size != BoardSpaceMapping.LAST_SPACE + 1) return
+            runnerSpaceIndex = BoardSpaceMapping.index(logicalSpace)
+            runnerMoveStartSpace = runnerSpaceIndex
+            runnerMoveTargetSpace = runnerSpaceIndex
             runnerMoveStartedNs = 0L
             runnerMoving = false
         }
 
+        fun resetRunner() {
+            setRunnerPosition(BoardSpaceMapping.FIRST_SPACE)
+        }
+
         private fun updateRunnerPlacementForFrame() {
             if (!runnerMoving) {
-                System.arraycopy(boardSpaces[runnerSpaceIndex].matrix, 0, runnerPlacement, 0, 16)
+                val spaceIndex = BoardSpaceMapping.index(runnerSpaceIndex)
+                System.arraycopy(boardSpaces[spaceIndex].matrix, 0, runnerPlacement, 0, 16)
                 return
             }
             val elapsedNs = (System.nanoTime() - runnerMoveStartedNs).coerceAtLeast(0L)
