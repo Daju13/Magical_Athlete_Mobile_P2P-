@@ -263,11 +263,19 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
             GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, runnerIndexBuffer)
             GLES30.glActiveTexture(GLES20.GL_TEXTURE0)
             GLES20.glUniform1i(textureHandle, 0)
+            val grouped = runnerPlacements.groupBy { it.logicalSpace }
             runnerPlacements.forEach { placement ->
                 val space = boardSpaces.getOrNull(placement.logicalSpace) ?: return@forEach
                 val texture = runnerTextures[placement.runnerId] ?: return@forEach
+                val occupants = grouped[placement.logicalSpace].orEmpty()
+                val stackIndex = occupants.indexOf(placement)
+                val spread = (stackIndex - (occupants.size - 1) / 2f) * 0.026f
                 val worldFromSpace = FloatArray(16)
                 Matrix.multiplyMM(worldFromSpace, 0, model, 0, space.matrix, 0)
+                // Keep the foot pivot above the +Y surface normal; fan out runners
+                // sharing one tile and turn them left from logical space 14.
+                Matrix.translateM(worldFromSpace, 0, spread, 0.003f, 0f)
+                Matrix.scaleM(worldFromSpace, 0, if (placement.logicalSpace < 14) -1f else 1f, 1f, 1f)
                 Matrix.multiplyMM(mvp, 0, viewProjection, 0, worldFromSpace, 0)
                 GLES20.glUniformMatrix4fv(mvpHandle, 1, false, mvp, 0)
                 GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture.textureId)
