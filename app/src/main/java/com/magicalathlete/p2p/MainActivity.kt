@@ -29,6 +29,7 @@ import com.magicalathlete.p2p.ar.ArRaceAction
 import com.magicalathlete.p2p.ar.ArRaceSession
 import com.magicalathlete.p2p.network.*
 import com.magicalathlete.p2p.ui.*
+import kotlinx.coroutines.flow.collect
 
 class MainActivity : ComponentActivity() {
     private var raceImmersiveMode = false
