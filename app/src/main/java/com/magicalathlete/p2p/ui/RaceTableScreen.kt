@@ -45,6 +45,7 @@ import com.magicalathlete.p2p.model.BoardAnimationEvent
 import com.magicalathlete.p2p.model.PrivatePlayerState
 import com.magicalathlete.p2p.model.PublicGameState
 import com.magicalathlete.p2p.model.PublicPlayerInfo
+import com.magicalathlete.p2p.model.Runner
 import com.magicalathlete.p2p.model.RunnersPool
 import kotlinx.coroutines.delay
 import kotlin.math.cos
@@ -75,27 +76,38 @@ fun RaceTableScreen(
         }.getOrNull()
     }
 
-    val portraits = remember(publicState.players.map { it.activeRunner?.id }) {
-        publicState.players.mapNotNull { p ->
-            val id = p.activeRunner?.id ?: return@mapNotNull null
-            val image = runCatching {
-                context.assets.open("runners/$id.png").use { BitmapFactory.decodeStream(it)?.asImageBitmap() }
-            }.getOrNull()
-            if (image == null) null else id to image
-        }.toMap()
+    // Keep each race's selected runner identity and decoded sprites stable.
+    // Server snapshots can briefly omit activeRunner while turn state is reconciles;
+    // clearing the image map on that transient snapshot caused visible sprite flicker.
+    val stableRunnersByPlayer = remember(publicState.raceNumber) {
+        mutableStateMapOf<String, Runner>()
     }
-
-    // Peões usam assets próprios com prefixo runner_. Se o arquivo ainda não existir,
-    // mantém a ilustração atual como fallback para não deixar o tabuleiro sem imagem.
-    val tokenPortraits = remember(publicState.players.map { it.activeRunner?.id }) {
-        publicState.players.mapNotNull { p ->
-            val id = p.activeRunner?.id ?: return@mapNotNull null
-            val tokenImage = runCatching {
-                context.assets.open("runners/runner_${id}.png")
-                    .use { BitmapFactory.decodeStream(it)?.asImageBitmap() }
-            }.getOrNull()
-            (tokenImage ?: portraits[id])?.let { id to it }
-        }.toMap()
+    val portraits = remember(publicState.raceNumber) {
+        mutableStateMapOf<String, androidx.compose.ui.graphics.ImageBitmap>()
+    }
+    val tokenPortraits = remember(publicState.raceNumber) {
+        mutableStateMapOf<String, androidx.compose.ui.graphics.ImageBitmap>()
+    }
+    SideEffect {
+        publicState.players.forEach { player ->
+            val runner = player.activeRunner ?: return@forEach
+            stableRunnersByPlayer[player.id] = runner
+            if (runner.id !in portraits) {
+                runCatching {
+                    context.assets.open("runners/${runner.id}.png").use {
+                        BitmapFactory.decodeStream(it)?.asImageBitmap()
+                    }
+                }.getOrNull()?.let { portraits[runner.id] = it }
+            }
+            if (runner.id !in tokenPortraits) {
+                val token = runCatching {
+                    context.assets.open("runners/runner_${runner.id}.png").use {
+                        BitmapFactory.decodeStream(it)?.asImageBitmap()
+                    }
+                }.getOrNull() ?: portraits[runner.id]
+                if (token != null) tokenPortraits[runner.id] = token
+            }
+        }
     }
 
     val animatedPositions = remember { mutableStateMapOf<String, Float>() }
@@ -228,7 +240,7 @@ fun RaceTableScreen(
                 Modifier.fillMaxSize().pointerInput(publicState.players, animatedPositions.toMap()) {
                     detectTapGestures { tap ->
                         val tapped = publicState.players
-                            .filter { it.activeRunner != null && !it.eliminated }
+                            .filter { stableRunnersByPlayer[it.id] != null && !it.eliminated }
                             .minByOrNull { player ->
                                 val pos = (animatedPositions[player.id] ?: player.position.toFloat())
                                     .coerceIn(0f, 30f)
@@ -288,7 +300,7 @@ fun RaceTableScreen(
                             base.x + cos(angle) * spread,
                             base.y + sin(angle) * spread
                         )
-                        val runner = player.activeRunner ?: return@forEachIndexed
+                        val runner = stableRunnersByPlayer[player.id] ?: player.activeRunner ?: return@forEachIndexed
                         val image = tokenPortraits[runner.id]
                         val frameSize = 162.36f * boardScale
                         if (image != null) {
@@ -416,16 +428,16 @@ fun RaceTableScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        val runnerImage = portraits[p.activeRunner?.id]
+                        val runnerImage = (stableRunnersByPlayer[p.id] ?: p.activeRunner)?.let { portraits[it.id] }
                         if (runnerImage != null) {
                             androidx.compose.foundation.Image(
                                 bitmap = runnerImage,
                                 contentDescription = p.activeRunner?.name,
                                 modifier = Modifier.size(30.dp)
                             )
-                        } else MagicalText(p.activeRunner?.icon ?: "🏃", fontSize = 20.sp)
+                        } else MagicalText((stableRunnersByPlayer[p.id] ?: p.activeRunner)?.icon ?: "🏃", fontSize = 20.sp)
                         Column(Modifier.weight(1f)) {
-                            MagicalText("${p.name} (${p.activeRunner?.name ?: "Sem corredor"})",
+                            MagicalText("${p.name} (${(stableRunnersByPlayer[p.id] ?: p.activeRunner)?.name ?: "Sem corredor"})",
                                 color = Color.White, fontSize = 9.sp, maxLines = 2)
                             val pos = (animatedPositions[p.id] ?: p.position.toFloat()).roundToInt()
                             MagicalText(if (p.eliminated) "Eliminado" else "Casa $pos • ${p.points} pts",
@@ -485,7 +497,7 @@ fun RaceTableScreen(
                     ) {
                         items(publicState.players.size) { index ->
                             val racer = publicState.players[index]
-                            val runner = racer.activeRunner
+                            val runner = stableRunnersByPlayer[racer.id] ?: racer.activeRunner
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 MagicalText(
                                     racer.name,
