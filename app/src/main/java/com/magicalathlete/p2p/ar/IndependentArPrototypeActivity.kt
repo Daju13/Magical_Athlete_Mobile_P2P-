@@ -37,7 +37,6 @@ import androidx.compose.runtime.getValue
 import com.magicalathlete.p2p.audio.GameAudioManager
 import com.magicalathlete.p2p.ui.MagicalAthleteP2PTheme
 import com.magicalathlete.p2p.ui.RaceTableScreen
-import com.magicalathlete.p2p.ui.PodiumScreen
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -296,10 +295,19 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             setContent {
                 MagicalAthleteP2PTheme {
                     val snapshot by ArRaceSession.snapshot.collectAsState()
-                    LaunchedEffect(snapshot.playerState.phase, snapshot.publicState.players.size) {
+                    // AR is used only while a race is actively running.
+                    // Keep the final movement visible until its authoritative animation
+                    // event is cleared, then return to MainActivity for partial results,
+                    // next-runner selection, or the final championship podium.
+                    LaunchedEffect(
+                        snapshot.playerState.phase,
+                        snapshot.animationEvent?.seqId,
+                        snapshot.publicState.players.size
+                    ) {
                         if (
                             snapshot.publicState.players.isNotEmpty() &&
-                            snapshot.playerState.phase !in setOf("RACING", "FINISHED", "GAME_OVER")
+                            snapshot.playerState.phase != "RACING" &&
+                            snapshot.animationEvent == null
                         ) {
                             finish()
                         }
@@ -323,15 +331,6 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                                 arMode = true,
                                 externalAnimatedPositions = snapshot.animatedPositions,
                                 isHost = snapshot.isHost
-                            )
-                        }
-                        snapshot.playerState.phase == "FINISHED" ||
-                            snapshot.playerState.phase == "GAME_OVER" -> {
-                            PodiumScreen(
-                                publicState = snapshot.publicState,
-                                isHost = snapshot.isHost,
-                                onNextRace = { ArRaceSession.dispatch(ArRaceAction.NextRace) },
-                                onResetLobby = { ArRaceSession.dispatch(ArRaceAction.ResetLobby) }
                             )
                         }
                     }
