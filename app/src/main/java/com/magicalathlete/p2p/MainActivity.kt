@@ -25,6 +25,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.magicalathlete.p2p.audio.GameAudioManager
 import com.magicalathlete.p2p.ar.IndependentArPrototypeActivity
+import com.magicalathlete.p2p.ar.ArRaceAction
+import com.magicalathlete.p2p.ar.ArRaceSession
 import com.magicalathlete.p2p.network.*
 import com.magicalathlete.p2p.ui.*
 
@@ -113,6 +115,20 @@ fun AppRoot() {
     val activeAnimation by repository.activeBoardAnimation.collectAsState()
     var showBoardManually by remember { mutableStateOf(false) }
     var arActivityLaunched by remember { mutableStateOf(false) }
+
+    // AR HUD actions are routed through the same repository commands as 2D.
+    LaunchedEffect(repository) {
+        ArRaceSession.actions.collect { action ->
+            when (action) {
+                is ArRaceAction.RollDice -> repository.sendMessage(
+                    """{"type":"ROLL_DICE","isReroll":${action.isReroll},"doubleRocket":${action.doubleRocket},"jogLegs":${action.jogLegs}}"""
+                )
+                is ArRaceAction.PromptChoice -> repository.sendMessage(
+                    """{"type":"PROMPT_RESPONSE","choiceId":"${action.choiceId}"}"""
+                )
+            }
+        }
+    }
 
     // Open AR only for this device's selected display mode. The activity stays
     // alive across races and consumes the same live animation stream as 2D.
