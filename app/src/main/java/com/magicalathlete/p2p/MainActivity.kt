@@ -127,6 +127,8 @@ fun AppRoot() {
                 is ArRaceAction.PromptChoice -> repository.sendMessage(
                     """{"type":"PROMPT_RESPONSE","choiceId":"${action.choiceId}"}"""
                 )
+                ArRaceAction.NextRace -> repository.sendMessage("""{"type":"NEXT_RACE"}""")
+                ArRaceAction.ResetLobby -> repository.sendMessage("""{"type":"RESET_LOBBY"}""")
             }
         }
     }
@@ -281,7 +283,8 @@ fun AppRoot() {
                                 onPromptChoice = { choiceId ->
                                     repository.sendMessage("""{"type":"PROMPT_RESPONSE","choiceId":"$choiceId"}""")
                                 },
-                                audioManager = audioManager
+                                audioManager = audioManager,
+                                isHost = connState.isHost
                             )
                         } else {
                             PodiumScreen(
