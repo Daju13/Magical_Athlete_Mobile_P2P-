@@ -37,6 +37,12 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
 
     fun diagnostics(): String = boardRenderer.diagnostics()
 
+    /** Replace the rendered runners with the latest authoritative 2D placements. */
+    fun updateRunners(placements: List<ArRunnerPlacement>) {
+        val snapshot = placements.toList()
+        queueEvent { boardRenderer.setRunnerPlacements(snapshot) }
+    }
+
     /** Updates the board pose from the latest OpenCV camera-from-marker transform. */
     fun updateCameraIntrinsics(fx: Float, fy: Float, cx: Float, cy: Float, imageWidth: Int, imageHeight: Int) {
         if (imageWidth <= 0 || imageHeight <= 0) return
@@ -68,6 +74,12 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
         private var indexCount = 0
         private var boardTopSurfaceY = 0f
         private var boardSpaces: List<BoardSpaceTransform> = emptyList()
+        private data class RunnerTexture(val textureId: Int, val runnerId: String)
+        private var runnerPlacements: List<ArRunnerPlacement> = emptyList()
+        private val runnerTextures = mutableMapOf<String, RunnerTexture>()
+        private var runnerVertexBuffer = 0
+        private var runnerUvBuffer = 0
+        private var runnerIndexBuffer = 0
         private var frameCount = 0L
         private var lastError = "not initialized"
         private var assetStatus = "GLB aguardando"
@@ -121,6 +133,24 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
                     indexData, GLES30.GL_STATIC_DRAW
                 )
                 indexCount = asset.indices.size
+                val runnerBuffers = IntArray(3)
+                GLES30.glGenBuffers(3, runnerBuffers, 0)
+                runnerVertexBuffer = runnerBuffers[0]
+                runnerUvBuffer = runnerBuffers[1]
+                runnerIndexBuffer = runnerBuffers[2]
+                uploadFloatBuffer(GLES30.GL_ARRAY_BUFFER, runnerVertexBuffer, floatArrayOf(
+                    -0.022f, 0.002f, 0f,
+                     0.022f, 0.002f, 0f,
+                    -0.022f, 0.078f, 0f,
+                     0.022f, 0.078f, 0f
+                ))
+                uploadFloatBuffer(GLES30.GL_ARRAY_BUFFER, runnerUvBuffer, floatArrayOf(
+                    0f, 1f, 1f, 1f, 0f, 0f, 1f, 0f
+                ))
+                val runnerIndices = ByteBuffer.allocateDirect(12).order(ByteOrder.nativeOrder())
+                    .asShortBuffer().apply { put(shortArrayOf(0, 1, 2, 2, 1, 3)); position(0) }
+                GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, runnerIndexBuffer)
+                GLES30.glBufferData(GLES30.GL_ELEMENT_ARRAY_BUFFER, 12, runnerIndices, GLES30.GL_STATIC_DRAW)
 
                 val bitmap = BitmapFactory.decodeByteArray(asset.textureBytes, 0, asset.textureBytes.size)
                     ?: error("Embedded board PNG decode failed")
@@ -185,8 +215,8 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
             GLES20.glDisableVertexAttribArray(positionHandle)
             GLES20.glDisableVertexAttribArray(uvHandle)
 
+                drawRunners()
             }
-
 
             frameCount++
             if (frameCount == 1L || frameCount % 300L == 0L) {
@@ -194,6 +224,57 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
                 lastError = if (error == GLES20.GL_NO_ERROR) "none" else "GL error 0x${error.toString(16)}"
                 Log.i(TAG, "OpenGL board frame=$frameCount status=$assetStatus error=$lastError")
             }
+        }
+
+        fun setRunnerPlacements(placements: List<ArRunnerPlacement>) {
+            runnerPlacements = placements.filter {
+                !it.runnerId.isBlank() && it.logicalSpace in BoardSpaceMapping.FIRST_SPACE..BoardSpaceMapping.LAST_SPACE
+            }
+            runnerPlacements.map { it.runnerId }.distinct().forEach(::ensureRunnerTexture)
+        }
+
+        private fun ensureRunnerTexture(runnerId: String) {
+            if (runnerId in runnerTextures) return
+            val bitmap = sequenceOf("runners/runner_$runnerId.png", "runners/$runnerId.png")
+                .mapNotNull { path -> runCatching {
+                    context.assets.open(path).use { BitmapFactory.decodeStream(it) }
+                }.getOrNull() }
+                .firstOrNull() ?: return
+            val texture = IntArray(1)
+            GLES20.glGenTextures(1, texture, 0)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture[0])
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+            GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bitmap, 0)
+            bitmap.recycle()
+            runnerTextures[runnerId] = RunnerTexture(texture[0], runnerId)
+        }
+
+        private fun drawRunners() {
+            if (runnerPlacements.isEmpty() || runnerVertexBuffer == 0 || runnerIndexBuffer == 0) return
+            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, runnerVertexBuffer)
+            GLES20.glEnableVertexAttribArray(positionHandle)
+            GLES20.glVertexAttribPointer(positionHandle, 3, GLES20.GL_FLOAT, false, 0, 0)
+            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, runnerUvBuffer)
+            GLES20.glEnableVertexAttribArray(uvHandle)
+            GLES20.glVertexAttribPointer(uvHandle, 2, GLES20.GL_FLOAT, false, 0, 0)
+            GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, runnerIndexBuffer)
+            GLES30.glActiveTexture(GLES20.GL_TEXTURE0)
+            GLES20.glUniform1i(textureHandle, 0)
+            runnerPlacements.forEach { placement ->
+                val space = boardSpaces.getOrNull(placement.logicalSpace) ?: return@forEach
+                val texture = runnerTextures[placement.runnerId] ?: return@forEach
+                val worldFromSpace = FloatArray(16)
+                Matrix.multiplyMM(worldFromSpace, 0, model, 0, space.matrix, 0)
+                Matrix.multiplyMM(mvp, 0, viewProjection, 0, worldFromSpace, 0)
+                GLES20.glUniformMatrix4fv(mvpHandle, 1, false, mvp, 0)
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture.textureId)
+                GLES30.glDrawElements(GLES30.GL_TRIANGLES, 6, GLES30.GL_UNSIGNED_SHORT, 0)
+            }
+            GLES20.glDisableVertexAttribArray(positionHandle)
+            GLES20.glDisableVertexAttribArray(uvHandle)
         }
 
         fun setCameraIntrinsics(fx: Float, fy: Float, cx: Float, cy: Float, imageWidth: Int, imageHeight: Int) {
