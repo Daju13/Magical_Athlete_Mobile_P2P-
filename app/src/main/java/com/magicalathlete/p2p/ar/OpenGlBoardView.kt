@@ -51,25 +51,6 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
         queueEvent { boardRenderer.setModelMatrix(snapshot) }
     }
 
-    /** Starts a one-runner move through the next authored board spaces. */
-    fun moveRunner(steps: Int) {
-        queueEvent { boardRenderer.moveRunner(steps) }
-    }
-
-    /**
-     * Applies the authoritative logical position supplied by the existing game engine.
-     * This is a render-only update; it never rolls dice or evaluates runner abilities.
-     */
-    fun setRunnerPosition(logicalSpace: Int) {
-        if (logicalSpace !in BoardSpaceMapping.FIRST_SPACE..BoardSpaceMapping.LAST_SPACE) return
-        queueEvent { boardRenderer.setRunnerPosition(logicalSpace) }
-    }
-
-    /** Returns the test runner to SPACE_00. */
-    fun resetRunner() {
-        queueEvent { boardRenderer.resetRunner() }
-    }
-
     override fun onPause() { super.onPause() }
 
     private class BoardRenderer(private val context: Context) : Renderer {
@@ -87,27 +68,8 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
         private var uvBuffer = 0
         private var indexBuffer = 0
         private var indexCount = 0
-        private var runnerTextureId = 0
-        private var runnerVertexBuffer = 0
-        private var runnerUvBuffer = 0
-        private var runnerIndexBuffer = 0
-        private var runnerIndexCount = 0
-        private var runnerPositions = FloatArray(0)
-        private var runnerPivotPosition = FloatArray(3)
-        private var runnerStatus = "runner aguardando"
         private var boardTopSurfaceY = 0f
         private var boardSpaces: List<BoardSpaceTransform> = emptyList()
-        private val runnerPlacement = FloatArray(16)
-        private val runnerModel = FloatArray(16)
-        private val runnerMvp = FloatArray(16)
-        private val runnerFromRotation = FloatArray(4)
-        private val runnerToRotation = FloatArray(4)
-        private val runnerCurrentRotation = FloatArray(4)
-        private var runnerSpaceIndex = 0
-        private var runnerMoveStartSpace = 0
-        private var runnerMoveTargetSpace = 0
-        private var runnerMoveStartedNs = 0L
-        private var runnerMoving = false
         private var frameCount = 0L
         private var lastError = "not initialized"
         private var assetStatus = "GLB aguardando"
@@ -134,8 +96,7 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
             mvpHandle = GLES20.glGetUniformLocation(program, "uMvp")
             textureHandle = GLES20.glGetUniformLocation(program, "uTexture")
             loadBoard()
-            loadRunner()
-            Log.i(TAG, "OpenGL renderer initialized: $assetStatus; $runnerStatus")
+            Log.i(TAG, "OpenGL renderer initialized: $assetStatus")
         }
 
         private fun loadBoard() {
@@ -185,54 +146,6 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
             }
         }
 
-        private fun loadRunner() {
-            try {
-                val asset = GlbRunnerAsset.load(context, RUNNER_ASSET_PATH)
-                val buffers = IntArray(3)
-                GLES30.glGenBuffers(3, buffers, 0)
-                runnerVertexBuffer = buffers[0]
-                runnerUvBuffer = buffers[1]
-                runnerIndexBuffer = buffers[2]
-                runnerPositions = asset.positions
-                runnerPivotPosition = asset.pivotPosition
-                uploadFloatBuffer(GLES30.GL_ARRAY_BUFFER, runnerVertexBuffer, runnerPositions)
-                uploadFloatBuffer(GLES30.GL_ARRAY_BUFFER, runnerUvBuffer, asset.uvs)
-                val indexData = ByteBuffer.allocateDirect(asset.indices.size * 2)
-                    .order(ByteOrder.nativeOrder()).asShortBuffer().apply { put(asset.indices); position(0) }
-                GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, runnerIndexBuffer)
-                GLES30.glBufferData(GLES30.GL_ELEMENT_ARRAY_BUFFER, asset.indices.size * 2, indexData, GLES30.GL_STATIC_DRAW)
-                runnerIndexCount = asset.indices.size
-
-                val bitmap = BitmapFactory.decodeByteArray(asset.textureBytes, 0, asset.textureBytes.size)
-                    ?: error("Runner texture decode failed")
-                val texture = IntArray(1)
-                GLES20.glGenTextures(1, texture, 0)
-                runnerTextureId = texture[0]
-                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, runnerTextureId)
-                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR_MIPMAP_LINEAR)
-                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
-                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
-                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
-                GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bitmap, 0)
-                GLES20.glGenerateMipmap(GLES20.GL_TEXTURE_2D)
-                bitmap.recycle()
-                runnerStatus =
-                    "Alchemist GLB OK: ${asset.positions.size / 3} vértices, " +
-                    "${runnerIndexCount / 3} triângulos; pivô nos pés"
-                Log.i(
-                    TAG,
-                    "$runnerStatus scale=${asset.nodeScale.contentToString()} " +
-                        "nodeTranslation=${asset.nodeTranslation.contentToString()} " +
-                        "authoredFootPivot=${runnerPivotPosition.contentToString()} spaces=${boardSpaces.size} " +
-                        "boardTopY=$boardTopSurfaceY clearance=${RUNNER_CLEARANCE * 1000f}mm " +
-                        "alphaBlend=${asset.alphaBlend}"
-                )
-            } catch (error: Exception) {
-                runnerStatus = "Falha corredor GLB: ${error.message}"
-                Log.e(TAG, "Unable to load runner GLB", error)
-            }
-        }
-
         private fun uploadFloatBuffer(target: Int, id: Int, values: FloatArray) {
             val data: FloatBuffer = ByteBuffer.allocateDirect(values.size * 4)
                 .order(ByteOrder.nativeOrder()).asFloatBuffer().apply { put(values); position(0) }
@@ -274,28 +187,6 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
             GLES20.glDisableVertexAttribArray(positionHandle)
             GLES20.glDisableVertexAttribArray(uvHandle)
 
-            if (runnerIndexCount > 0 && runnerTextureId != 0 && boardSpaces.isNotEmpty()) {
-                // Render one test runner along the authored SPACE transforms.
-                updateRunnerPlacementForFrame()
-                Matrix.translateM(runnerPlacement, 0, 0f, RUNNER_CLEARANCE, 0f)
-                Matrix.multiplyMM(runnerModel, 0, model, 0, runnerPlacement, 0)
-                Matrix.multiplyMM(runnerMvp, 0, viewProjection, 0, runnerModel, 0)
-                GLES20.glUniformMatrix4fv(mvpHandle, 1, false, runnerMvp, 0)
-                GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, runnerVertexBuffer)
-                GLES20.glEnableVertexAttribArray(positionHandle)
-                GLES20.glVertexAttribPointer(positionHandle, 3, GLES20.GL_FLOAT, false, 0, 0)
-                GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, runnerUvBuffer)
-                GLES20.glEnableVertexAttribArray(uvHandle)
-                GLES20.glVertexAttribPointer(uvHandle, 2, GLES20.GL_FLOAT, false, 0, 0)
-                GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, runnerTextureId)
-                GLES20.glUniform1i(textureHandle, 0)
-                GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, runnerIndexBuffer)
-                GLES30.glDrawElements(GLES30.GL_TRIANGLES, runnerIndexCount, GLES20.GL_UNSIGNED_SHORT, 0)
-                GLES20.glDisableVertexAttribArray(positionHandle)
-                GLES20.glDisableVertexAttribArray(uvHandle)
-            }
-
             }
 
 
@@ -333,54 +224,6 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
         fun setModelMatrix(matrix: FloatArray) {
             System.arraycopy(matrix, 0, model, 0, 16)
             poseAvailable = true
-        }
-
-        fun moveRunner(steps: Int) {
-            if (steps !in 1..6 || runnerMoving || boardSpaces.size != 31 || runnerIndexCount == 0) return
-            val target = (runnerSpaceIndex + steps).coerceAtMost(FINISH_SPACE)
-            if (target == runnerSpaceIndex) return
-            runnerMoveStartSpace = runnerSpaceIndex
-            runnerMoveTargetSpace = target
-            runnerMoveStartedNs = System.nanoTime()
-            runnerMoving = true
-        }
-
-        fun setRunnerPosition(logicalSpace: Int) {
-            if (boardSpaces.size != BoardSpaceMapping.LAST_SPACE + 1) return
-            runnerSpaceIndex = BoardSpaceMapping.index(logicalSpace)
-            runnerMoveStartSpace = runnerSpaceIndex
-            runnerMoveTargetSpace = runnerSpaceIndex
-            runnerMoveStartedNs = 0L
-            runnerMoving = false
-        }
-
-        fun resetRunner() {
-            setRunnerPosition(BoardSpaceMapping.FIRST_SPACE)
-        }
-
-        private fun updateRunnerPlacementForFrame() {
-            if (!runnerMoving) {
-                val spaceIndex = BoardSpaceMapping.index(runnerSpaceIndex)
-                System.arraycopy(boardSpaces[spaceIndex].matrix, 0, runnerPlacement, 0, 16)
-                return
-            }
-            val elapsedNs = (System.nanoTime() - runnerMoveStartedNs).coerceAtLeast(0L)
-            val segmentNs = MOVE_PER_SPACE_MS * 1_000_000L
-            val totalSegments = runnerMoveTargetSpace - runnerMoveStartSpace
-            if (elapsedNs >= totalSegments * segmentNs) {
-                runnerSpaceIndex = runnerMoveTargetSpace
-                runnerMoving = false
-                System.arraycopy(boardSpaces[runnerSpaceIndex].matrix, 0, runnerPlacement, 0, 16)
-                return
-            }
-            val segment = (elapsedNs / segmentNs).toInt().coerceIn(0, totalSegments - 1)
-            val fraction = (elapsedNs % segmentNs).toFloat() / segmentNs.toFloat()
-            interpolateRigidTransform(
-                boardSpaces[runnerMoveStartSpace + segment].matrix,
-                boardSpaces[runnerMoveStartSpace + segment + 1].matrix,
-                fraction,
-                runnerPlacement
-            )
         }
 
         private fun interpolateRigidTransform(from: FloatArray, to: FloatArray, t: Float, out: FloatArray) {
@@ -445,11 +288,7 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
             for(i in 0..3) out[i]=a[i]*wa+b[i]*wb
         }
 
-        fun diagnostics(): String =
-            "OpenGL ES 3 viewport=${width}x$height frames=$frameCount " +
-                "pose=${if (poseAvailable) "6DoF" else "aguardando pose"} " +
-                "$assetStatus | $runnerStatus topY=$boardTopSurfaceY " +
-                "spaces=${boardSpaces.size} runnerSpace=${runnerSpaceIndex} moving=${runnerMoving} localClearance=${RUNNER_CLEARANCE * 1000f}mm error=$lastError"
+        fun diagnostics(): String = "$assetStatus topY=$boardTopSurfaceY spaces=${boardSpaces.size} pose=$poseAvailable error=$lastError"
 
         private fun linkProgram(vertex: String, fragment: String): Int {
             val vs = compileShader(GLES20.GL_VERTEX_SHADER, vertex)
@@ -486,11 +325,8 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
 
         companion object {
             private const val BOARD_ASSET_PATH = "ar/board/mildmile3Dboard.glb"
-            private const val RUNNER_ASSET_PATH = "ar/runners/3Drunner_alchemist.glb"
             // 0.16 mm separation along the canonical board +Y surface normal.
             private const val RUNNER_CLEARANCE = 0.00016f
-            private const val FINISH_SPACE = 30
-            private const val MOVE_PER_SPACE_MS = 360L
             private const val RUNNER_HOP_HEIGHT = 0.012f
             private const val VERTEX_SHADER = """
                 uniform mat4 uMvp;
