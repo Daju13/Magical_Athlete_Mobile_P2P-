@@ -221,7 +221,7 @@ internal data class GlbBoardAsset(
                     }
                 }
             }
-            val expectedNames = (0..30).map { "SPACE_%02d".format(it) }
+            val expectedNames = BoardSpaceMapping.orderedNodeNames()
             require(spacesByName.keys == expectedNames.toSet()) {
                 "Board must contain exactly SPACE_00..SPACE_30; found ${spacesByName.keys}"
             }
