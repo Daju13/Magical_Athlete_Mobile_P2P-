@@ -69,14 +69,6 @@
             </intent-filter>
         </activity>
 
-        <activity
-            android:name=".ar.ArTableActivity"
-            android:exported="false"
-            android:configChanges="orientation|screenSize|keyboardHidden" />
-
-        <activity
-            android:name=".ar.CameraDiagnosticsActivity"
-            android:exported="false" />
 
         <activity
             android:name=".ar.IndependentArPrototypeActivity"
