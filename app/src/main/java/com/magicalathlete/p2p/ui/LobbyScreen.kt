@@ -315,7 +315,7 @@ fun LobbyConnectScreen(
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                MagicalText("CRIAR SALA • HOST", color = MagicalPalette.Purple, fontWeight = FontWeight.Black, fontSize = 14.sp)
+                MagicalText("CRIAR SALA • HOST", color = MagicalPalette.Purple, fontWeight = FontWeight.Black, fontSize = 12.sp)
                 MagicalText(
                     "Use esta opção para criar uma sala neste celular. Os outros jogadores entram pelo QR Code ou pelos dados da rede.",
                     color = Color(0xFF252525),
@@ -464,12 +464,12 @@ fun WaitingLobbyScreen(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                MagicalText("MAGICAL ATHLETE", color = MagicalPalette.Yellow, fontSize = 17.sp,
+                MagicalText("MAGICAL ATHLETE", color = MagicalPalette.Yellow, fontSize = 13.sp,
                     fontWeight = FontWeight.Black)
                 Surface(color = MagicalPalette.Paper, shape = RoundedCornerShape(12.dp),
                     border = BorderStroke(3.dp, Color.Black)) {
-                    MagicalText("SALA DE ESPERA", color = MagicalPalette.Ink, fontSize = 14.sp,
-                        fontWeight = FontWeight.Black, modifier = Modifier.padding(horizontal = 11.dp, vertical = 3.dp))
+                    MagicalText("SALA DE ESPERA", color = MagicalPalette.Ink, fontSize = 11.sp,
+                        fontWeight = FontWeight.Black, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
                 }
             }
             TextButton(onClick = { showAudioSettings = true }) {
@@ -556,18 +556,18 @@ fun WaitingLobbyScreen(
             }
 
             if (isHost && networkName.isNotBlank()) {
-                Card(modifier = Modifier.width(232.dp).fillMaxHeight(),
+                Card(modifier = Modifier.width(270.dp).fillMaxHeight(),
                     colors = CardDefaults.cardColors(containerColor = MagicalPalette.Paper),
                     border = BorderStroke(2.dp, Color.Black), shape = RoundedCornerShape(14.dp)) {
                     Column(Modifier.fillMaxSize().padding(6.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.SpaceEvenly) {
                         MagicalText("CONVITE PARA A CORRIDA", color = MagicalPalette.Ink,
-                            fontSize = 11.sp, fontWeight = FontWeight.Black,
+                            fontSize = 10.sp, fontWeight = FontWeight.Black,
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                         if (qrBitmap != null) Image(bitmap = qrBitmap.asImageBitmap(),
                             contentDescription = "QR Code com SSID e senha da sala",
-                            modifier = Modifier.size(168.dp), contentScale = ContentScale.Fit)
+                            modifier = Modifier.size(210.dp), contentScale = ContentScale.Fit)
                         MagicalText("REDE DA SALA", color = MagicalPalette.Purple, fontWeight = FontWeight.Black, fontSize = 10.sp)
                         MagicalText(networkName, color = MagicalPalette.Ink, fontSize = 10.sp,
                             fontWeight = FontWeight.Bold, maxLines = 1)
@@ -589,7 +589,7 @@ fun WaitingLobbyScreen(
                 modifier = Modifier.weight(2.1f).height(52.dp), shape = RoundedCornerShape(17.dp),
                 elevation = ButtonDefaults.buttonElevation(defaultElevation = 3.dp)) {
                 MagicalText(if (players.size >= 2) "⚑  INICIAR CAMPEONATO" else "AGUARDANDO 2 JOGADORES...",
-                    color = MagicalPalette.Ink, fontWeight = FontWeight.Black, fontSize = 18.sp)
+                    color = MagicalPalette.Ink, fontWeight = FontWeight.Black, fontSize = 15.sp)
             }
             if (!isHost) MagicalText("Aguardando o Host iniciar...", color = MagicalPalette.Paper,
                 fontSize = 11.sp, modifier = Modifier.weight(1f))
