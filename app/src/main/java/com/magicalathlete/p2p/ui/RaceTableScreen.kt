@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.magicalathlete.p2p.audio.GameAudioManager
 import com.magicalathlete.p2p.audio.GameSound
+import com.magicalathlete.p2p.ar.ArRaceSession
 import com.magicalathlete.p2p.model.BoardAnimationEvent
 import com.magicalathlete.p2p.model.PrivatePlayerState
 import com.magicalathlete.p2p.model.PublicGameState
@@ -124,6 +125,12 @@ fun RaceTableScreen(
             }
             seededAnimationSeq = event.seqId
         }
+    }
+
+    // Publish the very same interpolated positions used by this 2D board.
+    // AR consumes this read-only projection and never runs a second animation.
+    SideEffect {
+        ArRaceSession.publish(publicState, animatedPositions.toMap())
     }
     var displayedDie by remember { mutableIntStateOf(0) }
     var isDieRolling by remember { mutableStateOf(false) }
