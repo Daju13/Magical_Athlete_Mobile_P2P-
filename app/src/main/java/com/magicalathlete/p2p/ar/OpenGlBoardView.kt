@@ -20,9 +20,7 @@ import javax.microedition.khronos.opengles.GL10
  * OpenGL ES 3 board renderer. The GLB is decoded from app assets on the GL thread;
  * authored mesh coordinates are preserved without unit-cube normalization.
  *
- * The board and runner share one board-local coordinate frame. The board pose
- * comes from the current OpenCV/AprilTag estimate, and the runner pivot is aligned
- * to the measured top-face plane before the shared pose matrix is applied.
+ * The board pose comes from the current OpenCV/AprilTag estimate.
  */
 class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
     private val boardRenderer = BoardRenderer(context.applicationContext)
@@ -166,7 +164,7 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
             if (program == 0) return
             GLES20.glUseProgram(program)
-            // Board and runner use the same calibrated camera projection.
+            // The board uses the calibrated camera projection.
             val canDrawBoard = poseAvailable && indexCount > 0 && textureId != 0
             Matrix.multiplyMM(viewProjection, 0, projection, 0, view, 0)
             if (canDrawBoard) {
@@ -226,68 +224,6 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
             poseAvailable = true
         }
 
-        private fun interpolateRigidTransform(from: FloatArray, to: FloatArray, t: Float, out: FloatArray) {
-            quaternionFromMatrix(from, runnerFromRotation)
-            quaternionFromMatrix(to, runnerToRotation)
-            slerp(runnerFromRotation, runnerToRotation, t, runnerCurrentRotation)
-            val x = runnerCurrentRotation[0]
-            val y = runnerCurrentRotation[1]
-            val z = runnerCurrentRotation[2]
-            val w = runnerCurrentRotation[3]
-            val xx=x*x; val yy=y*y; val zz=z*z
-            val xy=x*y; val xz=x*z; val yz=y*z
-            val wx=w*x; val wy=w*y; val wz=w*z
-            Matrix.setIdentityM(out, 0)
-            out[0]=1f-2f*(yy+zz); out[1]=2f*(xy+wz); out[2]=2f*(xz-wy)
-            out[4]=2f*(xy-wz); out[5]=1f-2f*(xx+zz); out[6]=2f*(yz+wx)
-            out[8]=2f*(xz+wy); out[9]=2f*(yz-wx); out[10]=1f-2f*(xx+yy)
-            // Chess-like hop for every single space: rise along the interpolated
-            // board normal, then return to the destination surface at t = 1.
-            val linearX = from[12] + (to[12] - from[12]) * t
-            val linearY = from[13] + (to[13] - from[13]) * t
-            val linearZ = from[14] + (to[14] - from[14]) * t
-            val hop = kotlin.math.sin(Math.PI.toFloat() * t) * RUNNER_HOP_HEIGHT
-            out[12] = linearX + out[4] * hop
-            out[13] = linearY + out[5] * hop
-            out[14] = linearZ + out[6] * hop
-        }
-
-        private fun quaternionFromMatrix(m: FloatArray, q: FloatArray) {
-            val m00=m[0]; val m11=m[5]; val m22=m[10]
-            val trace=m00+m11+m22
-            if (trace>0f) {
-                val s=kotlin.math.sqrt(trace+1f)*2f
-                q[3]=0.25f*s; q[0]=(m[6]-m[9])/s; q[1]=(m[8]-m[2])/s; q[2]=(m[1]-m[4])/s
-            } else if (m00>m11 && m00>m22) {
-                val s=kotlin.math.sqrt(1f+m00-m11-m22)*2f
-                q[3]=(m[6]-m[9])/s; q[0]=0.25f*s; q[1]=(m[4]+m[1])/s; q[2]=(m[8]+m[2])/s
-            } else if (m11>m22) {
-                val s=kotlin.math.sqrt(1f+m11-m00-m22)*2f
-                q[3]=(m[8]-m[2])/s; q[0]=(m[4]+m[1])/s; q[1]=0.25f*s; q[2]=(m[9]+m[6])/s
-            } else {
-                val s=kotlin.math.sqrt(1f+m22-m00-m11)*2f
-                q[3]=(m[1]-m[4])/s; q[0]=(m[8]+m[2])/s; q[1]=(m[9]+m[6])/s; q[2]=0.25f*s
-            }
-        }
-
-        private fun slerp(a: FloatArray, b: FloatArray, t: Float, out: FloatArray) {
-            var dot=a[0]*b[0]+a[1]*b[1]+a[2]*b[2]+a[3]*b[3]
-            val sign=if(dot<0f)-1f else 1f
-            dot=kotlin.math.abs(dot).coerceIn(-1f,1f)
-            if(dot>0.9995f) {
-                var norm=0f
-                for(i in 0..3) { out[i]=a[i]+(b[i]*sign-a[i])*t; norm+=out[i]*out[i] }
-                val inverse=1f/kotlin.math.sqrt(norm.coerceAtLeast(1e-12f))
-                for(i in 0..3) out[i]*=inverse
-                return
-            }
-            val theta=kotlin.math.acos(dot)
-            val sinTheta=kotlin.math.sin(theta)
-            val wa=kotlin.math.sin((1f-t)*theta)/sinTheta
-            val wb=kotlin.math.sin(t*theta)/sinTheta*sign
-            for(i in 0..3) out[i]=a[i]*wa+b[i]*wb
-        }
-
         fun diagnostics(): String = "$assetStatus topY=$boardTopSurfaceY spaces=${boardSpaces.size} pose=$poseAvailable error=$lastError"
 
         private fun linkProgram(vertex: String, fragment: String): Int {
@@ -325,9 +261,6 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
 
         companion object {
             private const val BOARD_ASSET_PATH = "ar/board/mildmile3Dboard.glb"
-            // 0.16 mm separation along the canonical board +Y surface normal.
-            private const val RUNNER_CLEARANCE = 0.00016f
-            private const val RUNNER_HOP_HEIGHT = 0.012f
             private const val VERTEX_SHADER = """
                 uniform mat4 uMvp;
                 attribute vec3 aPosition;
