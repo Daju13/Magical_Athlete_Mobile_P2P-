@@ -36,6 +36,7 @@ import androidx.compose.runtime.getValue
 import com.magicalathlete.p2p.audio.GameAudioManager
 import com.magicalathlete.p2p.ui.MagicalAthleteP2PTheme
 import com.magicalathlete.p2p.ui.RaceTableScreen
+import com.magicalathlete.p2p.ui.PodiumScreen
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -294,42 +295,43 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             setContent {
                 MagicalAthleteP2PTheme {
                     val snapshot by ArRaceSession.snapshot.collectAsState()
-                    RaceTableScreen(
-                        playerState = snapshot.playerState,
-                        publicState = snapshot.publicState,
-                        animationEvent = snapshot.animationEvent,
-                        onAnimationFinished = {},
-                        onRollDice = { reroll, doubleRocket, jogLegs ->
-                            ArRaceSession.dispatch(
-                                ArRaceAction.RollDice(reroll, doubleRocket, jogLegs)
+                    when {
+                        snapshot.playerState.phase == "RACING" || snapshot.animationEvent != null -> {
+                            RaceTableScreen(
+                                playerState = snapshot.playerState,
+                                publicState = snapshot.publicState,
+                                animationEvent = snapshot.animationEvent,
+                                onAnimationFinished = {},
+                                onRollDice = { reroll, doubleRocket, jogLegs ->
+                                    ArRaceSession.dispatch(
+                                        ArRaceAction.RollDice(reroll, doubleRocket, jogLegs)
+                                    )
+                                },
+                                onPromptChoice = { choiceId ->
+                                    ArRaceSession.dispatch(ArRaceAction.PromptChoice(choiceId))
+                                },
+                                audioManager = arAudioManager,
+                                arMode = true,
+                                externalAnimatedPositions = snapshot.animatedPositions,
+                                isHost = snapshot.isHost
                             )
-                        },
-                        onPromptChoice = { choiceId ->
-                            ArRaceSession.dispatch(ArRaceAction.PromptChoice(choiceId))
-                        },
-                        audioManager = arAudioManager,
-                        arMode = true,
-                        externalAnimatedPositions = snapshot.animatedPositions
-                    )
+                        }
+                        snapshot.playerState.phase == "FINISHED" ||
+                            snapshot.playerState.phase == "GAME_OVER" -> {
+                            PodiumScreen(
+                                publicState = snapshot.publicState,
+                                isHost = snapshot.isHost,
+                                onNextRace = { ArRaceSession.dispatch(ArRaceAction.NextRace) },
+                                onResetLobby = { ArRaceSession.dispatch(ArRaceAction.ResetLobby) }
+                            )
+                        }
+                    }
                 }
             }
         }
         root.addView(raceHud, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.MATCH_PARENT
-        ))
-
-        val overlay = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(android.widget.Button(this@IndependentArPrototypeActivity).apply {
-                text = "VOLTAR"
-                setOnClickListener { finish() }
-            })
-        }
-        root.addView(overlay, FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT,
-            FrameLayout.LayoutParams.WRAP_CONTENT,
-            Gravity.TOP
         ))
 
         setContentView(root)
