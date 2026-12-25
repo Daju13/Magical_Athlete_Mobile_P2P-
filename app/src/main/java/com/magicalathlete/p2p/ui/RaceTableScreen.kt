@@ -119,9 +119,12 @@ fun RaceTableScreen(
     var seededAnimationSeq by remember { mutableStateOf<Long?>(null) }
     SideEffect {
         if (arMode) {
-            animatedPositions.clear()
-            externalAnimatedPositions.orEmpty().forEach { (id, position) ->
-                animatedPositions[id] = position
+            val external = externalAnimatedPositions.orEmpty()
+            if (animatedPositions.toMap() != external) {
+                animatedPositions.clear()
+                external.forEach { (id, position) ->
+                    animatedPositions[id] = position
+                }
             }
         } else {
             val event = animationEvent
