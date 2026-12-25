@@ -20,10 +20,15 @@ object ArRaceStateBridge {
         animatedPositions: Map<String, Float> = emptyMap()
     ): List<ArRunnerPlacement> = players.mapNotNull { player ->
         if (player.eliminated) return@mapNotNull null
-        val runnerId = player.effectiveRunnerId ?: player.activeRunner?.id ?: return@mapNotNull null
+
+        // activeRunner identifies the selected runner and its visual sprite.
+        // effectiveRunnerId may represent a copied power and must not replace
+        // the runner artwork shown on the 2D board.
+        val runnerId = player.activeRunner?.id ?: return@mapNotNull null
         val logicalSpace = (animatedPositions[player.id] ?: player.position.toFloat())
             .roundToInt()
             .coerceIn(BoardSpaceMapping.FIRST_SPACE, BoardSpaceMapping.LAST_SPACE)
+
         ArRunnerPlacement(
             playerId = player.id,
             runnerId = runnerId,
