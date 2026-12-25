@@ -35,8 +35,6 @@ import androidx.compose.ui.platform.setContent
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import com.magicalathlete.p2p.audio.GameAudioManager
-import com.magicalathlete.p2p.model.PrivatePlayerState
-import com.magicalathlete.p2p.model.PublicGameState
 import com.magicalathlete.p2p.ui.MagicalAthleteP2PTheme
 import com.magicalathlete.p2p.ui.RaceTableScreen
 import androidx.core.content.ContextCompat
@@ -345,12 +343,6 @@ class IndependentArPrototypeActivity : ComponentActivity() {
         if (sensor != null && !gyroRegistered) {
             gyroRegistered = sensorManager.registerListener(gyroListener, sensor, SensorManager.SENSOR_DELAY_GAME)
         }
-    }
-
-    override fun onDestroy() {
-        if (::arAudioManager.isInitialized) arAudioManager.release()
-        if (::analysisExecutor.isInitialized) analysisExecutor.shutdown()
-        super.onDestroy()
     }
 
     override fun onPause() {
@@ -1214,6 +1206,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
         trackingLossStartedAtMs = null
         lastPoseRejectionReason = null
         if (::analysisExecutor.isInitialized) analysisExecutor.shutdown()
+        if (::arAudioManager.isInitialized) arAudioManager.release()
         super.onDestroy()
     }
 
