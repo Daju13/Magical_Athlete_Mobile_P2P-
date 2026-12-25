@@ -29,7 +29,10 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
         setEGLContextClientVersion(3)
         setEGLConfigChooser(8, 8, 8, 8, 16, 0)
         holder.setFormat(PixelFormat.TRANSLUCENT)
-        setZOrderMediaOverlay(false)
+        // CameraX PreviewView uses a SurfaceView in PERFORMANCE mode. Put the GL surface
+        // above that camera surface, but keep it behind the Activity window so Compose HUD
+        // and diagnostic overlays remain visible.
+        setZOrderMediaOverlay(true)
         setRenderer(boardRenderer)
         renderMode = RENDERMODE_CONTINUOUSLY
         Log.i(TAG, "OpenGL ES 3 board surface configured")
