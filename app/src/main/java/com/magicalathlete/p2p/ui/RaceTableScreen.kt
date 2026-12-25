@@ -63,7 +63,9 @@ fun RaceTableScreen(
     onRollDice: (Boolean, Boolean, Boolean) -> Unit,
     onPromptChoice: (String) -> Unit,
     audioManager: GameAudioManager,
-    demoMode: Boolean = false
+    demoMode: Boolean = false,
+    arMode: Boolean = false,
+    externalAnimatedPositions: Map<String, Float>? = null
 ) {
     val context = LocalContext.current
     // Cronograma padrão: Mild Mile nas corridas ímpares e Wild Wilds nas pares.
@@ -116,21 +118,29 @@ fun RaceTableScreen(
     // first frame can draw the stale snapshot positions for this new event.
     var seededAnimationSeq by remember { mutableStateOf<Long?>(null) }
     SideEffect {
-        val event = animationEvent
-        if (event == null) {
-            seededAnimationSeq = null
-        } else if (seededAnimationSeq != event.seqId) {
-            event.fromPositions.forEach { (id, position) ->
-                animatedPositions[id] = position.toFloat()
+        if (arMode) {
+            animatedPositions.clear()
+            externalAnimatedPositions.orEmpty().forEach { (id, position) ->
+                animatedPositions[id] = position
             }
-            seededAnimationSeq = event.seqId
+        } else {
+            val event = animationEvent
+            if (event == null) {
+                seededAnimationSeq = null
+            } else if (seededAnimationSeq != event.seqId) {
+                event.fromPositions.forEach { (id, position) ->
+                    animatedPositions[id] = position.toFloat()
+                }
+                seededAnimationSeq = event.seqId
+            }
+            // Publish the exact positions interpolated by the authoritative 2D screen.
+            ArRaceSession.publish(
+                publicState,
+                animatedPositions.toMap(),
+                playerState,
+                animationEvent
+            )
         }
-    }
-
-    // Publish the very same interpolated positions used by this 2D board.
-    // AR consumes this read-only projection and never runs a second animation.
-    SideEffect {
-        ArRaceSession.publish(publicState, animatedPositions.toMap())
     }
     var displayedDie by remember { mutableIntStateOf(0) }
     var isDieRolling by remember { mutableStateOf(false) }
@@ -138,9 +148,11 @@ fun RaceTableScreen(
     var selectedRunnerPlayerId by remember { mutableStateOf<String?>(null) }
     var demoRollRequested by remember { mutableStateOf(false) }
 
-    LaunchedEffect(publicState.players.map { it.id to it.position }, animationEvent?.seqId, publicState.isAnimating) {
-        if (animationEvent == null && !publicState.isAnimating) {
-            publicState.players.forEach { animatedPositions[it.id] = it.position.toFloat() }
+    if (!arMode) {
+        LaunchedEffect(publicState.players.map { it.id to it.position }, animationEvent?.seqId, publicState.isAnimating) {
+            if (animationEvent == null && !publicState.isAnimating) {
+                publicState.players.forEach { animatedPositions[it.id] = it.position.toFloat() }
+            }
         }
     }
 
@@ -158,69 +170,71 @@ fun RaceTableScreen(
         }
     }
 
-    LaunchedEffect(animationEvent?.seqId) {
-        val event = animationEvent ?: return@LaunchedEffect
-        event.fromPositions.forEach { (id, position) -> animatedPositions[id] = position.toFloat() }
-
-        if (event.dieValue != null) {
-            isDieRolling = true
-            audioManager.play(GameSound.DICE_ROLL)
-            repeat(14) {
-                displayedDie = Random.nextInt(1, 7)
-                delay(85)
-            }
-            displayedDie = event.dieValue
-            isDieRolling = false
-            audioManager.play(GameSound.DICE_RESULT)
-            delay(420)
-        } else {
-            displayedDie = 0
-            isDieRolling = false
-        }
-
-        if (event.movements.isNotEmpty()) {
-            // Replay authoritative transitions in order; chained powers remain visible.
-            event.movements.sortedBy { it.sequence }.forEach { movement ->
-                val current = animatedPositions[movement.playerId]
-                    ?: movement.fromSpace.toFloat()
-                if (current.roundToInt() != movement.fromSpace) {
-                    animatedPositions[movement.playerId] = movement.fromSpace.toFloat()
+    if (!arMode) {
+        LaunchedEffect(animationEvent?.seqId) {
+            val event = animationEvent ?: return@LaunchedEffect
+            event.fromPositions.forEach { (id, position) -> animatedPositions[id] = position.toFloat() }
+    
+            if (event.dieValue != null) {
+                isDieRolling = true
+                audioManager.play(GameSound.DICE_ROLL)
+                repeat(14) {
+                    displayedDie = Random.nextInt(1, 7)
+                    delay(85)
                 }
-                val distance = movement.toSpace - movement.fromSpace
-                val direction = if (distance >= 0) 1 else -1
-                for (step in 1..kotlin.math.abs(distance)) {
-                    animatedPositions[movement.playerId] =
-                        (movement.fromSpace + direction * step).toFloat()
-                    audioManager.play(GameSound.RUNNER_STEP)
-                    delay(185)
-                }
+                displayedDie = event.dieValue
+                isDieRolling = false
+                audioManager.play(GameSound.DICE_RESULT)
+                delay(420)
+            } else {
+                displayedDie = 0
+                isDieRolling = false
             }
-        } else {
-            // Compatibility with events produced by versions without movement stacks.
-            val maxSteps = event.toPositions.maxOfOrNull { (id, target) ->
-                kotlin.math.abs(target - (event.fromPositions[id] ?: target))
-            } ?: 0
-            if (maxSteps > 0) {
-                event.toPositions.forEach { (id, target) ->
-                    val start = event.fromPositions[id] ?: target
-                    val distance = target - start
+    
+            if (event.movements.isNotEmpty()) {
+                // Replay authoritative transitions in order; chained powers remain visible.
+                event.movements.sortedBy { it.sequence }.forEach { movement ->
+                    val current = animatedPositions[movement.playerId]
+                        ?: movement.fromSpace.toFloat()
+                    if (current.roundToInt() != movement.fromSpace) {
+                        animatedPositions[movement.playerId] = movement.fromSpace.toFloat()
+                    }
+                    val distance = movement.toSpace - movement.fromSpace
                     val direction = if (distance >= 0) 1 else -1
                     for (step in 1..kotlin.math.abs(distance)) {
-                        animatedPositions[id] = (start + direction * step).toFloat()
+                        animatedPositions[movement.playerId] =
+                            (movement.fromSpace + direction * step).toFloat()
                         audioManager.play(GameSound.RUNNER_STEP)
                         delay(185)
                     }
                 }
+            } else {
+                // Compatibility with events produced by versions without movement stacks.
+                val maxSteps = event.toPositions.maxOfOrNull { (id, target) ->
+                    kotlin.math.abs(target - (event.fromPositions[id] ?: target))
+                } ?: 0
+                if (maxSteps > 0) {
+                    event.toPositions.forEach { (id, target) ->
+                        val start = event.fromPositions[id] ?: target
+                        val distance = target - start
+                        val direction = if (distance >= 0) 1 else -1
+                        for (step in 1..kotlin.math.abs(distance)) {
+                            animatedPositions[id] = (start + direction * step).toFloat()
+                            audioManager.play(GameSound.RUNNER_STEP)
+                            delay(185)
+                        }
+                    }
+                }
             }
+            event.toPositions.forEach { (id, target) ->
+                animatedPositions[id] = target.toFloat()
+                val start = event.fromPositions[id] ?: target
+                if (target >= 30 && start < 30) audioManager.play(GameSound.RUNNER_FINISH)
+            }
+            delay(650)
+            displayedDie = 0
+            onAnimationFinished()
         }
-        event.toPositions.forEach { (id, target) ->
-            animatedPositions[id] = target.toFloat()
-            val start = event.fromPositions[id] ?: target
-            if (target >= 30 && start < 30) audioManager.play(GameSound.RUNNER_FINISH)
-        }
-        delay(650)
-        displayedDie = 0
-        onAnimationFinished()
     }
 
     val dieRotation by rememberInfiniteTransition(label = "raceDieSpin").animateFloat(
@@ -239,123 +253,125 @@ fun RaceTableScreen(
     )
 
     Row(
-        Modifier.fillMaxSize().background(MagicalPalette.Ink).padding(7.dp),
+        Modifier.fillMaxSize().background(if (arMode) Color.Transparent else MagicalPalette.Ink).padding(7.dp),
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         Box(Modifier.weight(1f).fillMaxHeight()) {
-            Canvas(
-                Modifier.fillMaxSize().pointerInput(publicState.players, animatedPositions.toMap()) {
-                    detectTapGestures { tap ->
-                        val tapped = publicState.players
-                            .filter { stableRunnersByPlayer[it.id] != null && !it.eliminated }
-                            .minByOrNull { player ->
-                                val pos = (animatedPositions[player.id] ?: player.position.toFloat())
+            if (!arMode) {
+                Canvas(
+                    Modifier.fillMaxSize().pointerInput(publicState.players, animatedPositions.toMap()) {
+                        detectTapGestures { tap ->
+                            val tapped = publicState.players
+                                .filter { stableRunnersByPlayer[it.id] != null && !it.eliminated }
+                                .minByOrNull { player ->
+                                    val pos = (animatedPositions[player.id] ?: player.position.toFloat())
+                                        .coerceIn(0f, 30f)
+                                    val center = demoTrackPosition(size.width.toFloat(), size.height.toFloat(), pos)
+                                    val dx = tap.x - center.x
+                                    val dy = tap.y - center.y
+                                    dx * dx + dy * dy
+                                }
+                            if (tapped != null) {
+                                val pos = (animatedPositions[tapped.id] ?: tapped.position.toFloat())
                                     .coerceIn(0f, 30f)
                                 val center = demoTrackPosition(size.width.toFloat(), size.height.toFloat(), pos)
                                 val dx = tap.x - center.x
                                 val dy = tap.y - center.y
-                                dx * dx + dy * dy
-                            }
-                        if (tapped != null) {
-                            val pos = (animatedPositions[tapped.id] ?: tapped.position.toFloat())
-                                .coerceIn(0f, 30f)
-                            val center = demoTrackPosition(size.width.toFloat(), size.height.toFloat(), pos)
-                            val dx = tap.x - center.x
-                            val dy = tap.y - center.y
-                            if (dx * dx + dy * dy < (minOf(size.width, size.height) * 0.14f).let { it * it }) {
-                                selectedRunnerPlayerId = tapped.id
-                            }
-                        }
-                    }
-                }
-            ) {
-                val boardScale = minOf(size.width / 2048f, size.height / 626f)
-                val boardWidth = 2048f * boardScale
-                val boardHeight = 626f * boardScale
-                val originX = (size.width - boardWidth) / 2f
-                val originY = (size.height - boardHeight) / 2f
-                drawRect(MagicalPalette.Panel)
-                boardImage?.let { image ->
-                    drawImage(
-                        image = image,
-                        dstOffset = IntOffset(originX.roundToInt(), originY.roundToInt()),
-                        dstSize = IntSize(boardWidth.roundToInt(), boardHeight.roundToInt())
-                    )
-                }
-
-                val trackCenters = boardTrackCenters(size.width, size.height)
-                val activePlayers = publicState.players.filter { it.activeRunner != null && !it.eliminated }
-                val grouped = activePlayers.groupBy {
-                    (animatedPositions[it.id] ?: it.position.toFloat()).roundToInt().coerceIn(0, 30)
-                }
-                grouped.forEach { (_, playersOnTile) ->
-                    playersOnTile.forEachIndexed { stackIndex, player ->
-                        val position = (animatedPositions[player.id] ?: player.position.toFloat())
-                            .coerceIn(0f, 30f)
-                        val low = position.toInt()
-                        val high = (low + 1).coerceAtMost(30)
-                        val fraction = position - low
-                        val a = trackCenters[low]
-                        val b = trackCenters[high]
-                        val base = Offset(
-                            a.x + (b.x - a.x) * fraction,
-                            a.y + (b.y - a.y) * fraction
-                        )
-                        val spread = if (playersOnTile.size > 1) 17f * boardScale else 0f
-                        val angle = stackIndex * 1.7f
-                        val center = Offset(
-                            base.x + cos(angle) * spread,
-                            base.y + sin(angle) * spread
-                        )
-                        val runner = stableRunnersByPlayer[player.id] ?: player.activeRunner ?: return@forEachIndexed
-                        val image = tokenPortraits[runner.id]
-                        val frameSize = 162.36f * boardScale
-                        if (image != null) {
-                            val imageScale = minOf(
-                                frameSize / image.width.toFloat(),
-                                frameSize / image.height.toFloat()
-                            )
-                            val imageWidth = (image.width * imageScale).roundToInt()
-                            val imageHeight = (image.height * imageScale).roundToInt()
-                            // Mantém a orientação aprovada: direita até a casa 13,
-                            // esquerda a partir da casa 14.
-                            val facingRight = position < 14f
-                            withTransform({
-                                scale(
-                                    scaleX = if (facingRight) -1f else 1f,
-                                    scaleY = 1f,
-                                    pivot = center
-                                )
-                            }) {
-                                drawImage(
-                                    image,
-                                    dstOffset = IntOffset(
-                                        (center.x - imageWidth / 2f).roundToInt(),
-                                        (center.y - imageHeight / 2f).roundToInt()
-                                    ),
-                                    dstSize = IntSize(imageWidth, imageHeight)
-                                )
-                            }
-                        } else {
-                            drawCircle(Color.White, frameSize * 0.30f, center)
-                            drawContext.canvas.nativeCanvas.drawText(
-                                runner.icon,
-                                center.x,
-                                center.y + frameSize * 0.12f,
-                                android.graphics.Paint().apply {
-                                    textSize = frameSize * 0.45f
-                                    textAlign = android.graphics.Paint.Align.CENTER
+                                if (dx * dx + dy * dy < (minOf(size.width, size.height) * 0.14f).let { it * it }) {
+                                    selectedRunnerPlayerId = tapped.id
                                 }
-                            )
+                            }
                         }
                     }
-                }
-
-                if (displayedDie in 1..6) {
-                    val dieCenter = Offset(originX + 1024f * boardScale, originY + 313f * boardScale)
-                    val dieSize = minOf(boardWidth, boardHeight) * 0.20f
-                    rotate(if (isDieRolling) dieRotation else 0f, pivot = dieCenter) {
-                        drawAnimatedDie(dieCenter, dieSize, displayedDie, isDieRolling)
+                ) {
+                    val boardScale = minOf(size.width / 2048f, size.height / 626f)
+                    val boardWidth = 2048f * boardScale
+                    val boardHeight = 626f * boardScale
+                    val originX = (size.width - boardWidth) / 2f
+                    val originY = (size.height - boardHeight) / 2f
+                    drawRect(MagicalPalette.Panel)
+                    boardImage?.let { image ->
+                        drawImage(
+                            image = image,
+                            dstOffset = IntOffset(originX.roundToInt(), originY.roundToInt()),
+                            dstSize = IntSize(boardWidth.roundToInt(), boardHeight.roundToInt())
+                        )
+                    }
+    
+                    val trackCenters = boardTrackCenters(size.width, size.height)
+                    val activePlayers = publicState.players.filter { it.activeRunner != null && !it.eliminated }
+                    val grouped = activePlayers.groupBy {
+                        (animatedPositions[it.id] ?: it.position.toFloat()).roundToInt().coerceIn(0, 30)
+                    }
+                    grouped.forEach { (_, playersOnTile) ->
+                        playersOnTile.forEachIndexed { stackIndex, player ->
+                            val position = (animatedPositions[player.id] ?: player.position.toFloat())
+                                .coerceIn(0f, 30f)
+                            val low = position.toInt()
+                            val high = (low + 1).coerceAtMost(30)
+                            val fraction = position - low
+                            val a = trackCenters[low]
+                            val b = trackCenters[high]
+                            val base = Offset(
+                                a.x + (b.x - a.x) * fraction,
+                                a.y + (b.y - a.y) * fraction
+                            )
+                            val spread = if (playersOnTile.size > 1) 17f * boardScale else 0f
+                            val angle = stackIndex * 1.7f
+                            val center = Offset(
+                                base.x + cos(angle) * spread,
+                                base.y + sin(angle) * spread
+                            )
+                            val runner = stableRunnersByPlayer[player.id] ?: player.activeRunner ?: return@forEachIndexed
+                            val image = tokenPortraits[runner.id]
+                            val frameSize = 162.36f * boardScale
+                            if (image != null) {
+                                val imageScale = minOf(
+                                    frameSize / image.width.toFloat(),
+                                    frameSize / image.height.toFloat()
+                                )
+                                val imageWidth = (image.width * imageScale).roundToInt()
+                                val imageHeight = (image.height * imageScale).roundToInt()
+                                // Mantém a orientação aprovada: direita até a casa 13,
+                                // esquerda a partir da casa 14.
+                                val facingRight = position < 14f
+                                withTransform({
+                                    scale(
+                                        scaleX = if (facingRight) -1f else 1f,
+                                        scaleY = 1f,
+                                        pivot = center
+                                    )
+                                }) {
+                                    drawImage(
+                                        image,
+                                        dstOffset = IntOffset(
+                                            (center.x - imageWidth / 2f).roundToInt(),
+                                            (center.y - imageHeight / 2f).roundToInt()
+                                        ),
+                                        dstSize = IntSize(imageWidth, imageHeight)
+                                    )
+                                }
+                            } else {
+                                drawCircle(Color.White, frameSize * 0.30f, center)
+                                drawContext.canvas.nativeCanvas.drawText(
+                                    runner.icon,
+                                    center.x,
+                                    center.y + frameSize * 0.12f,
+                                    android.graphics.Paint().apply {
+                                        textSize = frameSize * 0.45f
+                                        textAlign = android.graphics.Paint.Align.CENTER
+                                    }
+                                )
+                            }
+                        }
+                    }
+    
+                    if (displayedDie in 1..6) {
+                        val dieCenter = Offset(originX + 1024f * boardScale, originY + 313f * boardScale)
+                        val dieSize = minOf(boardWidth, boardHeight) * 0.20f
+                        rotate(if (isDieRolling) dieRotation else 0f, pivot = dieCenter) {
+                            drawAnimatedDie(dieCenter, dieSize, displayedDie, isDieRolling)
+                        }
                     }
                 }
             }
