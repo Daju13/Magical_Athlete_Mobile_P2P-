@@ -99,6 +99,20 @@ fun RaceTableScreen(
     }
 
     val animatedPositions = remember { mutableStateMapOf<String, Float>() }
+    // Seed authoritative animation origins during composition commit, before the
+    // first frame can draw the stale snapshot positions for this new event.
+    var seededAnimationSeq by remember { mutableStateOf<Long?>(null) }
+    SideEffect {
+        val event = animationEvent
+        if (event == null) {
+            seededAnimationSeq = null
+        } else if (seededAnimationSeq != event.seqId) {
+            event.fromPositions.forEach { (id, position) ->
+                animatedPositions[id] = position.toFloat()
+            }
+            seededAnimationSeq = event.seqId
+        }
+    }
     var displayedDie by remember { mutableIntStateOf(0) }
     var isDieRolling by remember { mutableStateOf(false) }
     var doubleRocket by remember { mutableStateOf(false) }
