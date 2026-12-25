@@ -240,6 +240,26 @@ fun RaceTableScreen(
         }
     }
 
+    // AR consumes the same authoritative die result but animates only its own
+    // visual presentation. Movement and ACK remain exclusively in the 2D screen.
+    LaunchedEffect(arMode, animationEvent?.seqId) {
+        if (arMode) {
+            val event = animationEvent
+            if (event?.dieValue == null) {
+                displayedDie = 0
+                isDieRolling = false
+            } else {
+                isDieRolling = true
+                repeat(14) {
+                    displayedDie = Random.nextInt(1, 7)
+                    delay(85)
+                }
+                displayedDie = event.dieValue
+                isDieRolling = false
+            }
+        }
+    }
+
     val dieRotation by rememberInfiniteTransition(label = "raceDieSpin").animateFloat(
         initialValue = -22f,
         targetValue = 22f,
@@ -375,6 +395,19 @@ fun RaceTableScreen(
                         rotate(if (isDieRolling) dieRotation else 0f, pivot = dieCenter) {
                             drawAnimatedDie(dieCenter, dieSize, displayedDie, isDieRolling)
                         }
+                    }
+                }
+            }
+
+            // The 2D die is part of its board Canvas. In AR that board Canvas
+            // is intentionally absent, so draw the synchronized die in screen space
+            // over the camera/GLB viewport instead.
+            if (arMode && displayedDie in 1..6) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val dieCenter = Offset(size.width * 0.5f, size.height * 0.5f)
+                    val dieSize = minOf(size.width, size.height) * 0.22f
+                    rotate(if (isDieRolling) dieRotation else 0f, pivot = dieCenter) {
+                        drawAnimatedDie(dieCenter, dieSize, displayedDie, isDieRolling)
                     }
                 }
             }
