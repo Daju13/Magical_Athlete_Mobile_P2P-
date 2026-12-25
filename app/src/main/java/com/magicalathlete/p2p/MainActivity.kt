@@ -153,17 +153,17 @@ fun AppRoot() {
         }
     }
 
-    // Open AR only for this device's selected display mode. The activity stays
-    // alive across races and consumes the same live animation stream as 2D.
+    // Each race is an independent AR session. All inter-race screens remain
+    // in the normal 2D flow; the next AR session starts only when RACING begins.
     LaunchedEffect(connState.isConnected, playerState.displayMode, playerState.phase) {
         if (!connState.isConnected || playerState.displayMode != "AR") {
             arActivityLaunched = false
-        } else if (playerState.phase == "RACING" && !arActivityLaunched) {
-            arActivityLaunched = true
-            context.startActivity(Intent(context, IndependentArPrototypeActivity::class.java))
-        } else if (playerState.phase !in setOf("RACING", "FINISHED", "GAME_OVER")) {
-            // Draft/lobby screens belong to MainActivity. Allow AR to reopen
-            // when the next race actually starts.
+        } else if (playerState.phase == "RACING") {
+            if (!arActivityLaunched) {
+                arActivityLaunched = true
+                context.startActivity(Intent(context, IndependentArPrototypeActivity::class.java))
+            }
+        } else {
             arActivityLaunched = false
         }
     }
