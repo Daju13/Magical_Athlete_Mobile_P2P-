@@ -32,6 +32,7 @@ import androidx.camera.view.PreviewView
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import com.magicalathlete.p2p.audio.GameAudioManager
 import com.magicalathlete.p2p.ui.MagicalAthleteP2PTheme
@@ -295,6 +296,14 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             setContent {
                 MagicalAthleteP2PTheme {
                     val snapshot by ArRaceSession.snapshot.collectAsState()
+                    LaunchedEffect(snapshot.playerState.phase, snapshot.publicState.players.size) {
+                        if (
+                            snapshot.publicState.players.isNotEmpty() &&
+                            snapshot.playerState.phase !in setOf("RACING", "FINISHED", "GAME_OVER")
+                        ) {
+                            finish()
+                        }
+                    }
                     when {
                         snapshot.playerState.phase == "RACING" || snapshot.animationEvent != null -> {
                             RaceTableScreen(
