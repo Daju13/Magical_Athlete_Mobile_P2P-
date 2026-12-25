@@ -89,14 +89,7 @@ dependencies {
     implementation("com.google.zxing:core:3.5.3")
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
 
-    // Filament runtime and glTF 2.0 loader for native 3D board / runner assets.
-    val filamentVersion = "1.57.1"
-    implementation("com.google.android.filament:filament-android:$filamentVersion")
-    implementation("com.google.android.filament:gltfio-android:$filamentVersion")
-    implementation("com.google.android.filament:filament-utils-android:$filamentVersion")
-
-    // Legacy ARCore/Sceneform remains optional while the independent backend is validated.
-    implementation("com.gorisse.thomas.sceneform:sceneform:1.24.1")
+    // AR runtime: CameraX + OpenCV + AprilTag + the project's lightweight OpenGL ES renderer.
 
     // Independent camera pipeline: AprilTag fiducial detection and pose estimation without ARCore.
     val cameraXVersion = "1.4.2"
