@@ -29,6 +29,16 @@ import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.platform.setContent
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import com.magicalathlete.p2p.audio.GameAudioManager
+import com.magicalathlete.p2p.model.PrivatePlayerState
+import com.magicalathlete.p2p.model.PublicGameState
+import com.magicalathlete.p2p.ui.MagicalAthleteP2PTheme
+import com.magicalathlete.p2p.ui.RaceTableScreen
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -72,6 +82,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
     private lateinit var trackingView: TextView
     private lateinit var axisOverlay: AxisOverlayView
     private lateinit var openGlBoardView: OpenGlBoardView
+    private lateinit var arAudioManager: GameAudioManager
     private lateinit var analysisExecutor: ExecutorService
     private val processingFrame = AtomicBoolean(false)
     private val pendingPoseUi = AtomicReference<PendingPoseUi?>(null)
@@ -185,6 +196,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         analysisExecutor = Executors.newSingleThreadExecutor()
+        arAudioManager = GameAudioManager(this)
         openCvReady = OpenCVLoader.initLocal()
         if (openCvReady) {
             aprilTagDetectorPtr = AprilTagDetectorJNI.createApriltagDetector(
@@ -275,6 +287,41 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.MATCH_PARENT
         ))
+
+        // Reuse the exact 2D race UI as a transparent HUD over the camera/GLB.
+        // Its board Canvas is disabled in AR mode; the right player panel and
+        // turn controls remain identical to the standard race screen.
+        val raceHud = ComposeView(this).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setBackgroundColor(android.graphics.Color.TRANSPARENT)
+            setContent {
+                MagicalAthleteP2PTheme {
+                    val snapshot by ArRaceSession.snapshot.collectAsState()
+                    RaceTableScreen(
+                        playerState = snapshot.playerState,
+                        publicState = snapshot.publicState,
+                        animationEvent = snapshot.animationEvent,
+                        onAnimationFinished = {},
+                        onRollDice = { reroll, doubleRocket, jogLegs ->
+                            ArRaceSession.dispatch(
+                                ArRaceAction.RollDice(reroll, doubleRocket, jogLegs)
+                            )
+                        },
+                        onPromptChoice = { choiceId ->
+                            ArRaceSession.dispatch(ArRaceAction.PromptChoice(choiceId))
+                        },
+                        audioManager = arAudioManager,
+                        arMode = true,
+                        externalAnimatedPositions = snapshot.animatedPositions
+                    )
+                }
+            }
+        }
+        root.addView(raceHud, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            FrameLayout.LayoutParams.MATCH_PARENT
+        ))
+
         val overlay = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(android.widget.Button(this@IndependentArPrototypeActivity).apply {
@@ -298,6 +345,12 @@ class IndependentArPrototypeActivity : ComponentActivity() {
         if (sensor != null && !gyroRegistered) {
             gyroRegistered = sensorManager.registerListener(gyroListener, sensor, SensorManager.SENSOR_DELAY_GAME)
         }
+    }
+
+    override fun onDestroy() {
+        if (::arAudioManager.isInitialized) arAudioManager.release()
+        if (::analysisExecutor.isInitialized) analysisExecutor.shutdown()
+        super.onDestroy()
     }
 
     override fun onPause() {
