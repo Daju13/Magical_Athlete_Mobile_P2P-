@@ -114,6 +114,26 @@ fun AppRoot() {
     val playerState by repository.playerState.collectAsState()
     val publicState by repository.publicState.collectAsState()
     val activeAnimation by repository.activeBoardAnimation.collectAsState()
+
+    // The 2D race screen is removed after the final animation. Publish the
+    // authoritative terminal snapshot here so the still-open AR Activity can
+    // switch from the live board to the same podium shown in 2D.
+    SideEffect {
+        if (
+            connState.isConnected &&
+            playerState.phase in setOf("FINISHED", "GAME_OVER") &&
+            activeAnimation == null
+        ) {
+            ArRaceSession.publish(
+                publicState = publicState,
+                animatedPositions = publicState.players.associate { it.id to it.position.toFloat() },
+                playerState = playerState,
+                animationEvent = null,
+                isHost = connState.isHost
+            )
+        }
+    }
+
     var showBoardManually by remember { mutableStateOf(false) }
     var arActivityLaunched by remember { mutableStateOf(false) }
 
