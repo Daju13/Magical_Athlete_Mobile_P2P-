@@ -30,6 +30,10 @@ import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.launch
 import com.caverock.androidsvg.SVG
 import org.opencv.android.OpenCVLoader
 import org.openftc.apriltag.AprilTagDetectorJNI
@@ -189,6 +193,20 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             )
         }
         createLayout()
+        // Consume the 2D screen's live render projection. The AR Activity only
+        // maps positions to GLB SPACE nodes; movement and ACK ownership stay in 2D.
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                ArRaceSession.snapshot.collect { snapshot ->
+                    openGlBoardView.updateRunners(
+                        ArRaceStateBridge.placements(
+                            snapshot.publicState.players,
+                            snapshot.animatedPositions
+                        )
+                    )
+                }
+            }
+        }
         sensorManager = getSystemService(SENSOR_SERVICE) as SensorManager
         gyroSensor = sensorManager.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
 
