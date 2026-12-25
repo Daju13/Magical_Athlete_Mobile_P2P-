@@ -2,6 +2,7 @@ package com.magicalathlete.p2p
 
 import android.Manifest
 import android.app.Activity
+import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.os.Build
 import android.os.Bundle
@@ -23,6 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.magicalathlete.p2p.audio.GameAudioManager
+import com.magicalathlete.p2p.ar.IndependentArPrototypeActivity
 import com.magicalathlete.p2p.network.*
 import com.magicalathlete.p2p.ui.*
 
@@ -110,6 +112,18 @@ fun AppRoot() {
     val publicState by repository.publicState.collectAsState()
     val activeAnimation by repository.activeBoardAnimation.collectAsState()
     var showBoardManually by remember { mutableStateOf(false) }
+    var arActivityLaunched by remember { mutableStateOf(false) }
+
+    // Open AR only for this device's selected display mode. The activity stays
+    // alive across races and consumes the same live animation stream as 2D.
+    LaunchedEffect(connState.isConnected, playerState.displayMode, playerState.phase) {
+        if (!connState.isConnected || playerState.displayMode != "AR") {
+            arActivityLaunched = false
+        } else if (playerState.phase == "RACING" && !arActivityLaunched) {
+            arActivityLaunched = true
+            context.startActivity(Intent(context, IndependentArPrototypeActivity::class.java))
+        }
+    }
 
     LaunchedEffect(connState.isConnected, playerState.phase, activeAnimation?.seqId) {
         val raceBoardVisible = playerState.phase == "RACING" ||
