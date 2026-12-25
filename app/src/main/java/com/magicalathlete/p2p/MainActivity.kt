@@ -121,7 +121,7 @@ fun AppRoot() {
     SideEffect {
         if (
             connState.isConnected &&
-            playerState.phase in setOf("FINISHED", "GAME_OVER") &&
+            playerState.phase != "RACING" &&
             activeAnimation == null
         ) {
             ArRaceSession.publish(
@@ -161,6 +161,10 @@ fun AppRoot() {
         } else if (playerState.phase == "RACING" && !arActivityLaunched) {
             arActivityLaunched = true
             context.startActivity(Intent(context, IndependentArPrototypeActivity::class.java))
+        } else if (playerState.phase !in setOf("RACING", "FINISHED", "GAME_OVER")) {
+            // Draft/lobby screens belong to MainActivity. Allow AR to reopen
+            // when the next race actually starts.
+            arActivityLaunched = false
         }
     }
 
