@@ -384,15 +384,22 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
 
                 Matrix.multiplyMM(mvp, 0, viewProjection, 0, worldFromSpace, 0)
                 GLES20.glUniformMatrix4fv(mvpHandle, 1, false, mvp, 0)
+                captureGlError("runner-uniform:${placement.runnerId}")
 
                 GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, texture.vertexBuffer)
+                captureGlError("runner-bind-vertices:${placement.runnerId}:buffer=${texture.vertexBuffer}")
                 GLES20.glEnableVertexAttribArray(positionHandle)
                 GLES20.glVertexAttribPointer(positionHandle, 3, GLES20.GL_FLOAT, false, 0, 0)
+                captureGlError("runner-position-attribute:${placement.runnerId}")
                 GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, texture.uvBuffer)
+                captureGlError("runner-bind-uv:${placement.runnerId}:buffer=${texture.uvBuffer}")
                 GLES20.glEnableVertexAttribArray(uvHandle)
                 GLES20.glVertexAttribPointer(uvHandle, 2, GLES20.GL_FLOAT, false, 0, 0)
+                captureGlError("runner-uv-attribute:${placement.runnerId}")
                 GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, texture.indexBuffer)
+                captureGlError("runner-bind-indices:${placement.runnerId}:buffer=${texture.indexBuffer}")
                 GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture.textureId)
+                captureGlError("runner-bind-texture:${placement.runnerId}:texture=${texture.textureId}")
                 GLES30.glDrawElements(
                     GLES30.GL_TRIANGLES, texture.indexCount,
                     GLES30.GL_UNSIGNED_SHORT, 0
