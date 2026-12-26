@@ -78,6 +78,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
     private lateinit var previewView: PreviewView
     private lateinit var statusView: TextView
     private lateinit var trackingView: TextView
+    private lateinit var runnerDiagnosticView: TextView
     private lateinit var axisOverlay: AxisOverlayView
     private lateinit var openGlBoardView: OpenGlBoardView
     private lateinit var arAudioManager: GameAudioManager
@@ -272,6 +273,19 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             setBackgroundColor(0xAA080E1C.toInt())
         }
 
+        // Dedicated, always-visible runner diagnostics. The legacy statusView and
+        // trackingView were never attached to the root layout, so their text was
+        // being updated invisibly during gameplay.
+        runnerDiagnosticView = TextView(this).apply {
+            text = "AR RUNNERS | aguardando estado da partida…"
+            textSize = 10f
+            maxLines = 5
+            gravity = Gravity.START
+            setTextColor(Color.WHITE)
+            setPadding(dp(9), dp(7), dp(9), dp(7))
+            setBackgroundColor(0xDD080E1C.toInt())
+        }
+
         val root = FrameLayout(this)
         root.addView(previewView, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
@@ -341,6 +355,15 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.MATCH_PARENT
         ))
+        // Keep diagnostics above the Compose HUD; place them at the upper-left,
+        // away from the lower-right event feed and turn controls.
+        root.addView(runnerDiagnosticView, FrameLayout.LayoutParams(
+            dp(285),
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            Gravity.TOP or Gravity.START
+        ).apply {
+            setMargins(dp(8), dp(8), dp(8), dp(8))
+        })
 
         setContentView(root)
     }
@@ -604,7 +627,9 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                     val now = SystemClock.elapsedRealtime()
                     if (!rotationTestShowingSummary && now - lastStatusUpdateAtMs >= STATUS_UPDATE_INTERVAL_MS) {
                         lastStatusUpdateAtMs = now
-                        statusView.text = latest.pose.diagnostic + "\\n" + openGlBoardView.diagnostics()
+                        val runnerDiagnostics = openGlBoardView.diagnostics()
+                        statusView.text = latest.pose.diagnostic + "\\n" + runnerDiagnostics
+                        runnerDiagnosticView.text = "AR RUNNERS\\n$runnerDiagnostics"
                         trackingView.text = if (rotationTestActive) "TRACKING OK | teste de rotação ativo" else "TRACKING OK | pose atualizada"
                     }
                 }
