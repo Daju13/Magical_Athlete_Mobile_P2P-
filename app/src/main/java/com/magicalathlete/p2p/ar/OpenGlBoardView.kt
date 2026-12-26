@@ -402,14 +402,10 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
                 GLES30.glGetBufferParameteriv(
                     GLES30.GL_ELEMENT_ARRAY_BUFFER, GLES30.GL_BUFFER_SIZE, indexBufferSize, 0
                 )
-                val maxElements = IntArray(1)
-                GLES30.glGetIntegerv(GLES20.GL_MAX_ELEMENTS_INDICES, maxElements, 0)
-                if (indexBufferSize[0] < texture.indexCount * 2 ||
-                    texture.indexCount > maxElements[0]
-                ) {
+                if (indexBufferSize[0] < texture.indexCount * 2) {
                     lastError = "runner-buffer-invalid:${placement.runnerId}:ebo=${texture.indexBuffer}" +
                         ":bytes=${indexBufferSize[0]}:required=${texture.indexCount * 2}" +
-                        ":count=${texture.indexCount}:max=${maxElements[0]}"
+                        ":count=${texture.indexCount}"
                     Log.e(TAG, lastError)
                     return@forEach
                 }
