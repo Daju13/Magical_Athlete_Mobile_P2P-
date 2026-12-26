@@ -216,10 +216,18 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
         }
 
         fun setRunnerPlacements(placements: List<ArRunnerPlacement>) {
+            val receivedCount = placements.size
             runnerPlacements = placements.filter {
-                !it.runnerId.isBlank() && it.logicalSpace in BoardSpaceMapping.FIRST_SPACE..BoardSpaceMapping.LAST_SPACE
+                it.runnerId.isNotBlank() &&
+                    it.logicalSpace in BoardSpaceMapping.FIRST_SPACE..BoardSpaceMapping.LAST_SPACE
             }
-            runnerPlacements.map { it.runnerId }.distinct().forEach(::ensureRunnerTexture)
+            val runnerIds = runnerPlacements.map { it.runnerId }.distinct()
+            runnerIds.forEach(::ensureRunnerTexture)
+            Log.i(
+                TAG,
+                "Runner projection received=$receivedCount accepted=${runnerPlacements.size} " +
+                    "ids=${runnerIds.joinToString()} textures=${runnerTextures.keys.joinToString()}"
+            )
         }
 
         private fun ensureRunnerTexture(runnerId: String) {
@@ -410,7 +418,13 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
             poseAvailable = true
         }
 
-        fun diagnostics(): String = "$assetStatus topY=$boardTopSurfaceY spaces=${boardSpaces.size} pose=$poseAvailable error=$lastError"
+        fun diagnostics(): String {
+            val runnerIds = runnerPlacements.map { it.runnerId }.distinct()
+            val loadedIds = runnerTextures.keys.sorted()
+            return "$assetStatus topY=$boardTopSurfaceY spaces=${boardSpaces.size} " +
+                "pose=$poseAvailable runners=${runnerPlacements.size}/${runnerIds.size} " +
+                "loaded=${loadedIds.joinToString().ifBlank { "none" }} error=$lastError"
+        }
 
         private fun linkProgram(vertex: String, fragment: String): Int {
             val vs = compileShader(GLES20.GL_VERTEX_SHADER, vertex)
