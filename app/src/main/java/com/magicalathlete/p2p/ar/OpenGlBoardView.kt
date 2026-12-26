@@ -82,7 +82,7 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
             val runnerId: String,
             val vertexBuffer: Int,
             val uvBuffer: Int,
-            val indexData: ShortBuffer,
+            val indexBuffer: Int,
             val indexCount: Int,
             val isThreeDimensional: Boolean
         )
@@ -123,8 +123,9 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
                 boardTopSurfaceY = asset.topSurfaceY
                 boardSpaces = asset.spaces
                 require(boardSpaces.size == 31) { "Expected 31 board spaces, found ${boardSpaces.size}" }
-                val buffers = IntArray(2)
-                GLES30.glGenBuffers(2, buffers, 0)
+                // Board geometry needs position, UV and element-index GPU buffers.
+                val buffers = IntArray(3)
+                GLES30.glGenBuffers(3, buffers, 0)
                 vertexBuffer = buffers[0]
                 uvBuffer = buffers[1]
                 indexBuffer = buffers[2]
@@ -296,14 +297,9 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
                 uploadFloatBuffer(GLES30.GL_ARRAY_BUFFER, buffers[1], floatArrayOf(
                     0f, 1f, 1f, 1f, 0f, 0f, 1f, 0f
                 ))
-                val spriteIndices = shortArrayOf(0, 1, 2, 2, 1, 3)
-                val spriteIndexData = ByteBuffer.allocateDirect(spriteIndices.size * 2)
-                    .order(ByteOrder.nativeOrder()).asShortBuffer().apply {
-                        put(spriteIndices)
-                        position(0)
-                    }
+                uploadShortIndexBuffer(buffers[2], shortArrayOf(0, 1, 2, 2, 1, 3))
                 runnerTextures[runnerId] = RunnerTexture(
-                    texture[0], runnerId, buffers[0], buffers[1], spriteIndexData, 6, false
+                    texture[0], runnerId, buffers[0], buffers[1], buffers[2], 6, false
                 )
                 return
             }
@@ -321,17 +317,13 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
             GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bitmap, 0)
             bitmap.recycle()
 
-            val buffers = IntArray(2)
-            GLES30.glGenBuffers(2, buffers, 0)
+            val buffers = IntArray(3)
+            GLES30.glGenBuffers(3, buffers, 0)
             uploadFloatBuffer(GLES30.GL_ARRAY_BUFFER, buffers[0], vertexValues)
             uploadFloatBuffer(GLES30.GL_ARRAY_BUFFER, buffers[1], uvValues)
-            val indexData = ByteBuffer.allocateDirect(indexValues.size * 2)
-                .order(ByteOrder.nativeOrder()).asShortBuffer().apply {
-                    put(indexValues)
-                    position(0)
-                }
+            uploadShortIndexBuffer(buffers[2], indexValues)
             runnerTextures[runnerId] = RunnerTexture(
-                texture[0], runnerId, buffers[0], buffers[1], indexData,
+                texture[0], runnerId, buffers[0], buffers[1], buffers[2],
                 indexValues.size, isThreeDimensional
             )
             Log.i(TAG, "Loaded 3D runner model for $runnerId")
@@ -342,6 +334,19 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
             GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
             GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
             GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+        }
+
+        private fun uploadShortIndexBuffer(bufferId: Int, values: ShortArray) {
+            val data = ByteBuffer.allocateDirect(values.size * 2)
+                .order(ByteOrder.nativeOrder()).asShortBuffer().apply {
+                    put(values)
+                    position(0)
+                }
+            GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, bufferId)
+            GLES30.glBufferData(
+                GLES30.GL_ELEMENT_ARRAY_BUFFER, values.size * 2,
+                data, GLES30.GL_STATIC_DRAW
+            )
         }
 
         private fun drawRunners() {
@@ -392,14 +397,24 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
                 GLES20.glEnableVertexAttribArray(uvHandle)
                 GLES20.glVertexAttribPointer(uvHandle, 2, GLES20.GL_FLOAT, false, 0, 0)
                 captureGlError("runner-uv-attribute:${placement.runnerId}")
-                // Runner indices are kept in direct client memory. This avoids
-                // relying on an element-array buffer that some GLES drivers fail to allocate.
-                texture.indexData.position(0)
+                GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, texture.indexBuffer)
+                captureGlError("runner-bind-indices:${placement.runnerId}:buffer=${texture.indexBuffer}")
+                val indexBufferSize = IntArray(1)
+                GLES30.glGetBufferParameteriv(
+                    GLES30.GL_ELEMENT_ARRAY_BUFFER, GLES30.GL_BUFFER_SIZE, indexBufferSize, 0
+                )
+                if (indexBufferSize[0] < texture.indexCount * 2) {
+                    lastError = "runner-buffer-invalid:${placement.runnerId}:ebo=${texture.indexBuffer}" +
+                        ":bytes=${indexBufferSize[0]}:required=${texture.indexCount * 2}" +
+                        ":count=${texture.indexCount}"
+                    Log.e(TAG, lastError)
+                    return@forEach
+                }
                 GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture.textureId)
                 captureGlError("runner-bind-texture:${placement.runnerId}:texture=${texture.textureId}")
-                GLES20.glDrawElements(
-                    GLES20.GL_TRIANGLES, texture.indexCount,
-                    GLES20.GL_UNSIGNED_SHORT, texture.indexData
+                GLES30.glDrawElements(
+                    GLES30.GL_TRIANGLES, texture.indexCount,
+                    GLES30.GL_UNSIGNED_SHORT, 0
                 )
                 captureGlError("runner-draw:${placement.runnerId}:space=${placement.logicalSpace}:indices=${texture.indexCount}")
                 GLES20.glDisableVertexAttribArray(positionHandle)
