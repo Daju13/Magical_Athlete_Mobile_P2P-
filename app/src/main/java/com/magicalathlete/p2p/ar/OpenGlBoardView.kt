@@ -184,10 +184,10 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
             if (error == GLES20.GL_NO_ERROR) return
             val errors = mutableListOf<String>()
             while (error != GLES20.GL_NO_ERROR) {
-                errors += "0x\${error.toString(16)}"
+                errors += "0x${error.toString(16)}"
                 error = GLES20.glGetError()
             }
-            lastError = "$stage: GL error \${errors.joinToString()}"
+            lastError = "$stage: GL error ${errors.joinToString()}"
             Log.e(TAG, lastError)
         }
 
@@ -397,7 +397,7 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
                     GLES30.GL_TRIANGLES, texture.indexCount,
                     GLES30.GL_UNSIGNED_SHORT, 0
                 )
-                captureGlError("runner-draw:\${placement.runnerId}:space=\${placement.logicalSpace}:indices=\${texture.indexCount}")
+                captureGlError("runner-draw:${placement.runnerId}:space=${placement.logicalSpace}:indices=${texture.indexCount}")
                 GLES20.glDisableVertexAttribArray(positionHandle)
                 GLES20.glDisableVertexAttribArray(uvHandle)
             }
