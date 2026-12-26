@@ -12,7 +12,6 @@ import android.util.Log
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
-import java.nio.ShortBuffer
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 
@@ -280,6 +279,12 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
 
                 val texture = IntArray(1)
                 GLES20.glGenTextures(1, texture, 0)
+                if (texture[0] == 0) {
+                    bitmap.recycle()
+                    lastError = "runner-texture-allocation-failed:$runnerId"
+                    Log.e(TAG, lastError)
+                    return
+                }
                 GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture[0])
                 configureRunnerTexture()
                 GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bitmap, 0)
@@ -299,8 +304,12 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
                 )
                 val buffers = IntArray(2)
                 GLES30.glGenBuffers(2, buffers, 0)
-                require(buffers[0] != 0 && buffers[1] != 0) {
-                    "Unable to allocate PNG runner vertex buffers for $runnerId"
+                if (buffers.any { it == 0 }) {
+                    GLES30.glDeleteBuffers(2, buffers, 0)
+                    GLES20.glDeleteTextures(1, texture, 0)
+                    lastError = "runner-vbo-allocation-failed:$runnerId:" + buffers.contentToString()
+                    Log.e(TAG, lastError)
+                    return
                 }
                 uploadFloatBuffer(GLES30.GL_ARRAY_BUFFER, buffers[0], expandedSprite.first)
                 uploadFloatBuffer(GLES30.GL_ARRAY_BUFFER, buffers[1], expandedSprite.second)
@@ -313,6 +322,11 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
 
             val texture = IntArray(1)
             GLES20.glGenTextures(1, texture, 0)
+            if (texture[0] == 0) {
+                lastError = "runner-texture-allocation-failed:$runnerId"
+                Log.e(TAG, lastError)
+                return
+            }
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture[0])
             configureRunnerTexture()
             val bitmap = BitmapFactory.decodeByteArray(textureBytes, 0, textureBytes.size)
@@ -327,8 +341,12 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
             val expandedMesh = expandRunnerMesh(vertexValues, uvValues, indexValues)
             val buffers = IntArray(2)
             GLES30.glGenBuffers(2, buffers, 0)
-            require(buffers[0] != 0 && buffers[1] != 0) {
-                "Unable to allocate runner vertex buffers for $runnerId"
+            if (buffers.any { it == 0 }) {
+                GLES30.glDeleteBuffers(2, buffers, 0)
+                GLES20.glDeleteTextures(1, texture, 0)
+                lastError = "runner-vbo-allocation-failed:$runnerId:" + buffers.contentToString()
+                Log.e(TAG, lastError)
+                return
             }
             uploadFloatBuffer(GLES30.GL_ARRAY_BUFFER, buffers[0], expandedMesh.first)
             uploadFloatBuffer(GLES30.GL_ARRAY_BUFFER, buffers[1], expandedMesh.second)
