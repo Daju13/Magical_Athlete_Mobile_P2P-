@@ -179,7 +179,20 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
             Log.i(TAG, "OpenGL board viewport: ${width}x$height")
         }
 
+        private fun captureGlError(stage: String) {
+            var error = GLES20.glGetError()
+            if (error == GLES20.GL_NO_ERROR) return
+            val errors = mutableListOf<String>()
+            while (error != GLES20.GL_NO_ERROR) {
+                errors += "0x\${error.toString(16)}"
+                error = GLES20.glGetError()
+            }
+            lastError = "$stage: GL error \${errors.joinToString()}"
+            Log.e(TAG, lastError)
+        }
+
         override fun onDrawFrame(gl: GL10?) {
+            captureGlError("frame-start")
             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
             if (program == 0) return
             GLES20.glUseProgram(program)
@@ -201,6 +214,7 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
             GLES20.glUniform1i(textureHandle, 0)
             GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, indexBuffer)
             GLES30.glDrawElements(GLES30.GL_TRIANGLES, indexCount, GLES30.GL_UNSIGNED_SHORT, 0)
+            captureGlError("board-draw")
             GLES20.glDisableVertexAttribArray(positionHandle)
             GLES20.glDisableVertexAttribArray(uvHandle)
 
@@ -209,8 +223,6 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
 
             frameCount++
             if (frameCount == 1L || frameCount % 300L == 0L) {
-                val error = GLES20.glGetError()
-                lastError = if (error == GLES20.GL_NO_ERROR) "none" else "GL error 0x${error.toString(16)}"
                 Log.i(TAG, "OpenGL board frame=$frameCount status=$assetStatus error=$lastError")
             }
         }
@@ -385,6 +397,7 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
                     GLES30.GL_TRIANGLES, texture.indexCount,
                     GLES30.GL_UNSIGNED_SHORT, 0
                 )
+                captureGlError("runner-draw:\${placement.runnerId}:space=\${placement.logicalSpace}:indices=\${texture.indexCount}")
                 GLES20.glDisableVertexAttribArray(positionHandle)
                 GLES20.glDisableVertexAttribArray(uvHandle)
             }
