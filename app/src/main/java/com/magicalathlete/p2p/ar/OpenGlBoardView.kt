@@ -82,8 +82,7 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
             val runnerId: String,
             val vertexBuffer: Int,
             val uvBuffer: Int,
-            val indexBuffer: Int,
-            val indexCount: Int,
+            val vertexCount: Int,
             val isThreeDimensional: Boolean
         )
         private var runnerPlacements: List<ArRunnerPlacement> = emptyList()
@@ -286,20 +285,28 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
                 GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bitmap, 0)
                 bitmap.recycle()
 
-                val buffers = IntArray(3)
-                GLES30.glGenBuffers(3, buffers, 0)
-                uploadFloatBuffer(GLES30.GL_ARRAY_BUFFER, buffers[0], floatArrayOf(
+                val spritePositions = floatArrayOf(
                     -0.022f, 0.002f, 0f,
                      0.022f, 0.002f, 0f,
                     -0.022f, 0.078f, 0f,
                      0.022f, 0.078f, 0f
-                ))
-                uploadFloatBuffer(GLES30.GL_ARRAY_BUFFER, buffers[1], floatArrayOf(
+                )
+                val spriteUvs = floatArrayOf(
                     0f, 1f, 1f, 1f, 0f, 0f, 1f, 0f
-                ))
-                uploadShortIndexBuffer(buffers[2], shortArrayOf(0, 1, 2, 2, 1, 3))
+                )
+                val expandedSprite = expandRunnerMesh(
+                    spritePositions, spriteUvs, shortArrayOf(0, 1, 2, 2, 1, 3)
+                )
+                val buffers = IntArray(2)
+                GLES30.glGenBuffers(2, buffers, 0)
+                require(buffers[0] != 0 && buffers[1] != 0) {
+                    "Unable to allocate PNG runner vertex buffers for $runnerId"
+                }
+                uploadFloatBuffer(GLES30.GL_ARRAY_BUFFER, buffers[0], expandedSprite.first)
+                uploadFloatBuffer(GLES30.GL_ARRAY_BUFFER, buffers[1], expandedSprite.second)
                 runnerTextures[runnerId] = RunnerTexture(
-                    texture[0], runnerId, buffers[0], buffers[1], buffers[2], 6, false
+                    texture[0], runnerId, buffers[0], buffers[1],
+                    expandedSprite.first.size / 3, false
                 )
                 return
             }
@@ -317,16 +324,23 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
             GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bitmap, 0)
             bitmap.recycle()
 
-            val buffers = IntArray(3)
-            GLES30.glGenBuffers(3, buffers, 0)
-            uploadFloatBuffer(GLES30.GL_ARRAY_BUFFER, buffers[0], vertexValues)
-            uploadFloatBuffer(GLES30.GL_ARRAY_BUFFER, buffers[1], uvValues)
-            uploadShortIndexBuffer(buffers[2], indexValues)
+            val expandedMesh = expandRunnerMesh(vertexValues, uvValues, indexValues)
+            val buffers = IntArray(2)
+            GLES30.glGenBuffers(2, buffers, 0)
+            require(buffers[0] != 0 && buffers[1] != 0) {
+                "Unable to allocate runner vertex buffers for $runnerId"
+            }
+            uploadFloatBuffer(GLES30.GL_ARRAY_BUFFER, buffers[0], expandedMesh.first)
+            uploadFloatBuffer(GLES30.GL_ARRAY_BUFFER, buffers[1], expandedMesh.second)
             runnerTextures[runnerId] = RunnerTexture(
-                texture[0], runnerId, buffers[0], buffers[1], buffers[2],
-                indexValues.size, isThreeDimensional
+                texture[0], runnerId, buffers[0], buffers[1],
+                expandedMesh.first.size / 3, isThreeDimensional
             )
-            Log.i(TAG, "Loaded 3D runner model for $runnerId")
+            Log.i(
+                TAG,
+                "Loaded " + (if (isThreeDimensional) "3D" else "2D") + " runner $runnerId " +
+                    "vertices=" + (expandedMesh.first.size / 3) + "; sourceIndices=" + indexValues.size
+            )
         }
 
         private fun configureRunnerTexture() {
@@ -336,17 +350,37 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
             GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
         }
 
-        private fun uploadShortIndexBuffer(bufferId: Int, values: ShortArray) {
-            val data = ByteBuffer.allocateDirect(values.size * 2)
-                .order(ByteOrder.nativeOrder()).asShortBuffer().apply {
-                    put(values)
-                    position(0)
+        /**
+         * Expand indexed runner geometry to a sequential triangle list.
+         * Runner rendering then uses glDrawArrays and does not need an EBO.
+         * The board keeps its own indexed GLB path unchanged.
+         */
+        private fun expandRunnerMesh(
+            positions: FloatArray,
+            uvs: FloatArray,
+            indices: ShortArray
+        ): Pair<FloatArray, FloatArray> {
+            require(positions.size % 3 == 0) { "Runner positions are not VEC3 data" }
+            require(uvs.size % 2 == 0) { "Runner UVs are not VEC2 data" }
+            val sourceVertexCount = positions.size / 3
+            require(uvs.size / 2 == sourceVertexCount) {
+                "Runner POSITION/UV vertex count mismatch"
+            }
+            require(indices.isNotEmpty() && indices.size % 3 == 0) {
+                "Runner indices are not a triangle list"
+            }
+
+            val expandedPositions = FloatArray(indices.size * 3)
+            val expandedUvs = FloatArray(indices.size * 2)
+            indices.forEachIndexed { outputIndex, encodedIndex ->
+                val sourceIndex = encodedIndex.toInt() and 0xFFFF
+                require(sourceIndex < sourceVertexCount) {
+                    "Runner index $sourceIndex exceeds vertex count $sourceVertexCount"
                 }
-            GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, bufferId)
-            GLES30.glBufferData(
-                GLES30.GL_ELEMENT_ARRAY_BUFFER, values.size * 2,
-                data, GLES30.GL_STATIC_DRAW
-            )
+                System.arraycopy(positions, sourceIndex * 3, expandedPositions, outputIndex * 3, 3)
+                System.arraycopy(uvs, sourceIndex * 2, expandedUvs, outputIndex * 2, 2)
+            }
+            return expandedPositions to expandedUvs
         }
 
         private fun drawRunners() {
@@ -397,26 +431,12 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
                 GLES20.glEnableVertexAttribArray(uvHandle)
                 GLES20.glVertexAttribPointer(uvHandle, 2, GLES20.GL_FLOAT, false, 0, 0)
                 captureGlError("runner-uv-attribute:${placement.runnerId}")
-                GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, texture.indexBuffer)
-                captureGlError("runner-bind-indices:${placement.runnerId}:buffer=${texture.indexBuffer}")
-                val indexBufferSize = IntArray(1)
-                GLES30.glGetBufferParameteriv(
-                    GLES30.GL_ELEMENT_ARRAY_BUFFER, GLES30.GL_BUFFER_SIZE, indexBufferSize, 0
-                )
-                if (indexBufferSize[0] < texture.indexCount * 2) {
-                    lastError = "runner-buffer-invalid:${placement.runnerId}:ebo=${texture.indexBuffer}" +
-                        ":bytes=${indexBufferSize[0]}:required=${texture.indexCount * 2}" +
-                        ":count=${texture.indexCount}"
-                    Log.e(TAG, lastError)
-                    return@forEach
-                }
+                // Runner meshes are expanded to a triangle list at load time.
+                // Only vertex/UV VBOs are bound; no runner EBO is needed.
                 GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture.textureId)
                 captureGlError("runner-bind-texture:${placement.runnerId}:texture=${texture.textureId}")
-                GLES30.glDrawElements(
-                    GLES30.GL_TRIANGLES, texture.indexCount,
-                    GLES30.GL_UNSIGNED_SHORT, 0
-                )
-                captureGlError("runner-draw:${placement.runnerId}:space=${placement.logicalSpace}:indices=${texture.indexCount}")
+                GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, texture.vertexCount)
+                captureGlError("runner-draw-arrays:${placement.runnerId}:space=${placement.logicalSpace}:vertices=${texture.vertexCount}")
                 GLES20.glDisableVertexAttribArray(positionHandle)
                 GLES20.glDisableVertexAttribArray(uvHandle)
             }
