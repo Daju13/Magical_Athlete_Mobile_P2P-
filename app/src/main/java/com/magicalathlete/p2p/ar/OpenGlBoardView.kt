@@ -398,6 +398,21 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
                 captureGlError("runner-uv-attribute:${placement.runnerId}")
                 GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, texture.indexBuffer)
                 captureGlError("runner-bind-indices:${placement.runnerId}:buffer=${texture.indexBuffer}")
+                val indexBufferSize = IntArray(1)
+                GLES30.glGetBufferParameteriv(
+                    GLES30.GL_ELEMENT_ARRAY_BUFFER, GLES30.GL_BUFFER_SIZE, indexBufferSize, 0
+                )
+                val maxElements = IntArray(1)
+                GLES30.glGetIntegerv(GLES30.GL_MAX_ELEMENTS_INDICES, maxElements, 0)
+                if (indexBufferSize[0] < texture.indexCount * 2 ||
+                    texture.indexCount > maxElements[0]
+                ) {
+                    lastError = "runner-buffer-invalid:${placement.runnerId}:ebo=${texture.indexBuffer}" +
+                        ":bytes=${indexBufferSize[0]}:required=${texture.indexCount * 2}" +
+                        ":count=${texture.indexCount}:max=${maxElements[0]}"
+                    Log.e(TAG, lastError)
+                    return@forEach
+                }
                 GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture.textureId)
                 captureGlError("runner-bind-texture:${placement.runnerId}:texture=${texture.textureId}")
                 GLES30.glDrawElements(
@@ -439,10 +454,12 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
         }
 
         fun diagnostics(): String {
-            val runnerIds = runnerPlacements.map { it.runnerId }.distinct()
+            val placementsSnapshot = runnerPlacements.toList()
+            val runnerIds = placementsSnapshot.map { it.runnerId }.distinct()
             val loadedIds = runnerTextures.keys.sorted()
             return "$assetStatus topY=$boardTopSurfaceY spaces=${boardSpaces.size} " +
-                "pose=$poseAvailable runners=${runnerPlacements.size}/${runnerIds.size} " +
+                "pose=$poseAvailable runners=${placementsSnapshot.size}/${runnerIds.size} " +
+                "ids=${runnerIds.joinToString().ifBlank { "none" }} " +
                 "loaded=${loadedIds.joinToString().ifBlank { "none" }} error=$lastError"
         }
 
