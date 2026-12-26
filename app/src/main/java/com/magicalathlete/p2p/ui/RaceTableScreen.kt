@@ -414,9 +414,9 @@ fun RaceTableScreen(
                 }
             }
 
-            if (!arMode && playerState.isMyTurn && animationEvent == null) {
+            if (playerState.isMyTurn && animationEvent == null) {
                 Card(
-                    Modifier.align(Alignment.Center).widthIn(max = 245.dp),
+                    Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 8.dp).widthIn(max = 245.dp),
                     colors = CardDefaults.cardColors(containerColor = Color(0xEE172126)),
                     border = androidx.compose.foundation.BorderStroke(2.dp, MagicalPalette.Yellow),
                     shape = RoundedCornerShape(14.dp)
@@ -535,84 +535,7 @@ fun RaceTableScreen(
                         }
                     }
 
-                // In AR, keep turn actions in the lower-right sidebar, directly
-                // beneath the recent event list instead of covering the marker view.
-                if (arMode && playerState.isMyTurn && animationEvent == null) {
-                    Spacer(Modifier.weight(1f))
-                    Card(
-                        Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xEE172126)),
-                        border = androidx.compose.foundation.BorderStroke(2.dp, MagicalPalette.Yellow),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Column(
-                            Modifier.padding(7.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            MagicalText("SUA VEZ!", color = Color(0xFFFFD54F),
-                                fontWeight = FontWeight.Black, fontSize = 11.sp)
-                            when {
-                                playerState.pendingRoll != null -> {
-                                    MagicalText(
-                                        "Resultado: ${playerState.pendingRoll} • ${playerState.rerollsLeft} rerrolagens",
-                                        color = Color.White, fontSize = 9.sp
-                                    )
-                                    Button(
-                                        onClick = { onPromptChoice("ACCEPT_ROLL") },
-                                        modifier = Modifier.fillMaxWidth().heightIn(min = 34.dp),
-                                        contentPadding = PaddingValues(horizontal = 5.dp, vertical = 3.dp)
-                                    ) { MagicalText("MANTER RESULTADO", fontSize = 9.sp) }
-                                    if (playerState.rerollsLeft > 0) {
-                                        OutlinedButton(
-                                            onClick = { onRollDice(true, playerState.pendingDoubleRocket, false) },
-                                            modifier = Modifier.fillMaxWidth().heightIn(min = 32.dp),
-                                            contentPadding = PaddingValues(horizontal = 5.dp, vertical = 3.dp)
-                                        ) { MagicalText("RERROLAR", fontSize = 9.sp) }
-                                    }
-                                }
-                                playerState.pendingPrompt != null -> {
-                                    MagicalText(playerState.pendingPrompt!!.title, color = Color.White, fontSize = 9.sp)
-                                    playerState.pendingPrompt!!.choices.forEach { choice ->
-                                        Button(
-                                            onClick = { onPromptChoice(choice.id) },
-                                            modifier = Modifier.fillMaxWidth().heightIn(min = 30.dp),
-                                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
-                                        ) { MagicalText(choice.label, fontSize = 9.sp) }
-                                    }
-                                }
-                                else -> {
-                                    if ((playerState.effectiveRunnerId ?: playerState.activeRunner?.id) == "rocket_scientist") {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Checkbox(
-                                                checked = doubleRocket,
-                                                onCheckedChange = { doubleRocket = it },
-                                                modifier = Modifier.size(28.dp)
-                                            )
-                                            MagicalText("Dobrar movimento", color = Color.White, fontSize = 8.sp)
-                                        }
-                                    }
-                                    Button(
-                                        onClick = { onRollDice(false, doubleRocket, false); doubleRocket = false },
-                                        modifier = Modifier.fillMaxWidth().height(40.dp),
-                                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
-                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFC928))
-                                    ) {
-                                        MagicalText("🎲 ROLAR DADO", color = Color(0xFF202020),
-                                            fontWeight = FontWeight.Black, fontSize = 10.sp)
-                                    }
-                                    if ((playerState.effectiveRunnerId ?: playerState.activeRunner?.id) == "legs") {
-                                        OutlinedButton(
-                                            onClick = { onRollDice(false, false, true) },
-                                            modifier = Modifier.fillMaxWidth().heightIn(min = 32.dp),
-                                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
-                                        ) { MagicalText("TROTE • MOVER 5", fontSize = 9.sp) }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+
             }
         }
     }
