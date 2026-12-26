@@ -233,11 +233,15 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
                     it.logicalSpace in BoardSpaceMapping.FIRST_SPACE..BoardSpaceMapping.LAST_SPACE
             }
             val runnerIds = runnerPlacements.map { it.runnerId }.distinct()
-            runnerIds.forEach(::ensureRunnerTexture)
+            // Do not allocate GL resources from the state-update event. Keep only
+            // the authoritative placements here; textures/VBOs are created lazily
+            // by drawRunners(), which is called from onDrawFrame with the EGL
+            // context definitely current (same lifecycle as the known-good #724
+            // loadRunner() path in onSurfaceCreated).
             Log.i(
                 TAG,
                 "Runner projection received=$receivedCount accepted=${runnerPlacements.size} " +
-                    "ids=${runnerIds.joinToString()} textures=${runnerTextures.keys.joinToString()}"
+                    "ids=${runnerIds.joinToString()} pendingTextures=${runnerIds.filterNot { it in runnerTextures }.joinToString()}"
             )
         }
 
@@ -403,6 +407,14 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
 
         private fun drawRunners() {
             if (runnerPlacements.isEmpty()) return
+
+            // GL object creation is deliberately deferred until this render callback.
+            // queueEvent() can deliver placement updates during Activity/surface
+            // startup; onDrawFrame guarantees the EGL context is current.
+            runnerPlacements.map { it.runnerId }.distinct()
+                .filterNot { it in runnerTextures }
+                .forEach(::ensureRunnerTexture)
+
             val grouped = runnerPlacements.groupBy { it.logicalSpace }
             GLES30.glActiveTexture(GLES20.GL_TEXTURE0)
             GLES20.glUniform1i(textureHandle, 0)
