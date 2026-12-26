@@ -88,9 +88,6 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
         )
         private var runnerPlacements: List<ArRunnerPlacement> = emptyList()
         private val runnerTextures = mutableMapOf<String, RunnerTexture>()
-        private var runnerVertexBuffer = 0
-        private var runnerUvBuffer = 0
-        private var runnerIndexBuffer = 0
         private var frameCount = 0L
         private var lastError = "not initialized"
         private var assetStatus = "GLB aguardando"
@@ -144,25 +141,6 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
                     indexData, GLES30.GL_STATIC_DRAW
                 )
                 indexCount = asset.indices.size
-                val runnerBuffers = IntArray(3)
-                GLES30.glGenBuffers(3, runnerBuffers, 0)
-                runnerVertexBuffer = runnerBuffers[0]
-                runnerUvBuffer = runnerBuffers[1]
-                runnerIndexBuffer = runnerBuffers[2]
-                uploadFloatBuffer(GLES30.GL_ARRAY_BUFFER, runnerVertexBuffer, floatArrayOf(
-                    -0.022f, 0.002f, 0f,
-                     0.022f, 0.002f, 0f,
-                    -0.022f, 0.078f, 0f,
-                     0.022f, 0.078f, 0f
-                ))
-                uploadFloatBuffer(GLES30.GL_ARRAY_BUFFER, runnerUvBuffer, floatArrayOf(
-                    0f, 1f, 1f, 1f, 0f, 0f, 1f, 0f
-                ))
-                val runnerIndices = ByteBuffer.allocateDirect(12).order(ByteOrder.nativeOrder())
-                    .asShortBuffer().apply { put(shortArrayOf(0, 1, 2, 2, 1, 3)); position(0) }
-                GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, runnerIndexBuffer)
-                GLES30.glBufferData(GLES30.GL_ELEMENT_ARRAY_BUFFER, 12, runnerIndices, GLES30.GL_STATIC_DRAW)
-
                 val bitmap = BitmapFactory.decodeByteArray(asset.textureBytes, 0, asset.textureBytes.size)
                     ?: error("Embedded board PNG decode failed")
                 val texture = IntArray(1)
