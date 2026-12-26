@@ -27,7 +27,8 @@ data class PublicPlayerInfo(
     val eliminated: Boolean = false,
     val finishedRank: Int? = null,
     val ready: Boolean = false,
-    val isHost: Boolean = false
+    val isHost: Boolean = false,
+    val displayMode: String = "2D"
 )
 
 @Serializable
@@ -50,6 +51,7 @@ data class PublicGameState(
 
 @Serializable
 data class PrivatePlayerState(
+    val stateVersion: Long = 0L,
     val playerId: String = "",
     val name: String = "",
     val phase: String = "LOBBY",
@@ -69,7 +71,17 @@ data class PrivatePlayerState(
     val pendingPrompt: PlayerPrompt? = null,
     val tripped: Boolean = false,
     val eliminated: Boolean = false,
-    val finishedRank: Int? = null
+    val finishedRank: Int? = null,
+    val displayMode: String = "2D"
+)
+
+@Serializable
+data class RunnerMovementEvent(
+    val sequence: Long = 0L,
+    val playerId: String,
+    val fromSpace: Int,
+    val toSpace: Int,
+    val cause: String = "NORMAL"
 )
 
 @Serializable
@@ -79,7 +91,9 @@ data class BoardAnimationEvent(
     val rollerName: String = "",
     val headline: String = "",
     val fromPositions: Map<String, Int> = emptyMap(),
-    val toPositions: Map<String, Int> = emptyMap()
+    val toPositions: Map<String, Int> = emptyMap(),
+    /** Ordered authoritative position changes; empty on legacy clients/events. */
+    val movements: List<RunnerMovementEvent> = emptyList()
 )
 
 @Serializable
@@ -91,13 +105,16 @@ data class ClientCommand(
     val choiceId: String? = null,
     val isReroll: Boolean = false,
     val doubleRocket: Boolean = false,
-    val jogLegs: Boolean = false
+    val jogLegs: Boolean = false,
+    val seqId: Long? = null,
+    val displayMode: String? = null
 )
 
 data class ServerPlayer(
     val id: String,
     var name: String,
     var isHost: Boolean = false,
+    var displayMode: String = "2D",
     var points: Int = 0,
     var position: Int = 0,
     var roster: MutableList<Runner> = mutableListOf(),

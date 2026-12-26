@@ -2,6 +2,7 @@ package com.magicalathlete.p2p
 
 import android.Manifest
 import android.app.Activity
+import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.os.Build
 import android.os.Bundle
@@ -23,8 +24,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.magicalathlete.p2p.audio.GameAudioManager
+import com.magicalathlete.p2p.ar.IndependentArPrototypeActivity
+import com.magicalathlete.p2p.ar.ArRaceAction
+import com.magicalathlete.p2p.ar.ArRaceSession
 import com.magicalathlete.p2p.network.*
 import com.magicalathlete.p2p.ui.*
+import kotlinx.coroutines.flow.collect
 
 class MainActivity : ComponentActivity() {
     private var raceImmersiveMode = false
@@ -109,7 +114,59 @@ fun AppRoot() {
     val playerState by repository.playerState.collectAsState()
     val publicState by repository.publicState.collectAsState()
     val activeAnimation by repository.activeBoardAnimation.collectAsState()
+
+    // The 2D race screen is removed after the final animation. Publish the
+    // authoritative terminal snapshot here so the still-open AR Activity can
+    // switch from the live board to the same podium shown in 2D.
+    SideEffect {
+        if (
+            connState.isConnected &&
+            playerState.phase != "RACING" &&
+            activeAnimation == null
+        ) {
+            ArRaceSession.publish(
+                publicState = publicState,
+                animatedPositions = publicState.players.associate { it.id to it.position.toFloat() },
+                playerState = playerState,
+                animationEvent = null,
+                isHost = connState.isHost
+            )
+        }
+    }
+
     var showBoardManually by remember { mutableStateOf(false) }
+    var arActivityLaunched by remember { mutableStateOf(false) }
+
+    // AR HUD actions are routed through the same repository commands as 2D.
+    LaunchedEffect(repository) {
+        ArRaceSession.actions.collect { action ->
+            when (action) {
+                is ArRaceAction.RollDice -> repository.sendMessage(
+                    """{"type":"ROLL_DICE","isReroll":${action.isReroll},"doubleRocket":${action.doubleRocket},"jogLegs":${action.jogLegs}}"""
+                )
+                is ArRaceAction.PromptChoice -> repository.sendMessage(
+                    """{"type":"PROMPT_RESPONSE","choiceId":"${action.choiceId}"}"""
+                )
+                ArRaceAction.NextRace -> repository.sendMessage("""{"type":"NEXT_RACE"}""")
+                ArRaceAction.ResetLobby -> repository.sendMessage("""{"type":"RESET_LOBBY"}""")
+            }
+        }
+    }
+
+    // Each race is an independent AR session. All inter-race screens remain
+    // in the normal 2D flow; the next AR session starts only when RACING begins.
+    LaunchedEffect(connState.isConnected, playerState.displayMode, playerState.phase) {
+        if (!connState.isConnected || playerState.displayMode != "AR") {
+            arActivityLaunched = false
+        } else if (playerState.phase == "RACING") {
+            if (!arActivityLaunched) {
+                arActivityLaunched = true
+                context.startActivity(Intent(context, IndependentArPrototypeActivity::class.java))
+            }
+        } else {
+            arActivityLaunched = false
+        }
+    }
 
     LaunchedEffect(connState.isConnected, playerState.phase, activeAnimation?.seqId) {
         val raceBoardVisible = playerState.phase == "RACING" ||
@@ -212,6 +269,11 @@ fun AppRoot() {
                             HostForegroundService.stop(context)
                             wifiDirect.leaveGroup()
                             showBoardManually = false
+                        },
+                        localPlayerId = playerState.playerId,
+                        selectedDisplayMode = playerState.displayMode,
+                        onDisplayModeChange = { mode ->
+                            repository.sendMessage("{\"type\":\"SET_DISPLAY_MODE\",\"displayMode\":\"" + mode + "\"}")
                         }
                     )
                     "DRAFT" -> DraftScreen(
@@ -245,7 +307,8 @@ fun AppRoot() {
                                 onPromptChoice = { choiceId ->
                                     repository.sendMessage("""{"type":"PROMPT_RESPONSE","choiceId":"$choiceId"}""")
                                 },
-                                audioManager = audioManager
+                                audioManager = audioManager,
+                                isHost = connState.isHost
                             )
                         } else {
                             PodiumScreen(
