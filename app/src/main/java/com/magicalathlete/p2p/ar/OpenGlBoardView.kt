@@ -77,7 +77,15 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
         private var indexCount = 0
         private var boardTopSurfaceY = 0f
         private var boardSpaces: List<BoardSpaceTransform> = emptyList()
-        private data class RunnerTexture(val textureId: Int, val runnerId: String)
+        private data class RunnerTexture(
+            val textureId: Int,
+            val runnerId: String,
+            val vertexBuffer: Int,
+            val uvBuffer: Int,
+            val indexBuffer: Int,
+            val indexCount: Int,
+            val isThreeDimensional: Boolean
+        )
         private var runnerPlacements: List<ArRunnerPlacement> = emptyList()
         private val runnerTextures = mutableMapOf<String, RunnerTexture>()
         private var runnerVertexBuffer = 0
@@ -238,54 +246,162 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
 
         private fun ensureRunnerTexture(runnerId: String) {
             if (runnerId in runnerTextures) return
-            val bitmap = sequenceOf("runners/runner_$runnerId.png", "runners/$runnerId.png")
-                .mapNotNull { path -> runCatching {
-                    context.assets.open(path).use { BitmapFactory.decodeStream(it) }
-                }.getOrNull() }
-                .firstOrNull() ?: return
+
+            // Prefer the authored 3D runner model. The suffix after "3Drunner_"
+            // is exactly the runner ID used by the corresponding PNG artwork.
+            val threeDimensionalAsset = runCatching {
+                GlbRunnerAsset.load(context, "ar/runners/3Drunner_${runnerId}.glb")
+            }.onFailure { error ->
+                Log.i(TAG, "3D runner asset unavailable for $runnerId; using PNG fallback: ${error.message}")
+            }.getOrNull()
+
+            val textureBytes: ByteArray
+            val vertexValues: FloatArray
+            val uvValues: FloatArray
+            val indexValues: ShortArray
+            val isThreeDimensional: Boolean
+
+            if (threeDimensionalAsset != null) {
+                textureBytes = threeDimensionalAsset.textureBytes
+                vertexValues = threeDimensionalAsset.positions
+                uvValues = threeDimensionalAsset.uvs
+                indexValues = threeDimensionalAsset.indices
+                isThreeDimensional = true
+            } else {
+                val bitmap = sequenceOf(
+                    "runners/runner_$runnerId.png",
+                    "runners/$runnerId.png"
+                ).mapNotNull { path ->
+                    runCatching {
+                        context.assets.open(path).use { BitmapFactory.decodeStream(it) }
+                    }.getOrNull()
+                }.firstOrNull() ?: run {
+                    Log.w(TAG, "No 3D or PNG runner asset found for $runnerId")
+                    return
+                }
+
+                val texture = IntArray(1)
+                GLES20.glGenTextures(1, texture, 0)
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture[0])
+                configureRunnerTexture()
+                GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bitmap, 0)
+                bitmap.recycle()
+
+                val buffers = IntArray(3)
+                GLES30.glGenBuffers(3, buffers, 0)
+                uploadFloatBuffer(GLES30.GL_ARRAY_BUFFER, buffers[0], floatArrayOf(
+                    -0.022f, 0.002f, 0f,
+                     0.022f, 0.002f, 0f,
+                    -0.022f, 0.078f, 0f,
+                     0.022f, 0.078f, 0f
+                ))
+                uploadFloatBuffer(GLES30.GL_ARRAY_BUFFER, buffers[1], floatArrayOf(
+                    0f, 1f, 1f, 1f, 0f, 0f, 1f, 0f
+                ))
+                uploadShortIndexBuffer(buffers[2], shortArrayOf(0, 1, 2, 2, 1, 3))
+                runnerTextures[runnerId] = RunnerTexture(
+                    texture[0], runnerId, buffers[0], buffers[1], buffers[2], 6, false
+                )
+                return
+            }
+
             val texture = IntArray(1)
             GLES20.glGenTextures(1, texture, 0)
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture[0])
+            configureRunnerTexture()
+            val bitmap = BitmapFactory.decodeByteArray(textureBytes, 0, textureBytes.size)
+                ?: run {
+                    GLES20.glDeleteTextures(1, texture, 0)
+                    Log.w(TAG, "Runner texture decode failed for $runnerId")
+                    return
+                }
+            GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bitmap, 0)
+            bitmap.recycle()
+
+            val buffers = IntArray(3)
+            GLES30.glGenBuffers(3, buffers, 0)
+            uploadFloatBuffer(GLES30.GL_ARRAY_BUFFER, buffers[0], vertexValues)
+            uploadFloatBuffer(GLES30.GL_ARRAY_BUFFER, buffers[1], uvValues)
+            uploadShortIndexBuffer(buffers[2], indexValues)
+            runnerTextures[runnerId] = RunnerTexture(
+                texture[0], runnerId, buffers[0], buffers[1], buffers[2],
+                indexValues.size, isThreeDimensional
+            )
+            Log.i(TAG, "Loaded 3D runner model for $runnerId")
+        }
+
+        private fun configureRunnerTexture() {
             GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
             GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
             GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
             GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
-            GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bitmap, 0)
-            bitmap.recycle()
-            runnerTextures[runnerId] = RunnerTexture(texture[0], runnerId)
+        }
+
+        private fun uploadShortIndexBuffer(bufferId: Int, values: ShortArray) {
+            val data = ByteBuffer.allocateDirect(values.size * 2)
+                .order(ByteOrder.nativeOrder()).asShortBuffer().apply {
+                    put(values)
+                    position(0)
+                }
+            GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, bufferId)
+            GLES30.glBufferData(
+                GLES30.GL_ELEMENT_ARRAY_BUFFER, values.size * 2,
+                data, GLES30.GL_STATIC_DRAW
+            )
         }
 
         private fun drawRunners() {
-            if (runnerPlacements.isEmpty() || runnerVertexBuffer == 0 || runnerIndexBuffer == 0) return
-            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, runnerVertexBuffer)
-            GLES20.glEnableVertexAttribArray(positionHandle)
-            GLES20.glVertexAttribPointer(positionHandle, 3, GLES20.GL_FLOAT, false, 0, 0)
-            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, runnerUvBuffer)
-            GLES20.glEnableVertexAttribArray(uvHandle)
-            GLES20.glVertexAttribPointer(uvHandle, 2, GLES20.GL_FLOAT, false, 0, 0)
-            GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, runnerIndexBuffer)
+            if (runnerPlacements.isEmpty()) return
+            val grouped = runnerPlacements.groupBy { it.logicalSpace }
             GLES30.glActiveTexture(GLES20.GL_TEXTURE0)
             GLES20.glUniform1i(textureHandle, 0)
-            val grouped = runnerPlacements.groupBy { it.logicalSpace }
+
             runnerPlacements.forEach { placement ->
                 val space = boardSpaces.getOrNull(placement.logicalSpace) ?: return@forEach
                 val texture = runnerTextures[placement.runnerId] ?: return@forEach
                 val occupants = grouped[placement.logicalSpace].orEmpty()
                 val stackIndex = occupants.indexOf(placement)
                 val spread = (stackIndex - (occupants.size - 1) / 2f) * 0.026f
+
                 val worldFromSpace = FloatArray(16)
                 Matrix.multiplyMM(worldFromSpace, 0, model, 0, space.matrix, 0)
-                // Keep the foot pivot above the +Y surface normal; fan out runners
-                // sharing one tile and turn them left from logical space 14.
+                // Every runner asset uses its authored origin as the foot pivot.
+                // The pivot stays just above the board's +Y-facing surface.
                 Matrix.translateM(worldFromSpace, 0, spread, 0.003f, 0f)
-                Matrix.scaleM(worldFromSpace, 0, if (placement.logicalSpace < 14) -1f else 1f, 1f, 1f)
+
+                if (texture.isThreeDimensional) {
+                    // GLB convention: +Y is up and +Z is forward. Turn the model
+                    // around the vertical axis on the first half of the track.
+                    if (placement.logicalSpace < 14) {
+                        Matrix.rotateM(worldFromSpace, 0, 180f, 0f, 1f, 0f)
+                    }
+                } else {
+                    // Keep the existing 2D sprite orientation unchanged.
+                    Matrix.scaleM(
+                        worldFromSpace, 0,
+                        if (placement.logicalSpace < 14) -1f else 1f,
+                        1f, 1f
+                    )
+                }
+
                 Matrix.multiplyMM(mvp, 0, viewProjection, 0, worldFromSpace, 0)
                 GLES20.glUniformMatrix4fv(mvpHandle, 1, false, mvp, 0)
+
+                GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, texture.vertexBuffer)
+                GLES20.glEnableVertexAttribArray(positionHandle)
+                GLES20.glVertexAttribPointer(positionHandle, 3, GLES20.GL_FLOAT, false, 0, 0)
+                GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, texture.uvBuffer)
+                GLES20.glEnableVertexAttribArray(uvHandle)
+                GLES20.glVertexAttribPointer(uvHandle, 2, GLES20.GL_FLOAT, false, 0, 0)
+                GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, texture.indexBuffer)
                 GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture.textureId)
-                GLES30.glDrawElements(GLES30.GL_TRIANGLES, 6, GLES30.GL_UNSIGNED_SHORT, 0)
+                GLES30.glDrawElements(
+                    GLES30.GL_TRIANGLES, texture.indexCount,
+                    GLES30.GL_UNSIGNED_SHORT, 0
+                )
+                GLES20.glDisableVertexAttribArray(positionHandle)
+                GLES20.glDisableVertexAttribArray(uvHandle)
             }
-            GLES20.glDisableVertexAttribArray(positionHandle)
-            GLES20.glDisableVertexAttribArray(uvHandle)
         }
 
         fun setCameraIntrinsics(fx: Float, fy: Float, cx: Float, cy: Float, imageWidth: Int, imageHeight: Int) {
