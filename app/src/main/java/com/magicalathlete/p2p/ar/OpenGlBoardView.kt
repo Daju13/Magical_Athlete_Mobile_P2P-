@@ -403,7 +403,7 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
                     GLES30.GL_ELEMENT_ARRAY_BUFFER, GLES30.GL_BUFFER_SIZE, indexBufferSize, 0
                 )
                 val maxElements = IntArray(1)
-                GLES30.glGetIntegerv(GLES30.GL_MAX_ELEMENTS_INDICES, maxElements, 0)
+                GLES30.glGetIntegerv(GLES20.GL_MAX_ELEMENTS_INDICES, maxElements, 0)
                 if (indexBufferSize[0] < texture.indexCount * 2 ||
                     texture.indexCount > maxElements[0]
                 ) {
