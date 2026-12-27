@@ -194,6 +194,18 @@ fun RaceTableScreen(
     if (!arMode) {
         LaunchedEffect(animationEvent?.seqId) {
             val event = animationEvent ?: return@LaunchedEffect
+            // Latch the final destinations as soon as the event is received, not
+            // only after its animation finishes. The event can disappear locally
+            // while the server still exposes the previous PUBLIC_STATE snapshot.
+            // Keeping this guard active across the whole animation/ACK window
+            // prevents the 2D runners from snapping back to their old spaces.
+            val expectedFinalPositions = event.toPositions.ifEmpty {
+                event.movements.sortedBy { it.sequence }
+                    .associate { it.playerId to it.toSpace }
+            }
+            if (expectedFinalPositions.isNotEmpty()) {
+                pendingAuthoritativePositions = expectedFinalPositions
+            }
             event.fromPositions.forEach { (id, position) -> animatedPositions[id] = position.toFloat() }
     
             if (event.dieValue != null) {
@@ -264,11 +276,8 @@ fun RaceTableScreen(
             // Preserve the final positions after the local animation ends. The
             // server's authoritative snapshot is sent only after it receives all
             // animation ACKs, so the current publicState can still be one turn old.
-            val finalAnimationPositions = event.toPositions.ifEmpty {
-                event.movements.sortedBy { it.sequence }
-                    .associate { it.playerId to it.toSpace }
-            }
-            pendingAuthoritativePositions = finalAnimationPositions.takeIf { it.isNotEmpty() }
+            // The expected destinations were latched before animation began.
+            // Do not replace them here: the authoritative snapshot may still be stale.
             delay(650)
             displayedDie = 0
             onAnimationFinished()
@@ -448,6 +457,8 @@ fun RaceTableScreen(
             }
 
             if ((playerState.isMyTurn || playerState.pendingPrompt != null) && animationEvent == null) {
+                // Shared anchor for 2D and AR: keep turn controls at the lower-right
+                // corner of the playable board viewport in both presentation modes.
                 Card(
                     Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 8.dp).widthIn(max = 245.dp),
                     colors = CardDefaults.cardColors(containerColor = Color(0xEE172126)),
