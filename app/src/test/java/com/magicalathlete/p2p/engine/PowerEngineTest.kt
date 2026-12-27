@@ -230,6 +230,25 @@ class PowerEngineTest {
     }
 
     @Test
+    fun leaptoadStillTriggersBananaWhenJumpingOverItsOccupiedSpace() {
+        val leaptoad = racer("leaptoad", "leaptoad", 10)
+        val banana = racer("banana", "banana", 9)
+        val other = racer("other", "legs", 20)
+        val state = ServerGameState(
+            phase = "RACING",
+            currentTurnIndex = 0,
+            currentTurnPlayerId = leaptoad.id,
+            players = mutableListOf(leaptoad, banana, other)
+        )
+        val engine = PowerEngine(state, {}, {}, {}, rollDie = { 3 })
+
+        engine.movePlayer(leaptoad, -2, ignoreLandingTriggers = true)
+
+        assertEquals(7, leaptoad.position)
+        org.junit.Assert.assertTrue(leaptoad.tripped)
+    }
+
+    @Test
     fun sticklerPreventsOvershootForPowerMovementToo() {
         val moving = racer("moving", "legs", 28)
         val stickler = racer("stickler", "stickler", 5)
