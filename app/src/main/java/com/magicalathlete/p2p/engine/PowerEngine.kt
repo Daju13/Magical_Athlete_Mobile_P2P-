@@ -596,6 +596,9 @@ class PowerEngine(
             }
 
             // Suckerfish may choose whether to follow a racer pulled by Party Animal.
+            // If it shares the moving racer's starting space, suspend its own group-pull
+            // destination until it chooses; otherwise Party Animal would move it before
+            // the optional Suckerfish decision can be presented.
             val suckerfishChoices = linkedMapOf<ServerPlayer, Int>()
             pullPlan.forEach { (moving, _) ->
                 val start = fromPos[moving.id] ?: moving.position
@@ -606,6 +609,9 @@ class PowerEngine(
                 }.forEach { follower ->
                     suckerfishChoices[follower] = destinations[moving.id] ?: moving.position
                 }
+            }
+            suckerfishChoices.keys.forEach { follower ->
+                destinations.remove(follower.id)
             }
 
             destinations.forEach { (id, destination) ->
