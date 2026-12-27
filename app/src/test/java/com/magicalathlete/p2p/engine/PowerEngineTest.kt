@@ -367,6 +367,52 @@ class PowerEngineTest {
             movements.map { it.playerId to (it.fromSpace to it.toSpace) }
         )
         assertEquals(movements.indices.map { it.toLong() }, movements.map { it.sequence })
+        assertEquals("CENTAUR", movements.first { it.playerId == target.id }.cause)
+    }
+
+    @Test
+    fun copycatNeverCopiesBeforeRacePowers() {
+        val copycat = racer("copycat-player", "copycat", 10)
+        val leader = racer("leader", "sisyphus", 20)
+        copycat.copycatTargetId = leader.id
+        val state = ServerGameState(
+            phase = "RACING",
+            players = mutableListOf(copycat, leader)
+        )
+        val engine = PowerEngine(state, {}, {}, {}, rollDie = { 4 })
+
+        org.junit.Assert.assertFalse(engine.hasPower(copycat, "sisyphus"))
+        org.junit.Assert.assertFalse(engine.hasPower(copycat, "egg"))
+        org.junit.Assert.assertFalse(engine.hasPower(copycat, "twin"))
+    }
+
+    @Test
+    fun thirdWheelWarpPublishesWarpMovementCause() {
+        val thirdWheel = racer("third-wheel", "third_wheel", 2)
+        val first = racer("first", "legs", 8)
+        val second = racer("second", "hare", 8)
+        val state = ServerGameState(
+            phase = "RACING",
+            currentTurnIndex = 0,
+            currentTurnPlayerId = thirdWheel.id,
+            players = mutableListOf(thirdWheel, first, second)
+        )
+        val animations = mutableListOf<com.magicalathlete.p2p.model.BoardAnimationEvent>()
+        val engine = PowerEngine(
+            state, {}, { animations += it }, {}, rollDie = { 4 }
+        )
+
+        engine.startTurn(thirdWheel.id)
+        engine.handleAction(thirdWheel.id, "TW_8")
+
+        assertEquals(8, thirdWheel.position)
+        org.junit.Assert.assertTrue(
+            animations.flatMap { it.movements }.any {
+                it.playerId == thirdWheel.id &&
+                    it.cause == "WARP_THIRD_WHEEL" &&
+                    it.fromSpace == 2 && it.toSpace == 8
+            }
+        )
     }
 
     @Test
