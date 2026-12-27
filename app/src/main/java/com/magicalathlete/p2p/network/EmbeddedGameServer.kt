@@ -398,7 +398,8 @@ class EmbeddedGameServer(private val port: Int = 8080) {
                     finishedRank = p.finishedRank,
                     ready = p.activeRunner != null,
                     isHost = p.isHost,
-                    displayMode = p.displayMode
+                    displayMode = p.displayMode,
+                    draftedRunners = if (state.phase == "DRAFT") p.roster.toList() else emptyList()
                 )
             },
             raceFinishers = state.raceFinishers.map { f ->
