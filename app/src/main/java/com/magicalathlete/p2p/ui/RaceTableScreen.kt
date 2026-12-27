@@ -237,6 +237,7 @@ fun RaceTableScreen(
                     if (isWarp) {
                         // Warp/forced repositioning is instantaneous: never animate
                         // intermediate spaces or play runner footsteps.
+                        audioManager.play(GameSound.WARP)
                         animatedPositions[movement.playerId] = movement.toSpace.toFloat()
                         delay(90)
                     } else {
