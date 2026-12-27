@@ -747,6 +747,17 @@ class PowerEngine(
         if (isReroll && player.pendingRoll == null) return
         if (!isReroll && player.pendingRoll != null) return
 
+        // A tripped runner may resolve optional/mandatory pre-move powers first,
+        // but must skip the main move when the roll action is finally requested.
+        if (!isReroll && player.tripped) {
+            player.tripped = false
+            emitLogEvent("💫 ${player.name} (${player.activeRunner?.name}) levantou-se e pulou o movimento principal.")
+            endTurnChecks(player)
+            advanceTurn()
+            onBroadcastState()
+            return
+        }
+
         val fromPos = snapshotPositions()
 
         if (jogLegs && !isReroll && hasPower(player, "legs")) {
