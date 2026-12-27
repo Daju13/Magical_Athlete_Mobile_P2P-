@@ -204,13 +204,22 @@ fun RaceTableScreen(
                     if (current.roundToInt() != movement.fromSpace) {
                         animatedPositions[movement.playerId] = movement.fromSpace.toFloat()
                     }
-                    val distance = movement.toSpace - movement.fromSpace
-                    val direction = if (distance >= 0) 1 else -1
-                    for (step in 1..kotlin.math.abs(distance)) {
-                        animatedPositions[movement.playerId] =
-                            (movement.fromSpace + direction * step).toFloat()
-                        audioManager.play(GameSound.RUNNER_STEP)
-                        delay(185)
+                    val isWarp = movement.cause.startsWith("WARP_") ||
+                        movement.cause.startsWith("FORCED_")
+                    if (isWarp) {
+                        // Warp/forced repositioning is instantaneous: never animate
+                        // intermediate spaces or play runner footsteps.
+                        animatedPositions[movement.playerId] = movement.toSpace.toFloat()
+                        delay(90)
+                    } else {
+                        val distance = movement.toSpace - movement.fromSpace
+                        val direction = if (distance >= 0) 1 else -1
+                        for (step in 1..kotlin.math.abs(distance)) {
+                            animatedPositions[movement.playerId] =
+                                (movement.fromSpace + direction * step).toFloat()
+                            audioManager.play(GameSound.RUNNER_STEP)
+                            delay(185)
+                        }
                     }
                 }
             } else {
