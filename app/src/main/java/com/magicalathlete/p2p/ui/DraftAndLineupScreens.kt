@@ -21,8 +21,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
-import android.view.HapticFeedbackConstants
+import android.content.Context
+import android.os.VibrationEffect
+import android.os.Vibrator
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -40,10 +41,11 @@ fun DraftScreen(
     onPickRunner: (String) -> Unit
 ) {
     val activePicker = publicState.players.find { it.id == publicState.currentDraftPlayerId }
-    val view = LocalView.current
-    LaunchedEffect(playerState.isMyDraftTurn) {
-        if (playerState.isMyDraftTurn) {
-            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+    val context = LocalContext.current
+    LaunchedEffect(publicState.phase, publicState.currentDraftPlayerId, publicState.draftRound) {
+        if (publicState.phase == "DRAFT" && publicState.currentDraftPlayerId == playerState.playerId) {
+            val vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+            vibrator?.vibrate(VibrationEffect.createOneShot(110L, VibrationEffect.DEFAULT_AMPLITUDE))
         }
     }
     val otherPlayers = publicState.players.filter { it.id != playerState.playerId }
