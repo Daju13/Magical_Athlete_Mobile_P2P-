@@ -257,7 +257,12 @@ class PowerEngineTest {
         engine.movePlayer(moving, 3)
 
         assertEquals(9, moving.position)
+        assertEquals(6, suckerfish.position)
+        assertEquals("SUCKERFISH_FOLLOW", suckerfish.pendingPrompt?.promptId)
+
+        engine.handleAction(suckerfish.id, "SUCKERFISH_FOLLOW_9")
         assertEquals(9, suckerfish.position)
+        assertEquals(null, suckerfish.pendingPrompt)
     }
 
     @Test
@@ -298,6 +303,10 @@ class PowerEngineTest {
         engine.startTurn(party.id)
 
         assertEquals(4, moving.position)
+        assertEquals(3, suckerfish.position)
+        assertEquals("SUCKERFISH_FOLLOW", suckerfish.pendingPrompt?.promptId)
+
+        engine.handleAction(suckerfish.id, "SUCKERFISH_FOLLOW_4")
         assertEquals(4, suckerfish.position)
     }
 
