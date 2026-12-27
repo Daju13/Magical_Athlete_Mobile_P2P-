@@ -152,6 +152,30 @@ class PowerEngineTest {
     }
 
     @Test
+    fun scoocherMovesWhenMagicianUsesAReroll() {
+        val magician = racer("magician", "magician", 0).apply { rerollsLeft = 2 }
+        val scoocher = racer("scoocher", "scoocher", 10)
+        val opponent = racer("opponent", "legs", 20)
+        val state = ServerGameState(
+            phase = "RACING",
+            currentTurnIndex = 0,
+            currentTurnPlayerId = magician.id,
+            players = mutableListOf(magician, scoocher, opponent)
+        )
+        val rolls = listOf(2, 5).iterator()
+        val engine = PowerEngine(
+            state, {}, {}, {},
+            rollDie = { check(rolls.hasNext()); rolls.next() }
+        )
+
+        engine.handleRoll(magician.id)
+        engine.handleRoll(magician.id, isReroll = true)
+
+        assertEquals(11, scoocher.position)
+        assertEquals(5, magician.pendingRoll)
+    }
+
+    @Test
     fun dicemongerGrantsOneRerollAndMovesWhenAnotherPlayerUsesIt() {
         val current = racer("current", "legs")
         val dicemonger = racer("dicemonger", "dicemonger", 10)
@@ -206,6 +230,25 @@ class PowerEngineTest {
     }
 
     @Test
+    fun leaptoadStillTriggersBananaWhenJumpingOverItsOccupiedSpace() {
+        val leaptoad = racer("leaptoad", "leaptoad", 10)
+        val banana = racer("banana", "banana", 9)
+        val other = racer("other", "legs", 20)
+        val state = ServerGameState(
+            phase = "RACING",
+            currentTurnIndex = 0,
+            currentTurnPlayerId = leaptoad.id,
+            players = mutableListOf(leaptoad, banana, other)
+        )
+        val engine = PowerEngine(state, {}, {}, {}, rollDie = { 3 })
+
+        engine.movePlayer(leaptoad, -2, ignoreLandingTriggers = true)
+
+        assertEquals(7, leaptoad.position)
+        org.junit.Assert.assertTrue(leaptoad.tripped)
+    }
+
+    @Test
     fun sticklerPreventsOvershootForPowerMovementToo() {
         val moving = racer("moving", "legs", 28)
         val stickler = racer("stickler", "stickler", 5)
@@ -257,7 +300,12 @@ class PowerEngineTest {
         engine.movePlayer(moving, 3)
 
         assertEquals(9, moving.position)
+        assertEquals(6, suckerfish.position)
+        assertEquals("SUCKERFISH_FOLLOW", suckerfish.pendingPrompt?.promptId)
+
+        engine.handleAction(suckerfish.id, "SUCKERFISH_FOLLOW_9")
         assertEquals(9, suckerfish.position)
+        assertEquals(null, suckerfish.pendingPrompt)
     }
 
     @Test
@@ -298,6 +346,10 @@ class PowerEngineTest {
         engine.startTurn(party.id)
 
         assertEquals(4, moving.position)
+        assertEquals(3, suckerfish.position)
+        assertEquals("SUCKERFISH_FOLLOW", suckerfish.pendingPrompt?.promptId)
+
+        engine.handleAction(suckerfish.id, "SUCKERFISH_FOLLOW_4")
         assertEquals(4, suckerfish.position)
     }
 
@@ -361,12 +413,87 @@ class PowerEngineTest {
             listOf(
                 centaur.id to (10 to 11),
                 centaur.id to (11 to 12),
-                target.id to (12 to 10),
+                target.id to (12 to 11),
+                target.id to (11 to 10),
                 centaur.id to (12 to 13)
             ),
             movements.map { it.playerId to (it.fromSpace to it.toSpace) }
         )
         assertEquals(movements.indices.map { it.toLong() }, movements.map { it.sequence })
+        assertEquals("CENTAUR", movements.first { it.playerId == target.id }.cause)
+    }
+
+    @Test
+    fun trippedHypnotistCanUsePreMovePowerBeforeSkippingMainMove() {
+        val hypnotist = racer("hypnotist", "hypnotist", 5).apply { tripped = true }
+        val target = racer("target", "legs", 12)
+        val other = racer("other", "hare", 20)
+        val state = ServerGameState(
+            phase = "RACING",
+            currentTurnIndex = 0,
+            currentTurnPlayerId = hypnotist.id,
+            players = mutableListOf(hypnotist, target, other)
+        )
+        val engine = PowerEngine(
+            state, {}, {}, {},
+            rollDie = { error("A tripped runner must not roll for the skipped main move") }
+        )
+
+        engine.startTurn(hypnotist.id)
+        assertEquals("HYPNOTIST_PROMPT", hypnotist.pendingPrompt?.promptId)
+
+        engine.handleAction(hypnotist.id, "HYP_${target.id}")
+        assertEquals(5, target.position)
+        assertEquals(true, hypnotist.tripped)
+
+        engine.handleRoll(hypnotist.id)
+        assertEquals(false, hypnotist.tripped)
+        assertEquals(5, hypnotist.position)
+    }
+
+    @Test
+    fun copycatNeverCopiesBeforeRacePowers() {
+        val copycat = racer("copycat-player", "copycat", 10)
+        val leader = racer("leader", "sisyphus", 20)
+        copycat.copycatTargetId = leader.id
+        val state = ServerGameState(
+            phase = "RACING",
+            players = mutableListOf(copycat, leader)
+        )
+        val engine = PowerEngine(state, {}, {}, {}, rollDie = { 4 })
+
+        org.junit.Assert.assertFalse(engine.hasPower(copycat, "sisyphus"))
+        org.junit.Assert.assertFalse(engine.hasPower(copycat, "egg"))
+        org.junit.Assert.assertFalse(engine.hasPower(copycat, "twin"))
+    }
+
+    @Test
+    fun thirdWheelWarpPublishesWarpMovementCause() {
+        val thirdWheel = racer("third-wheel", "third_wheel", 2)
+        val first = racer("first", "legs", 8)
+        val second = racer("second", "hare", 8)
+        val state = ServerGameState(
+            phase = "RACING",
+            currentTurnIndex = 0,
+            currentTurnPlayerId = thirdWheel.id,
+            players = mutableListOf(thirdWheel, first, second)
+        )
+        val animations = mutableListOf<com.magicalathlete.p2p.model.BoardAnimationEvent>()
+        val engine = PowerEngine(
+            state, {}, { animations += it }, {}, rollDie = { 4 }
+        )
+
+        engine.startTurn(thirdWheel.id)
+        engine.handleAction(thirdWheel.id, "TW_8")
+
+        assertEquals(8, thirdWheel.position)
+        org.junit.Assert.assertTrue(
+            animations.flatMap { it.movements }.any {
+                it.playerId == thirdWheel.id &&
+                    it.cause == "WARP_THIRD_WHEEL" &&
+                    it.fromSpace == 2 && it.toSpace == 8
+            }
+        )
     }
 
     @Test

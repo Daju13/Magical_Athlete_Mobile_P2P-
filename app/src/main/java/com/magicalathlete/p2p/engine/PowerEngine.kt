@@ -85,6 +85,8 @@ class PowerEngine(
         val effId = getEffectiveId(player) ?: return false
         if (effId == powerId) return true
         if (effId != "copycat" || player == null) return false
+        // Copycat never inherits powers whose card timing is "before my race".
+        if (powerId in setOf("egg", "sisyphus", "twin")) return false
         if (!resolvingCopycats.add(player.id)) return false
 
         val leaders = getLeaders()
@@ -177,7 +179,7 @@ class PowerEngine(
                 val intruders = active.filter { it.id != baby.id && it.position == baby.position }
                 for (intruder in intruders) {
                     val oldPos = intruder.position
-                    setPlayerPosition(intruder, max(0, intruder.position - 1), "HUGE_BABY")
+                    setPlayerPosition(intruder, max(0, intruder.position - 1), "FORCED_HUGE_BABY")
                     if (intruder.position != oldPos) {
                         emitLogEvent("👶 Huge Baby não divide espaço! ${intruder.name} foi para a casa ${intruder.position}!")
                         notifyPowerTriggered(baby.id, "Huge Baby")
@@ -191,7 +193,7 @@ class PowerEngine(
     fun warpPlayer(player: ServerPlayer, targetPos: Int, sourceLabel: String = "WARP") {
         if (player.eliminated || player.finishedRank != null) return
         val finishLine = state.trackLength
-        setPlayerPosition(player, targetPos.coerceIn(0, finishLine), sourceLabel)
+        setPlayerPosition(player, targetPos.coerceIn(0, finishLine), "WARP_$sourceLabel")
         enforceHugeBabyRule()
         if (!checkFinishers() && player.position in 1 until finishLine) {
             resolveLandingEffects(player)
@@ -327,6 +329,15 @@ class PowerEngine(
                 var skipped = 0
                 while (player.position in 0..finishLine &&
                     getActivePlayers().any { it.id != player.id && it.position == player.position }) {
+                    // Leaptoad still passes occupied spaces: Banana reacts even
+                    // though Leaptoad does not stop on the occupied house.
+                    getActivePlayers()
+                        .filter { it.id != player.id && it.position == player.position && hasPower(it, "banana") }
+                        .forEach { banana ->
+                            trippedByBanana = true
+                            emitLogEvent("🍌 ${player.name} pulou sobre a Banana (${banana.name}) e vai cair ao terminar o movimento!")
+                            notifyPowerTriggered(banana.id, "Banana")
+                        }
                     val skippedTo = player.position + step
                     if (skippedTo !in 0..finishLine) break
                     skipped++
@@ -348,7 +359,7 @@ class PowerEngine(
                     }
                     if (hasPower(player, "centaur")) {
                         val before = other.position
-                        setPlayerPosition(other, max(0, other.position - 2), "CENTAUR")
+                        movePlayer(other, -2, isMainMove = false, source = "CENTAUR")
                         if (other.position != before) {
                             emitLogEvent("🐴 Centaur (${player.name}) acertou ${other.name} (move -2)!")
                             notifyPowerTriggered(player.id, "Centaur")
@@ -377,11 +388,16 @@ class PowerEngine(
                 it.id != player.id && it.position == startPos && hasPower(it, "suckerfish")
             }
             for (sf in suckerfishes) {
-                val diff = player.position - sf.position
-                if (diff != 0) {
-                    emitLogEvent("🐟 Suckerfish (${sf.name}) acompanhou ${player.name} até a casa ${player.position}!")
-                    notifyPowerTriggered(sf.id, "Suckerfish")
-                    movePlayer(sf, diff, ignoreLandingTriggers = true, source = "SUCKERFISH")
+                if (sf.pendingPrompt == null && player.position != sf.position) {
+                    sf.pendingPrompt = PlayerPrompt(
+                        promptId = "SUCKERFISH_FOLLOW",
+                        title = "🐟 Suckerfish: acompanhar ${player.name} até a casa ${player.position}?",
+                        choices = listOf(
+                            PromptChoice("SUCKERFISH_FOLLOW_${player.position}", "🐟 Acompanhar"),
+                            PromptChoice("SUCKERFISH_STAY", "Ficar nesta casa")
+                        )
+                    )
+                    onBroadcastState()
                 }
             }
         }
@@ -579,9 +595,11 @@ class PowerEngine(
                 }
             }
 
-            // Suckerfish travels with any racer that starts moving from its space.
-            // It arrives simultaneously, so it must not trigger stop-together powers.
-            val suckerfishFollowers = linkedSetOf<ServerPlayer>()
+            // Suckerfish may choose whether to follow a racer pulled by Party Animal.
+            // If it shares the moving racer's starting space, suspend its own group-pull
+            // destination until it chooses; otherwise Party Animal would move it before
+            // the optional Suckerfish decision can be presented.
+            val suckerfishChoices = linkedMapOf<ServerPlayer, Int>()
             pullPlan.forEach { (moving, _) ->
                 val start = fromPos[moving.id] ?: moving.position
                 getActivePlayers().filter { follower ->
@@ -589,9 +607,11 @@ class PowerEngine(
                         hasPower(follower, "suckerfish") &&
                         (fromPos[follower.id] ?: follower.position) == start
                 }.forEach { follower ->
-                    suckerfishFollowers.add(follower)
-                    destinations[follower.id] = destinations[moving.id] ?: moving.position
+                    suckerfishChoices[follower] = destinations[moving.id] ?: moving.position
                 }
+            }
+            suckerfishChoices.keys.forEach { follower ->
+                destinations.remove(follower.id)
             }
 
             destinations.forEach { (id, destination) ->
@@ -602,14 +622,31 @@ class PowerEngine(
                 }
             }
 
-            suckerfishFollowers.forEach { follower ->
-                emitLogEvent("🐟 Suckerfish (${follower.name}) acompanhou o movimento coletivo do Party Animal!")
-                notifyPowerTriggered(follower.id, "Suckerfish")
+            suckerfishChoices.forEach { (follower, destination) ->
+                if (follower.pendingPrompt == null && destination != follower.position) {
+                    follower.pendingPrompt = PlayerPrompt(
+                        promptId = "SUCKERFISH_FOLLOW",
+                        title = "🐟 Suckerfish: acompanhar o corredor até a casa $destination?",
+                        choices = listOf(
+                            PromptChoice("SUCKERFISH_FOLLOW_$destination", "🐟 Acompanhar"),
+                            PromptChoice("SUCKERFISH_STAY", "Ficar nesta casa")
+                        )
+                    )
+                }
             }
-
             val msg = "🥳 Party Animal (${player.name}) moveu os outros corredores 1 casa em sua direção!"
             emitLogEvent(msg)
             notifyPowerTriggered(player.id, "Party Animal")
+
+            // Party Animal's group movement is simultaneous, but each racer that
+            // finishes moving still stops on its destination and resolves landing powers.
+            val movedIds = destinations.keys.toSet()
+            getPlayersInTurnOrder(player.id)
+                .filter { it.id in movedIds && !it.eliminated && it.finishedRank == null }
+                .forEach { movedRacer ->
+                    if (state.phase == "RACING") resolveLandingEffects(movedRacer)
+                }
+
             enforceHugeBabyRule()
             checkFinishers()
             emitBoardAnimation(fromPos, null, player.name, msg)
@@ -619,15 +656,6 @@ class PowerEngine(
             }
         }
 
-
-        if (player.tripped) {
-            player.tripped = false
-            emitLogEvent("💫 ${player.name} (${player.activeRunner?.name}) levantou-se e pulou o movimento.")
-            endTurnChecks(player)
-            advanceTurn()
-            onBroadcastState()
-            return
-        }
 
         if (hasPower(player, "hare")) {
             val leaders = getLeaders()
@@ -652,6 +680,16 @@ class PowerEngine(
 
 
         if (buildPreMovePromptIfAny(player)) {
+            onBroadcastState()
+            return
+        }
+
+        // A trip skips only the main move. Pre-main-move powers above remain usable.
+        if (player.tripped) {
+            player.tripped = false
+            emitLogEvent("💫 ${player.name} (${player.activeRunner?.name}) levantou-se e pulou o movimento principal.")
+            endTurnChecks(player)
+            advanceTurn()
             onBroadcastState()
             return
         }
@@ -744,6 +782,17 @@ class PowerEngine(
         if (isReroll && player.pendingRoll == null) return
         if (!isReroll && player.pendingRoll != null) return
 
+        // A tripped runner may resolve optional/mandatory pre-move powers first,
+        // but must skip the main move when the roll action is finally requested.
+        if (!isReroll && player.tripped) {
+            player.tripped = false
+            emitLogEvent("💫 ${player.name} (${player.activeRunner?.name}) levantou-se e pulou o movimento principal.")
+            endTurnChecks(player)
+            advanceTurn()
+            onBroadcastState()
+            return
+        }
+
         val fromPos = snapshotPositions()
 
         if (jogLegs && !isReroll && hasPower(player, "legs")) {
@@ -772,6 +821,8 @@ class PowerEngine(
         if (isReroll) {
             if (player.rerollsLeft <= 0) return
             player.rerollsLeft--
+            // Magician's reroll is a power activation and therefore triggers Scoocher.
+            if (hasPower(player, "magician")) notifyPowerTriggered(player.id, "Magician")
             val dicemongers = getPlayersInTurnOrder(player.id).filter { it.id != player.id && hasPower(it, "dicemonger") }
             for (dm in dicemongers) {
                 emitLogEvent("🎲 Dicemonger (${dm.name}) ganhou +1 casa pela rerrolagem de ${player.name}!")
@@ -857,7 +908,7 @@ class PowerEngine(
                 emitLogEvent(msg)
                 for (iw in inchworms) {
                     notifyPowerTriggered(iw.id, "Inchworm")
-                    movePlayer(iw, 1, ignoreLandingTriggers = true, source = "INCHWORM")
+                    movePlayer(iw, 1, ignoreLandingTriggers = false, source = "INCHWORM")
                 }
                 val overridden = checkSkipperOnOne(player)
                 endTurnChecks(player)
@@ -974,7 +1025,9 @@ class PowerEngine(
 
     fun handleAction(playerId: String, choiceId: String) {
         val player = getPlayer(playerId) ?: return
-        if (state.phase != "RACING" || state.currentTurnPlayerId != playerId) return
+        if (state.phase != "RACING") return
+        val isSuckerfishDecision = player.pendingPrompt?.promptId == "SUCKERFISH_FOLLOW"
+        if (state.currentTurnPlayerId != playerId && !isSuckerfishDecision) return
 
         if (choiceId == "ACCEPT_ROLL") {
             val accepted = player.pendingRoll ?: return
@@ -987,8 +1040,26 @@ class PowerEngine(
         }
 
         if (player.pendingRoll != null) return
+        val wasSuckerfishPrompt = player.pendingPrompt?.promptId == "SUCKERFISH_FOLLOW"
         player.pendingPrompt = null
         val fromPos = snapshotPositions()
+
+        if (wasSuckerfishPrompt) {
+            if (choiceId.startsWith("SUCKERFISH_FOLLOW_")) {
+                val destination = choiceId.removePrefix("SUCKERFISH_FOLLOW_").toIntOrNull()
+                if (destination != null && hasPower(player, "suckerfish") &&
+                    !player.eliminated && player.finishedRank == null
+                ) {
+                    emitLogEvent("🐟 Suckerfish (${player.name}) escolheu acompanhar até a casa $destination!")
+                    notifyPowerTriggered(player.id, "Suckerfish")
+                    movePlayer(player, destination - player.position, source = "SUCKERFISH")
+                }
+            } else {
+                emitLogEvent("🐟 Suckerfish (${player.name}) decidiu permanecer na mesma casa.")
+            }
+            onBroadcastState()
+            return
+        }
 
         when {
             choiceId.startsWith("EGG_") -> {
@@ -1051,8 +1122,8 @@ class PowerEngine(
                     val targetPos = target.position
                     // Flip Flop is a simultaneous warp: neither racer passes through
                     // the other, but both resolve powers that care about stopping.
-                    setPlayerPosition(player, targetPos, "FLIP_FLOP")
-                    setPlayerPosition(target, myPos, "FLIP_FLOP")
+                    setPlayerPosition(player, targetPos, "WARP_FLIP_FLOP")
+                    setPlayerPosition(target, myPos, "WARP_FLIP_FLOP")
                     val msg = "🔄 Flip Flop (${player.name}) trocou de casa com ${target.name}!"
                     emitLogEvent(msg)
                     notifyPowerTriggered(player.id, "Flip Flop")
