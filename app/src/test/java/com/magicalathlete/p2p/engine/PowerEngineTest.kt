@@ -380,6 +380,34 @@ class PowerEngineTest {
     }
 
     @Test
+    fun trippedHypnotistCanUsePreMovePowerBeforeSkippingMainMove() {
+        val hypnotist = racer("hypnotist", "hypnotist", 5).apply { tripped = true }
+        val target = racer("target", "legs", 12)
+        val other = racer("other", "hare", 20)
+        val state = ServerGameState(
+            phase = "RACING",
+            currentTurnIndex = 0,
+            currentTurnPlayerId = hypnotist.id,
+            players = mutableListOf(hypnotist, target, other)
+        )
+        val engine = PowerEngine(
+            state, {}, {}, {},
+            rollDie = { error("A tripped runner must not roll for the skipped main move") }
+        )
+
+        engine.startTurn(hypnotist.id)
+        assertEquals("HYPNOTIST_PROMPT", hypnotist.pendingPrompt?.promptId)
+
+        engine.handleAction(hypnotist.id, "HYP_${target.id}")
+        assertEquals(5, target.position)
+        assertEquals(true, hypnotist.tripped)
+
+        engine.handleRoll(hypnotist.id)
+        assertEquals(false, hypnotist.tripped)
+        assertEquals(5, hypnotist.position)
+    }
+
+    @Test
     fun copycatNeverCopiesBeforeRacePowers() {
         val copycat = racer("copycat-player", "copycat", 10)
         val leader = racer("leader", "sisyphus", 20)
