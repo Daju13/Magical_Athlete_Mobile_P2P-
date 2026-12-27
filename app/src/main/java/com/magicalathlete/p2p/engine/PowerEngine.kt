@@ -622,15 +622,6 @@ class PowerEngine(
         }
 
 
-        if (player.tripped) {
-            player.tripped = false
-            emitLogEvent("💫 ${player.name} (${player.activeRunner?.name}) levantou-se e pulou o movimento.")
-            endTurnChecks(player)
-            advanceTurn()
-            onBroadcastState()
-            return
-        }
-
         if (hasPower(player, "hare")) {
             val leaders = getLeaders()
             if (leaders.size == 1 && leaders.first().id == player.id) {
@@ -654,6 +645,16 @@ class PowerEngine(
 
 
         if (buildPreMovePromptIfAny(player)) {
+            onBroadcastState()
+            return
+        }
+
+        // A trip skips only the main move. Pre-main-move powers above remain usable.
+        if (player.tripped) {
+            player.tripped = false
+            emitLogEvent("💫 ${player.name} (${player.activeRunner?.name}) levantou-se e pulou o movimento principal.")
+            endTurnChecks(player)
+            advanceTurn()
             onBroadcastState()
             return
         }
