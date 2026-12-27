@@ -379,11 +379,16 @@ class PowerEngine(
                 it.id != player.id && it.position == startPos && hasPower(it, "suckerfish")
             }
             for (sf in suckerfishes) {
-                val diff = player.position - sf.position
-                if (diff != 0) {
-                    emitLogEvent("🐟 Suckerfish (${sf.name}) acompanhou ${player.name} até a casa ${player.position}!")
-                    notifyPowerTriggered(sf.id, "Suckerfish")
-                    movePlayer(sf, diff, ignoreLandingTriggers = true, source = "SUCKERFISH")
+                if (sf.pendingPrompt == null && player.position != sf.position) {
+                    sf.pendingPrompt = PlayerPrompt(
+                        promptId = "SUCKERFISH_FOLLOW",
+                        title = "🐟 Suckerfish: acompanhar ${player.name} até a casa ${player.position}?",
+                        choices = listOf(
+                            PromptChoice("SUCKERFISH_FOLLOW_${player.position}", "🐟 Acompanhar"),
+                            PromptChoice("SUCKERFISH_STAY", "Ficar nesta casa")
+                        )
+                    )
+                    onBroadcastState()
                 }
             }
         }
@@ -581,9 +586,8 @@ class PowerEngine(
                 }
             }
 
-            // Suckerfish travels with any racer that starts moving from its space.
-            // It arrives simultaneously, so it must not trigger stop-together powers.
-            val suckerfishFollowers = linkedSetOf<ServerPlayer>()
+            // Suckerfish may choose whether to follow a racer pulled by Party Animal.
+            val suckerfishChoices = linkedMapOf<ServerPlayer, Int>()
             pullPlan.forEach { (moving, _) ->
                 val start = fromPos[moving.id] ?: moving.position
                 getActivePlayers().filter { follower ->
@@ -591,8 +595,7 @@ class PowerEngine(
                         hasPower(follower, "suckerfish") &&
                         (fromPos[follower.id] ?: follower.position) == start
                 }.forEach { follower ->
-                    suckerfishFollowers.add(follower)
-                    destinations[follower.id] = destinations[moving.id] ?: moving.position
+                    suckerfishChoices[follower] = destinations[moving.id] ?: moving.position
                 }
             }
 
@@ -604,11 +607,18 @@ class PowerEngine(
                 }
             }
 
-            suckerfishFollowers.forEach { follower ->
-                emitLogEvent("🐟 Suckerfish (${follower.name}) acompanhou o movimento coletivo do Party Animal!")
-                notifyPowerTriggered(follower.id, "Suckerfish")
+            suckerfishChoices.forEach { (follower, destination) ->
+                if (follower.pendingPrompt == null && destination != follower.position) {
+                    follower.pendingPrompt = PlayerPrompt(
+                        promptId = "SUCKERFISH_FOLLOW",
+                        title = "🐟 Suckerfish: acompanhar o corredor até a casa $destination?",
+                        choices = listOf(
+                            PromptChoice("SUCKERFISH_FOLLOW_$destination", "🐟 Acompanhar"),
+                            PromptChoice("SUCKERFISH_STAY", "Ficar nesta casa")
+                        )
+                    )
+                }
             }
-
             val msg = "🥳 Party Animal (${player.name}) moveu os outros corredores 1 casa em sua direção!"
             emitLogEvent(msg)
             notifyPowerTriggered(player.id, "Party Animal")
@@ -988,7 +998,9 @@ class PowerEngine(
 
     fun handleAction(playerId: String, choiceId: String) {
         val player = getPlayer(playerId) ?: return
-        if (state.phase != "RACING" || state.currentTurnPlayerId != playerId) return
+        if (state.phase != "RACING") return
+        val isSuckerfishDecision = player.pendingPrompt?.promptId == "SUCKERFISH_FOLLOW"
+        if (state.currentTurnPlayerId != playerId && !isSuckerfishDecision) return
 
         if (choiceId == "ACCEPT_ROLL") {
             val accepted = player.pendingRoll ?: return
@@ -1001,8 +1013,26 @@ class PowerEngine(
         }
 
         if (player.pendingRoll != null) return
+        val wasSuckerfishPrompt = player.pendingPrompt?.promptId == "SUCKERFISH_FOLLOW"
         player.pendingPrompt = null
         val fromPos = snapshotPositions()
+
+        if (wasSuckerfishPrompt) {
+            if (choiceId.startsWith("SUCKERFISH_FOLLOW_")) {
+                val destination = choiceId.removePrefix("SUCKERFISH_FOLLOW_").toIntOrNull()
+                if (destination != null && hasPower(player, "suckerfish") &&
+                    !player.eliminated && player.finishedRank == null
+                ) {
+                    emitLogEvent("🐟 Suckerfish (${player.name}) escolheu acompanhar até a casa $destination!")
+                    notifyPowerTriggered(player.id, "Suckerfish")
+                    movePlayer(player, destination - player.position, source = "SUCKERFISH")
+                }
+            } else {
+                emitLogEvent("🐟 Suckerfish (${player.name}) decidiu permanecer na mesma casa.")
+            }
+            onBroadcastState()
+            return
+        }
 
         when {
             choiceId.startsWith("EGG_") -> {
