@@ -107,7 +107,7 @@ fun DraftScreen(
                   otherPlayers.forEach { player ->
                       MagicalText(player.name, color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold)
                       player.draftedRunners.forEach { runner ->
-                          MagicalText("\${runner.icon} \${runner.name}", color = Color(0xFFCBD5E1), fontSize = 8.sp, maxLines = 1)
+                          MagicalText("${runner.icon} ${runner.name}", color = Color(0xFFCBD5E1), fontSize = 8.sp, maxLines = 1)
                       }
                   }
               }
