@@ -4,6 +4,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.magicalathlete.p2p.model.PublicPlayerInfo
 import com.magicalathlete.p2p.model.RunnersPool
 import android.graphics.Bitmap
+import android.content.Intent
 import android.graphics.Color as AndroidColor
 import android.widget.Toast
 import androidx.compose.foundation.background
@@ -31,6 +32,7 @@ import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 import com.magicalathlete.p2p.audio.GameAudioManager
+import com.magicalathlete.p2p.ar.IndependentArPrototypeActivity
 import com.magicalathlete.p2p.model.PublicGameState
 import com.magicalathlete.p2p.network.WifiDirectUiState
 import org.json.JSONObject
@@ -58,6 +60,7 @@ fun LobbyConnectScreen(
     var showBoardPreview by remember { mutableStateOf(false) }
     var showAudioSettings by remember { mutableStateOf(false) }
     var playIntroVideo by remember { mutableStateOf(IntroVideoPreferences.isEnabled(context)) }
+    var selectedMode by remember { mutableStateOf("TRADICIONAL") }
 
     val hostSsidValid = Regex("^DIRECT-[A-Za-z0-9]{2}[A-Za-z0-9_-]{0,23}$").matches(hostSsid.trim())
     val hostPassValid = hostPassphrase.length in 8..63 && hostPassphrase.all { it.code in 33..126 }
@@ -150,6 +153,83 @@ fun LobbyConnectScreen(
             }
         }
 
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Button(
+                onClick = { selectedMode = "TRADICIONAL" },
+                modifier = Modifier.weight(1f),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (selectedMode == "TRADICIONAL") MagicalPalette.Yellow else MagicalPalette.Panel
+                )
+            ) {
+                MagicalText(
+                    "TRADICIONAL",
+                    color = if (selectedMode == "TRADICIONAL") MagicalPalette.Ink else Color.White,
+                    fontWeight = FontWeight.Black,
+                    fontSize = 12.sp
+                )
+            }
+            Button(
+                onClick = { selectedMode = "AR" },
+                modifier = Modifier.weight(1f),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (selectedMode == "AR") MagicalPalette.Green else MagicalPalette.Panel
+                )
+            ) {
+                MagicalText(
+                    "MODO AR • TESTE",
+                    color = if (selectedMode == "AR") MagicalPalette.Ink else Color.White,
+                    fontWeight = FontWeight.Black,
+                    fontSize = 12.sp
+                )
+            }
+        }
+
+        if (selectedMode == "AR") {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MagicalPalette.Paper),
+                border = BorderStroke(3.dp, Color.Black),
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    MagicalText(
+                        "DEMONSTRAÇÃO AR • TABULEIRO 3D",
+                        color = MagicalPalette.Purple,
+                        fontWeight = FontWeight.Black,
+                        fontSize = 16.sp
+                    )
+                    MagicalText(
+                        "O modo AR utiliza AprilTag 36h11 (ID 0) como referência espacial. Posicione a tag impressa sobre uma superfície plana e mantenha-a visível para a câmera traseira.",
+                        color = MagicalPalette.Ink,
+                        fontSize = 13.sp
+                    )
+                    Button(
+                        onClick = {
+                            context.startActivity(Intent(context, IndependentArPrototypeActivity::class.java))
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = MagicalPalette.Yellow)
+                    ) {
+                        MagicalText(
+                            "INICIAR AR COM APRILTAG",
+                            color = MagicalPalette.Ink,
+                            fontWeight = FontWeight.Black
+                        )
+                    }
+                    MagicalText(
+                        "Use a AprilTag 36h11 ID 0 impressa com área codificada de exatamente 15 × 15 cm. Imprima em tamanho real (100%), sem ajustar à página. A demonstração utiliza CameraX e OpenCV, sem depender de ARCore.",
+                        color = Color(0xFF374151),
+                        fontSize = 11.sp
+                    )
+                }
+            }
+        } else {
         OutlinedTextField(
             value = playerName,
             onValueChange = { playerName = it },
@@ -235,7 +315,7 @@ fun LobbyConnectScreen(
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                MagicalText("CRIAR SALA • HOST", color = MagicalPalette.Purple, fontWeight = FontWeight.Black, fontSize = 14.sp)
+                MagicalText("CRIAR SALA • HOST", color = MagicalPalette.Purple, fontWeight = FontWeight.Black, fontSize = 12.sp)
                 MagicalText(
                     "Use esta opção para criar uma sala neste celular. Os outros jogadores entram pelo QR Code ou pelos dados da rede.",
                     color = Color(0xFF252525),
@@ -290,6 +370,7 @@ fun LobbyConnectScreen(
                     MagicalText("A senha deve conter de 8 a 63 caracteres ASCII imprimíveis.", color = Color(0xFFFCA5A5), fontSize = 11.sp)
                 }
             }
+        }
         }
     }
 
@@ -363,7 +444,10 @@ fun WaitingLobbyScreen(
     networkName: String,
     audioManager: GameAudioManager,
     onStartGame: () -> Unit,
-    onBackToHome: () -> Unit
+    onBackToHome: () -> Unit,
+    localPlayerId: String = "",
+    selectedDisplayMode: String = "2D",
+    onDisplayModeChange: (String) -> Unit = {}
 ) {
     var showAudioSettings by remember { mutableStateOf(false) }
     val qrBitmap = remember(networkName, groupPassphrase) {
@@ -374,34 +458,34 @@ fun WaitingLobbyScreen(
     val players = publicState.players.take(5)
 
     Column(
-        modifier = Modifier.fillMaxSize().background(MagicalPalette.Ink).padding(10.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        modifier = Modifier.fillMaxSize().background(MagicalPalette.Ink).padding(horizontal = 7.dp, vertical = 5.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                MagicalText("MAGICAL ATHLETE", color = MagicalPalette.Yellow, fontSize = 21.sp,
+                MagicalText("MAGICAL ATHLETE", color = MagicalPalette.Yellow, fontSize = 13.sp,
                     fontWeight = FontWeight.Black)
                 Surface(color = MagicalPalette.Paper, shape = RoundedCornerShape(12.dp),
                     border = BorderStroke(3.dp, Color.Black)) {
-                    MagicalText("SALA DE ESPERA", color = MagicalPalette.Ink, fontSize = 19.sp,
-                        fontWeight = FontWeight.Black, modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp))
+                    MagicalText("SALA DE ESPERA", color = MagicalPalette.Ink, fontSize = 11.sp,
+                        fontWeight = FontWeight.Black, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
                 }
             }
             TextButton(onClick = { showAudioSettings = true }) {
-                MagicalText("♪ ÁUDIO", color = MagicalPalette.Blue, fontWeight = FontWeight.Black)
+                MagicalText("♪ ÁUDIO", color = MagicalPalette.Blue, fontWeight = FontWeight.Black, fontSize = 11.sp)
             }
         }
 
         Surface(color = MagicalPalette.Paper, shape = RoundedCornerShape(16.dp),
             border = BorderStroke(3.dp, Color.Black), modifier = Modifier.fillMaxWidth()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 7.dp),
+            Row(Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 MagicalText("${players.size} DE 5 COMPETIDORES", color = MagicalPalette.Ink,
-                    fontWeight = FontWeight.Black, fontSize = 17.sp)
+                    fontWeight = FontWeight.Black, fontSize = 14.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                     repeat(5) { index ->
-                        Surface(modifier = Modifier.size(22.dp), shape = RoundedCornerShape(50),
+                        Surface(modifier = Modifier.size(18.dp), shape = RoundedCornerShape(50),
                             color = if (index < players.size) MagicalPalette.Yellow else Color.White,
                             border = BorderStroke(2.dp, Color.Black)) {}
                     }
@@ -409,8 +493,19 @@ fun WaitingLobbyScreen(
             }
         }
 
-        Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.weight(1f).fillMaxHeight(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        val localPlayerMode = players.firstOrNull { it.id == localPlayerId }?.displayMode ?: selectedDisplayMode
+        Surface(color = MagicalPalette.Panel, shape = RoundedCornerShape(14.dp), border = BorderStroke(2.dp, Color.Black), modifier = Modifier.fillMaxWidth()) {
+            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(Modifier.weight(1f)) {
+                    MagicalText("MODO DESTE DISPOSITIVO", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Black)
+                    MagicalText("Escolha individual", color = Color(0xFFCBD5E1), fontSize = 8.sp)
+                }
+                Button(onClick = { onDisplayModeChange("2D") }, modifier = Modifier.height(32.dp), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp), colors = ButtonDefaults.buttonColors(containerColor = if (localPlayerMode == "2D") MagicalPalette.Yellow else MagicalPalette.Paper)) { MagicalText("2D", color = MagicalPalette.Ink, fontWeight = FontWeight.Black) }
+                Button(onClick = { onDisplayModeChange("AR") }, modifier = Modifier.height(32.dp), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp), colors = ButtonDefaults.buttonColors(containerColor = if (localPlayerMode == "AR") MagicalPalette.Green else MagicalPalette.Paper)) { MagicalText("AR", color = MagicalPalette.Ink, fontWeight = FontWeight.Black) }
+            }
+        }
+        Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.weight(1f).fillMaxHeight(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 repeat(5) { index ->
                     val player = players.getOrNull(index)
                     val accent = when (index % 4) {
@@ -421,7 +516,7 @@ fun WaitingLobbyScreen(
                     }
                     Card(modifier = Modifier.weight(1f).fillMaxHeight(),
                         colors = CardDefaults.cardColors(containerColor = MagicalPalette.Paper),
-                        border = BorderStroke(3.dp, Color.Black), shape = RoundedCornerShape(17.dp)) {
+                        border = BorderStroke(2.dp, Color.Black), shape = RoundedCornerShape(14.dp)) {
                         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                             Surface(color = accent, modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(topStart = 13.dp, topEnd = 13.dp)) {
@@ -430,23 +525,24 @@ fun WaitingLobbyScreen(
                                     player.isHost -> "HOST"
                                     else -> "JOGADOR ${index + 1}"
                                 }, color = Color.Black, fontWeight = FontWeight.Black,
-                                    fontSize = 12.sp, modifier = Modifier.padding(vertical = 8.dp),
+                                    fontSize = 10.sp, modifier = Modifier.padding(vertical = 5.dp),
                                     textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                             }
                             Spacer(Modifier.weight(1f))
                             if (player != null) {
                                 Surface(color = Color.White, shape = RoundedCornerShape(50),
-                                    border = BorderStroke(3.dp, Color.Black), modifier = Modifier.size(56.dp)) {
+                                    border = BorderStroke(3.dp, Color.Black), modifier = Modifier.size(64.dp)) {
                                     Box(contentAlignment = Alignment.Center) {
                                         MagicalText("${player.name.firstOrNull()?.uppercaseChar() ?: '?'}",
-                                            color = MagicalPalette.Purple, fontSize = 27.sp, fontWeight = FontWeight.Black)
+                                            color = MagicalPalette.Purple, fontSize = 30.sp, fontWeight = FontWeight.Black)
                                     }
                                 }
                                 MagicalText(player.name, color = MagicalPalette.Ink, fontWeight = FontWeight.Black,
-                                    fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                    fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                     maxLines = 2, modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp))
                                 MagicalText(if (player.isHost) "CRIADOR DA SALA" else "CONECTADO",
                                     color = MagicalPalette.Green, fontSize = 9.sp, fontWeight = FontWeight.Black)
+                                MagicalText(if (player.displayMode == "AR") "MODO AR" else "MODO 2D", color = if (player.displayMode == "AR") MagicalPalette.Green else MagicalPalette.Purple, fontSize = 10.sp, fontWeight = FontWeight.Black)
                             } else {
                                 MagicalText("+", color = Color(0xFF718096), fontSize = 42.sp, fontWeight = FontWeight.Black)
                                 MagicalText("AGUARDANDO\nJOGADOR...", color = Color(0xFF475569),
@@ -460,19 +556,19 @@ fun WaitingLobbyScreen(
             }
 
             if (isHost && networkName.isNotBlank()) {
-                Card(modifier = Modifier.width(205.dp).fillMaxHeight(),
+                Card(modifier = Modifier.width(270.dp).fillMaxHeight(),
                     colors = CardDefaults.cardColors(containerColor = MagicalPalette.Paper),
-                    border = BorderStroke(3.dp, Color.Black), shape = RoundedCornerShape(17.dp)) {
-                    Column(Modifier.fillMaxSize().padding(8.dp),
+                    border = BorderStroke(2.dp, Color.Black), shape = RoundedCornerShape(14.dp)) {
+                    Column(Modifier.fillMaxSize().padding(6.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.SpaceEvenly) {
                         MagicalText("CONVITE PARA A CORRIDA", color = MagicalPalette.Ink,
-                            fontSize = 12.sp, fontWeight = FontWeight.Black,
+                            fontSize = 10.sp, fontWeight = FontWeight.Black,
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                         if (qrBitmap != null) Image(bitmap = qrBitmap.asImageBitmap(),
                             contentDescription = "QR Code com SSID e senha da sala",
-                            modifier = Modifier.size(112.dp), contentScale = ContentScale.Fit)
-                        MagicalText("REDE DA SALA", color = MagicalPalette.Purple, fontWeight = FontWeight.Black, fontSize = 11.sp)
+                            modifier = Modifier.size(210.dp), contentScale = ContentScale.Fit)
+                        MagicalText("REDE DA SALA", color = MagicalPalette.Purple, fontWeight = FontWeight.Black, fontSize = 10.sp)
                         MagicalText(networkName, color = MagicalPalette.Ink, fontSize = 10.sp,
                             fontWeight = FontWeight.Bold, maxLines = 1)
                         MagicalText("Senha: $groupPassphrase", color = MagicalPalette.Ink, fontSize = 10.sp)
@@ -493,7 +589,7 @@ fun WaitingLobbyScreen(
                 modifier = Modifier.weight(2.1f).height(52.dp), shape = RoundedCornerShape(17.dp),
                 elevation = ButtonDefaults.buttonElevation(defaultElevation = 3.dp)) {
                 MagicalText(if (players.size >= 2) "⚑  INICIAR CAMPEONATO" else "AGUARDANDO 2 JOGADORES...",
-                    color = MagicalPalette.Ink, fontWeight = FontWeight.Black, fontSize = 18.sp)
+                    color = MagicalPalette.Ink, fontWeight = FontWeight.Black, fontSize = 15.sp)
             }
             if (!isHost) MagicalText("Aguardando o Host iniciar...", color = MagicalPalette.Paper,
                 fontSize = 11.sp, modifier = Modifier.weight(1f))

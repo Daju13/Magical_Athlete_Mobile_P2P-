@@ -48,6 +48,7 @@ class GameClientRepository(@Suppress("UNUSED_PARAMETER") context: Context) {
     private var manualDisconnect = false
     private var connectionGeneration = 0
     private var lastAcceptedStateVersion = -1L
+    private var lastAcceptedPrivateStateVersion = -1L
 
     private val _connectionState = MutableStateFlow(SocketConnectionState())
     val connectionState: StateFlow<SocketConnectionState> = _connectionState.asStateFlow()
@@ -72,6 +73,7 @@ class GameClientRepository(@Suppress("UNUSED_PARAMETER") context: Context) {
         retryCount = 0
         connectionGeneration++
         lastAcceptedStateVersion = -1L
+        lastAcceptedPrivateStateVersion = -1L
         okHttpClient = buildHttpClient(socketFactory)
         val generation = connectionGeneration
         webSocket?.cancel()
@@ -193,6 +195,8 @@ class GameClientRepository(@Suppress("UNUSED_PARAMETER") context: Context) {
                 "PLAYER_STATE" -> {
                     val stateData = data ?: return
                     val priv = json.decodeFromJsonElement<PrivatePlayerState>(stateData)
+                    if (priv.stateVersion < lastAcceptedPrivateStateVersion) return
+                    lastAcceptedPrivateStateVersion = priv.stateVersion
                     _playerState.value = priv
                 }
                 "BOARD_ANIMATION" -> {
@@ -217,10 +221,13 @@ class GameClientRepository(@Suppress("UNUSED_PARAMETER") context: Context) {
     }
 
     fun clearAnimationAndAck() {
+        val completed = _activeBoardAnimation.value ?: return
         _activeBoardAnimation.value = null
-        // Keep the acknowledgement type expected by EmbeddedGameServer.
+        // ACKs are tied to the exact event so a delayed duplicate cannot
+        // release the next item in the server animation queue.
         val ackMessage = buildJsonObject {
             put("type", JsonPrimitive("ANIMATION_COMPLETE"))
+            put("seqId", JsonPrimitive(completed.seqId))
         }
         sendMessage(ackMessage.toString())
     }

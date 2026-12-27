@@ -336,6 +336,40 @@ class PowerEngineTest {
     }
 
     @Test
+    fun centaurPublishesEveryPositionChangeInAuthoritativeOrder() {
+        val centaur = racer("centaur-player", "centaur", 10)
+        val target = racer("target-player", "legs", 12)
+        val state = ServerGameState(
+            phase = "RACING",
+            currentTurnIndex = 0,
+            currentTurnPlayerId = centaur.id,
+            players = mutableListOf(centaur, target)
+        )
+        val events = mutableListOf<com.magicalathlete.p2p.model.BoardAnimationEvent>()
+        val engine = PowerEngine(
+            state = state,
+            onBroadcastState = {},
+            onBroadcastAnimation = { events += it },
+            onLogEvent = {},
+            rollDie = { 3 }
+        )
+
+        engine.handleRoll(centaur.id)
+
+        val movements = events.flatMap { it.movements }
+        assertEquals(
+            listOf(
+                centaur.id to (10 to 11),
+                centaur.id to (11 to 12),
+                target.id to (12 to 10),
+                centaur.id to (12 to 13)
+            ),
+            movements.map { it.playerId to (it.fromSpace to it.toSpace) }
+        )
+        assertEquals(movements.indices.map { it.toLong() }, movements.map { it.sequence })
+    }
+
+    @Test
     fun flipFlopSwapResolvesLandingPowersAtBothDestinations() {
         val flip = racer("flip", "flipflop", 5)
         val target = racer("target", "legs", 8)
@@ -414,6 +448,38 @@ class PowerEngineTest {
         assertEquals(5, duelist.position)
         assertEquals(7, firstOpponent.position)
         assertEquals(7, secondOpponent.position)
+    }
+
+    @Test
+    fun lackeyReactionIsEmittedBeforeTheRollersMainMovement() {
+        val roller = racer("roller", "legs", 0)
+        val lackey = racer("lackey", "lackey", 10)
+        val state = ServerGameState(
+            phase = "RACING",
+            currentTurnIndex = 0,
+            currentTurnPlayerId = roller.id,
+            players = mutableListOf(roller, lackey)
+        )
+        val animations = mutableListOf<com.magicalathlete.p2p.model.BoardAnimationEvent>()
+        val engine = PowerEngine(
+            state = state,
+            onBroadcastState = {},
+            onBroadcastAnimation = { animations += it },
+            onLogEvent = {},
+            rollDie = { 6 }
+        )
+
+        engine.handleRoll(roller.id)
+
+        assertEquals(2, animations.size)
+        val lackeyMovements = animations.first().movements
+        val rollerMovements = animations.last().movements
+        org.junit.Assert.assertTrue(lackeyMovements.isNotEmpty())
+        org.junit.Assert.assertTrue(rollerMovements.isNotEmpty())
+        org.junit.Assert.assertTrue(lackeyMovements.all { it.playerId == lackey.id && it.cause == "LACKEY" })
+        org.junit.Assert.assertTrue(rollerMovements.all { it.playerId == roller.id && it.cause == "DICE" })
+        org.junit.Assert.assertTrue(animations[0].seqId < animations[1].seqId)
+        org.junit.Assert.assertTrue(lackeyMovements.last().sequence < rollerMovements.first().sequence)
     }
 
 }
