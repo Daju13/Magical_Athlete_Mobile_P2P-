@@ -370,7 +370,8 @@ class PowerEngineTest {
             listOf(
                 centaur.id to (10 to 11),
                 centaur.id to (11 to 12),
-                target.id to (12 to 10),
+                target.id to (12 to 11),
+                target.id to (11 to 10),
                 centaur.id to (12 to 13)
             ),
             movements.map { it.playerId to (it.fromSpace to it.toSpace) }
