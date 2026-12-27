@@ -152,6 +152,30 @@ class PowerEngineTest {
     }
 
     @Test
+    fun scoocherMovesWhenMagicianUsesAReroll() {
+        val magician = racer("magician", "magician", 0).apply { rerollsLeft = 2 }
+        val scoocher = racer("scoocher", "scoocher", 10)
+        val opponent = racer("opponent", "legs", 20)
+        val state = ServerGameState(
+            phase = "RACING",
+            currentTurnIndex = 0,
+            currentTurnPlayerId = magician.id,
+            players = mutableListOf(magician, scoocher, opponent)
+        )
+        val rolls = listOf(2, 5).iterator()
+        val engine = PowerEngine(
+            state, {}, {}, {},
+            rollDie = { check(rolls.hasNext()); rolls.next() }
+        )
+
+        engine.handleRoll(magician.id)
+        engine.handleRoll(magician.id, isReroll = true)
+
+        assertEquals(11, scoocher.position)
+        assertEquals(5, magician.pendingRoll)
+    }
+
+    @Test
     fun dicemongerGrantsOneRerollAndMovesWhenAnotherPlayerUsesIt() {
         val current = racer("current", "legs")
         val dicemonger = racer("dicemonger", "dicemonger", 10)
