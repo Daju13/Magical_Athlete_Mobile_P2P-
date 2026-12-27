@@ -329,6 +329,15 @@ class PowerEngine(
                 var skipped = 0
                 while (player.position in 0..finishLine &&
                     getActivePlayers().any { it.id != player.id && it.position == player.position }) {
+                    // Leaptoad still passes occupied spaces: Banana reacts even
+                    // though Leaptoad does not stop on the occupied house.
+                    getActivePlayers()
+                        .filter { it.id != player.id && it.position == player.position && hasPower(it, "banana") }
+                        .forEach { banana ->
+                            trippedByBanana = true
+                            emitLogEvent("🍌 ${player.name} pulou sobre a Banana (${banana.name}) e vai cair ao terminar o movimento!")
+                            notifyPowerTriggered(banana.id, "Banana")
+                        }
                     val skippedTo = player.position + step
                     if (skippedTo !in 0..finishLine) break
                     skipped++
