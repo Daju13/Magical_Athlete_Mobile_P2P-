@@ -85,6 +85,8 @@ class PowerEngine(
         val effId = getEffectiveId(player) ?: return false
         if (effId == powerId) return true
         if (effId != "copycat" || player == null) return false
+        // Copycat never inherits powers whose card timing is "before my race".
+        if (powerId in setOf("egg", "sisyphus", "twin")) return false
         if (!resolvingCopycats.add(player.id)) return false
 
         val leaders = getLeaders()
@@ -177,7 +179,7 @@ class PowerEngine(
                 val intruders = active.filter { it.id != baby.id && it.position == baby.position }
                 for (intruder in intruders) {
                     val oldPos = intruder.position
-                    setPlayerPosition(intruder, max(0, intruder.position - 1), "HUGE_BABY")
+                    setPlayerPosition(intruder, max(0, intruder.position - 1), "FORCED_HUGE_BABY")
                     if (intruder.position != oldPos) {
                         emitLogEvent("👶 Huge Baby não divide espaço! ${intruder.name} foi para a casa ${intruder.position}!")
                         notifyPowerTriggered(baby.id, "Huge Baby")
@@ -191,7 +193,7 @@ class PowerEngine(
     fun warpPlayer(player: ServerPlayer, targetPos: Int, sourceLabel: String = "WARP") {
         if (player.eliminated || player.finishedRank != null) return
         val finishLine = state.trackLength
-        setPlayerPosition(player, targetPos.coerceIn(0, finishLine), sourceLabel)
+        setPlayerPosition(player, targetPos.coerceIn(0, finishLine), "WARP_$sourceLabel")
         enforceHugeBabyRule()
         if (!checkFinishers() && player.position in 1 until finishLine) {
             resolveLandingEffects(player)
@@ -348,7 +350,7 @@ class PowerEngine(
                     }
                     if (hasPower(player, "centaur")) {
                         val before = other.position
-                        setPlayerPosition(other, max(0, other.position - 2), "CENTAUR")
+                        movePlayer(other, -2, isMainMove = false, source = "CENTAUR")
                         if (other.position != before) {
                             emitLogEvent("🐴 Centaur (${player.name}) acertou ${other.name} (move -2)!")
                             notifyPowerTriggered(player.id, "Centaur")
@@ -857,7 +859,7 @@ class PowerEngine(
                 emitLogEvent(msg)
                 for (iw in inchworms) {
                     notifyPowerTriggered(iw.id, "Inchworm")
-                    movePlayer(iw, 1, ignoreLandingTriggers = true, source = "INCHWORM")
+                    movePlayer(iw, 1, ignoreLandingTriggers = false, source = "INCHWORM")
                 }
                 val overridden = checkSkipperOnOne(player)
                 endTurnChecks(player)
@@ -1051,8 +1053,8 @@ class PowerEngine(
                     val targetPos = target.position
                     // Flip Flop is a simultaneous warp: neither racer passes through
                     // the other, but both resolve powers that care about stopping.
-                    setPlayerPosition(player, targetPos, "FLIP_FLOP")
-                    setPlayerPosition(target, myPos, "FLIP_FLOP")
+                    setPlayerPosition(player, targetPos, "WARP_FLIP_FLOP")
+                    setPlayerPosition(target, myPos, "WARP_FLIP_FLOP")
                     val msg = "🔄 Flip Flop (${player.name}) trocou de casa com ${target.name}!"
                     emitLogEvent(msg)
                     notifyPowerTriggered(player.id, "Flip Flop")
