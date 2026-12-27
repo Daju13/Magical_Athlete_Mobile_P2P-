@@ -622,6 +622,16 @@ class PowerEngine(
             val msg = "🥳 Party Animal (${player.name}) moveu os outros corredores 1 casa em sua direção!"
             emitLogEvent(msg)
             notifyPowerTriggered(player.id, "Party Animal")
+
+            // Party Animal's group movement is simultaneous, but each racer that
+            // finishes moving still stops on its destination and resolves landing powers.
+            val movedIds = destinations.keys.toSet()
+            getPlayersInTurnOrder(player.id)
+                .filter { it.id in movedIds && !it.eliminated && it.finishedRank == null }
+                .forEach { movedRacer ->
+                    if (state.phase == "RACING") resolveLandingEffects(movedRacer)
+                }
+
             enforceHugeBabyRule()
             checkFinishers()
             emitBoardAnimation(fromPos, null, player.name, msg)
