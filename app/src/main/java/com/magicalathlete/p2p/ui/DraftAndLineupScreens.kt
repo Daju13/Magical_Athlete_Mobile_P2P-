@@ -19,6 +19,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import android.view.HapticFeedbackConstants
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -35,14 +38,19 @@ fun DraftScreen(
     onPickRunner: (String) -> Unit
 ) {
     val activePicker = publicState.players.find { it.id == publicState.currentDraftPlayerId }
+    val view = LocalView.current
+    LaunchedEffect(playerState.isMyDraftTurn) {
+        if (playerState.isMyDraftTurn) {
+            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        }
+    }
+    val otherPlayers = publicState.players.filter { it.id != playerState.playerId && it.draftedRunners.isNotEmpty() }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MagicalPalette.Ink)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+    Box(Modifier.fillMaxSize().background(MagicalPalette.Ink)) {
+      Column(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
+      ) {
         MagicalText(
             text = "Draft • Rodada ${publicState.draftRound}/4",
             color = MagicalPalette.Yellow,
@@ -84,6 +92,27 @@ fun DraftScreen(
                 }
             }
         }
+      }
+
+      if (otherPlayers.isNotEmpty()) {
+          Surface(
+              modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).widthIn(max = 190.dp),
+              color = Color(0xEE172126),
+              shape = RoundedCornerShape(10.dp),
+              border = BorderStroke(1.dp, MagicalPalette.Yellow),
+              shadowElevation = 6.dp
+          ) {
+              Column(Modifier.padding(horizontal = 9.dp, vertical = 7.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                  MagicalText("ESCOLHAS DOS OUTROS", color = MagicalPalette.Yellow, fontSize = 8.sp, fontWeight = FontWeight.Black)
+                  otherPlayers.forEach { player ->
+                      MagicalText(player.name, color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                      player.draftedRunners.forEach { runner ->
+                          MagicalText("\${runner.icon} \${runner.name}", color = Color(0xFFCBD5E1), fontSize = 8.sp, maxLines = 1)
+                      }
+                  }
+              }
+          }
+      }
     }
 }
 
