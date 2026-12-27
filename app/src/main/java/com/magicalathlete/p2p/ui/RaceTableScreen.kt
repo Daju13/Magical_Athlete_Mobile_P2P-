@@ -115,6 +115,13 @@ fun RaceTableScreen(
     }
 
     val animatedPositions = remember { mutableStateMapOf<String, Float>() }
+    // The server withholds its new PUBLIC_STATE until every client ACKs the
+    // completed animation. Keep the locally animated targets until that newer
+    // authoritative snapshot catches up, instead of briefly restoring old
+    // positions when animationEvent is cleared locally for the ACK.
+    var pendingAuthoritativePositions by remember(publicState.raceNumber) {
+        mutableStateOf<Map<String, Int>?>(null)
+    }
     // Seed authoritative animation origins during composition commit, before the
     // first frame can draw the stale snapshot positions for this new event.
     var seededAnimationSeq by remember { mutableStateOf<Long?>(null) }
@@ -154,9 +161,18 @@ fun RaceTableScreen(
     var demoRollRequested by remember { mutableStateOf(false) }
 
     if (!arMode) {
-        LaunchedEffect(publicState.players.map { it.id to it.position }, animationEvent?.seqId, publicState.isAnimating) {
+        LaunchedEffect(
+            publicState.players.map { it.id to it.position },
+            animationEvent?.seqId,
+            publicState.isAnimating,
+            pendingAuthoritativePositions
+        ) {
             if (animationEvent == null && !publicState.isAnimating) {
-                publicState.players.forEach { animatedPositions[it.id] = it.position.toFloat() }
+                val pendingTargets = pendingAuthoritativePositions
+                if (hasAuthoritativePositionsCaughtUp(pendingTargets, publicState.players)) {
+                    publicState.players.forEach { animatedPositions[it.id] = it.position.toFloat() }
+                    pendingAuthoritativePositions = null
+                }
             }
         }
     }
@@ -236,6 +252,14 @@ fun RaceTableScreen(
                 val start = event.fromPositions[id] ?: target
                 if (target >= 30 && start < 30) audioManager.play(GameSound.RUNNER_FINISH)
             }
+            // Preserve the final positions after the local animation ends. The
+            // server's authoritative snapshot is sent only after it receives all
+            // animation ACKs, so the current publicState can still be one turn old.
+            val finalAnimationPositions = event.toPositions.ifEmpty {
+                event.movements.sortedBy { it.sequence }
+                    .associate { it.playerId to it.toSpace }
+            }
+            pendingAuthoritativePositions = finalAnimationPositions.takeIf { it.isNotEmpty() }
             delay(650)
             displayedDie = 0
             onAnimationFinished()
