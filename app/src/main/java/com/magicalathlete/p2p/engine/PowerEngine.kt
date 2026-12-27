@@ -806,6 +806,8 @@ class PowerEngine(
         if (isReroll) {
             if (player.rerollsLeft <= 0) return
             player.rerollsLeft--
+            // Magician's reroll is a power activation and therefore triggers Scoocher.
+            if (hasPower(player, "magician")) notifyPowerTriggered(player.id, "Magician")
             val dicemongers = getPlayersInTurnOrder(player.id).filter { it.id != player.id && hasPower(it, "dicemonger") }
             for (dm in dicemongers) {
                 emitLogEvent("🎲 Dicemonger (${dm.name}) ganhou +1 casa pela rerrolagem de ${player.name}!")
