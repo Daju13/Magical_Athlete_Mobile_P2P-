@@ -344,6 +344,26 @@ class PowerEngineTest {
     }
 
     @Test
+    fun suckerfishFollowTriggersScoocher() {
+        val suckerfish = racer("suckerfish", "suckerfish", 6)
+        val moving = racer("moving", "legs", 6)
+        val scoocher = racer("scoocher", "scoocher", 10)
+        val other = racer("other", "hare", 20)
+        val state = ServerGameState(
+            phase = "RACING",
+            currentTurnIndex = 1,
+            currentTurnPlayerId = moving.id,
+            players = mutableListOf(suckerfish, moving, scoocher, other)
+        )
+        val engine = PowerEngine(state, {}, {}, {}, rollDie = { 2 })
+
+        engine.movePlayer(moving, 3)
+
+        assertEquals(9, suckerfish.position)
+        assertEquals(11, scoocher.position)
+    }
+
+    @Test
     fun partyAnimalPullsAllOtherRacersTowardItsSpaceSimultaneously() {
         val party = racer("party", "party_animal", 5)
         val behind = racer("behind", "legs", 3)
