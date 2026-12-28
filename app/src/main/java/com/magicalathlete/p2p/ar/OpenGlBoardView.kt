@@ -39,6 +39,11 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
 
     fun diagnostics(): String = boardRenderer.diagnostics()
 
+    /** Selects the same track used by the 2D race screen (odd=Mild Mile, even=Wild Wilds). */
+    fun updateBoardTrack(raceNumber: Int) {
+        queueEvent { boardRenderer.setBoardTrack(raceNumber) }
+    }
+
     /** Replace the rendered runners with the latest authoritative 2D placements. */
     fun updateRunners(placements: List<ArRunnerPlacement>) {
         val snapshot = placements.toList()
@@ -74,6 +79,7 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
         private var uvBuffer = 0
         private var indexBuffer = 0
         private var indexCount = 0
+        private var currentRaceNumber = 1
         private var boardTopSurfaceY = 0f
         private var boardSpaces: List<BoardSpaceTransform> = emptyList()
         private data class RunnerTexture(
@@ -111,17 +117,39 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
             uvHandle = GLES20.glGetAttribLocation(program, "aUv")
             mvpHandle = GLES20.glGetUniformLocation(program, "uMvp")
             textureHandle = GLES20.glGetUniformLocation(program, "uTexture")
-            loadBoard()
+            loadBoard(currentRaceNumber)
             Log.i(TAG, "OpenGL renderer initialized: $assetStatus")
         }
 
-        private fun loadBoard() {
+        fun setBoardTrack(raceNumber: Int) {
+            val normalizedRace = raceNumber.coerceAtLeast(1)
+            if (normalizedRace == currentRaceNumber && indexCount > 0 && textureId != 0) return
+            currentRaceNumber = normalizedRace
+            releaseBoardResources()
+            loadBoard(normalizedRace)
+        }
+
+        private fun releaseBoardResources() {
+            if (textureId != 0) GLES20.glDeleteTextures(1, intArrayOf(textureId), 0)
+            val buffers = intArrayOf(vertexBuffer, uvBuffer, indexBuffer).filter { it != 0 }.toIntArray()
+            if (buffers.isNotEmpty()) GLES30.glDeleteBuffers(buffers.size, buffers, 0)
+            textureId = 0
+            vertexBuffer = 0
+            uvBuffer = 0
+            indexBuffer = 0
+            indexCount = 0
+            boardSpaces = emptyList()
+            boardTopSurfaceY = 0f
+        }
+
+        private fun loadBoard(raceNumber: Int) {
+            val isWildTrack = raceNumber % 2 == 0
+            val glbPath = if (isWildTrack) WILD_WILDS_GLB else MILD_MILE_GLB
             try {
-                val asset = GlbBoardAsset.load(context, BOARD_ASSET_PATH)
+                val asset = GlbBoardAsset.load(context, glbPath)
                 boardTopSurfaceY = asset.topSurfaceY
                 boardSpaces = asset.spaces
                 require(boardSpaces.size == 31) { "Expected 31 board spaces, found ${boardSpaces.size}" }
-                // Board geometry needs position, UV and element-index GPU buffers.
                 val buffers = IntArray(3)
                 GLES30.glGenBuffers(3, buffers, 0)
                 vertexBuffer = buffers[0]
@@ -130,35 +158,96 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
                 uploadFloatBuffer(GLES30.GL_ARRAY_BUFFER, vertexBuffer, asset.positions)
                 uploadFloatBuffer(GLES30.GL_ARRAY_BUFFER, uvBuffer, asset.uvs)
                 val indexData = ByteBuffer.allocateDirect(asset.indices.size * 2)
-                    .order(ByteOrder.nativeOrder()).asShortBuffer().apply {
-                        put(asset.indices)
-                        position(0)
-                    }
+                    .order(ByteOrder.nativeOrder()).asShortBuffer().apply { put(asset.indices); position(0) }
                 GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, indexBuffer)
-                GLES30.glBufferData(
-                    GLES30.GL_ELEMENT_ARRAY_BUFFER, asset.indices.size * 2,
-                    indexData, GLES30.GL_STATIC_DRAW
-                )
+                GLES30.glBufferData(GLES30.GL_ELEMENT_ARRAY_BUFFER, asset.indices.size * 2, indexData, GLES30.GL_STATIC_DRAW)
                 indexCount = asset.indices.size
                 val bitmap = BitmapFactory.decodeByteArray(asset.textureBytes, 0, asset.textureBytes.size)
                     ?: error("Embedded board PNG decode failed")
-                val texture = IntArray(1)
-                GLES20.glGenTextures(1, texture, 0)
-                textureId = texture[0]
-                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textureId)
-                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR_MIPMAP_LINEAR)
-                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
-                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
-                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
-                GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bitmap, 0)
-                GLES20.glGenerateMipmap(GLES20.GL_TEXTURE_2D)
-                bitmap.recycle()
-                assetStatus = "GLB OK: ${asset.positions.size / 3} vértices, ${indexCount / 3} triângulos, ${boardSpaces.size} empties carregados, textura carregada"
+                createBoardTexture(bitmap)
+                assetStatus = "${if (isWildTrack) "Wild Wilds" else "Mild Mile"} 3D: ${asset.positions.size / 3} vértices, ${indexCount / 3} triângulos, ${boardSpaces.size} empties"
                 Log.i(TAG, "$assetStatus bounds=[${asset.minBounds.contentToString()}..${asset.maxBounds.contentToString()}]")
             } catch (error: Exception) {
-                assetStatus = "Falha GLB: ${error.message}"
-                lastError = assetStatus
-                Log.e(TAG, "Unable to load GLB board", error)
+                Log.w(TAG, "3D board unavailable for race $raceNumber ($glbPath); using matching PNG fallback", error)
+                runCatching { loadBoardPngFallback(isWildTrack) }
+                    .onFailure { fallbackError ->
+                        assetStatus = "Falha GLB/PNG: ${fallbackError.message}"
+                        lastError = assetStatus
+                        Log.e(TAG, "Unable to load 3D or PNG board", fallbackError)
+                    }
+            }
+        }
+
+        private fun createBoardTexture(bitmap: android.graphics.Bitmap) {
+            val texture = IntArray(1)
+            GLES20.glGenTextures(1, texture, 0)
+            check(texture[0] != 0) { "Board texture allocation failed" }
+            textureId = texture[0]
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textureId)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR_MIPMAP_LINEAR)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+            GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bitmap, 0)
+            GLES20.glGenerateMipmap(GLES20.GL_TEXTURE_2D)
+            bitmap.recycle()
+        }
+
+        /**
+         * PNG fallback uses the same 2D track layout and logical-space numbering.
+         * It is a flat textured plane in the GLB coordinate convention (+Y up, +Z to artwork top).
+         */
+        private fun loadBoardPngFallback(isWildTrack: Boolean) {
+            val pngPath = if (isWildTrack) WILD_WILDS_PNG else MILD_MILE_PNG
+            val bitmap = context.assets.open(pngPath).use { BitmapFactory.decodeStream(it) }
+                ?: error("Unable to decode $pngPath")
+            val halfWidth = BOARD_WIDTH_METERS * 0.5f
+            val halfDepth = BOARD_WIDTH_METERS * (BOARD_ART_HEIGHT / BOARD_ART_WIDTH) * 0.5f
+            val positions = floatArrayOf(
+                -halfWidth, 0f, halfDepth,
+                 halfWidth, 0f, halfDepth,
+                -halfWidth, 0f, -halfDepth,
+                 halfWidth, 0f, -halfDepth
+            )
+            val uvs = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f, 1f, 1f)
+            val indices = shortArrayOf(0, 2, 1, 1, 2, 3)
+            val buffers = IntArray(3)
+            GLES30.glGenBuffers(3, buffers, 0)
+            check(buffers.none { it == 0 }) { "Fallback board VBO allocation failed" }
+            vertexBuffer = buffers[0]
+            uvBuffer = buffers[1]
+            indexBuffer = buffers[2]
+            uploadFloatBuffer(GLES30.GL_ARRAY_BUFFER, vertexBuffer, positions)
+            uploadFloatBuffer(GLES30.GL_ARRAY_BUFFER, uvBuffer, uvs)
+            val indexData = ByteBuffer.allocateDirect(indices.size * 2)
+                .order(ByteOrder.nativeOrder()).asShortBuffer().apply { put(indices); position(0) }
+            GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, indexBuffer)
+            GLES30.glBufferData(GLES30.GL_ELEMENT_ARRAY_BUFFER, indices.size * 2, indexData, GLES30.GL_STATIC_DRAW)
+            indexCount = indices.size
+            boardTopSurfaceY = 0f
+            boardSpaces = fallbackBoardSpaces()
+            createBoardTexture(bitmap)
+            assetStatus = "${if (isWildTrack) "Wild Wilds" else "Mild Mile"} PNG fallback: 31 posições 2D mapeadas"
+            Log.i(TAG, assetStatus)
+        }
+
+        private fun fallbackBoardSpaces(): List<BoardSpaceTransform> {
+            val centers = buildList {
+                add(205f to 102f)
+                for (i in 0 until 12) add((456.5f + i * 117.55f) to 102.5f)
+                add(1749.5f to 222f)
+                add(1749.5f to 344f)
+                for (i in 0 until 15) add((1749.5f - i * 117.5f) to 464f)
+                add(104.5f to 303f)
+            }
+            return centers.mapIndexed { index, point ->
+                val matrix = FloatArray(16)
+                Matrix.setIdentityM(matrix, 0)
+                matrix[12] = (point.first / BOARD_ART_WIDTH - 0.5f) * BOARD_WIDTH_METERS
+                matrix[13] = 0f
+                matrix[14] = (0.5f - point.second / BOARD_ART_HEIGHT) *
+                    BOARD_WIDTH_METERS * (BOARD_ART_HEIGHT / BOARD_ART_WIDTH)
+                BoardSpaceTransform(BoardSpaceMapping.nodeName(index), matrix)
             }
         }
 
@@ -544,7 +633,13 @@ class OpenGlBoardView(context: Context) : GLSurfaceView(context) {
         }
 
         companion object {
-            private const val BOARD_ASSET_PATH = "ar/board/mildmile3Dboard.glb"
+            private const val MILD_MILE_GLB = "ar/board/mildmile3Dboard.glb"
+            private const val WILD_WILDS_GLB = "ar/board/wildwilds3Dboard.glb"
+            private const val MILD_MILE_PNG = "board_mildmile.png"
+            private const val WILD_WILDS_PNG = "board_wildwilds.png"
+            private const val BOARD_WIDTH_METERS = 0.42f
+            private const val BOARD_ART_WIDTH = 1852f
+            private const val BOARD_ART_HEIGHT = 566f
             private const val VERTEX_SHADER = """
                 uniform mat4 uMvp;
                 attribute vec3 aPosition;
