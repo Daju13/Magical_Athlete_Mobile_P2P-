@@ -77,6 +77,12 @@ class GameAudioManager(context: Context) {
         preferences.edit().putFloat("movement_volume", value.coerceIn(0f, 1f)).apply()
     }
 
+    fun getWarpVolume(): Float = preferences.getFloat("warp_volume", 0.70f)
+
+    fun setWarpVolume(value: Float) {
+        preferences.edit().putFloat("warp_volume", value.coerceIn(0f, 1f)).apply()
+    }
+
     fun play(sound: GameSound) {
         if (released || !isEnabled()) return
         val sampleId = sounds[sound] ?: return
@@ -85,7 +91,8 @@ class GameAudioManager(context: Context) {
 
         val volume = when (sound) {
             GameSound.DICE_ROLL, GameSound.DICE_RESULT -> getDiceVolume()
-            GameSound.RUNNER_STEP, GameSound.RUNNER_FINISH, GameSound.WARP -> getMovementVolume()
+            GameSound.RUNNER_STEP, GameSound.RUNNER_FINISH -> getMovementVolume()
+            GameSound.WARP -> getWarpVolume()
             GameSound.SPECIAL_POWER, GameSound.GAME_START ->
                 maxOf(getDiceVolume(), getMovementVolume())
         }
