@@ -301,7 +301,6 @@ fun LobbyConnectScreen(
                 }
             }
         }
-        }
     }
 
     if (showBoardPreview) {
@@ -598,45 +597,3 @@ private fun createWifiQrBitmap(ssid: String, passphrase: String): Bitmap? = runC
 private fun randomCode(length: Int): String {
     val alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789"
     val random = SecureRandom()
-    return buildString(length) {
-        repeat(length) { append(alphabet[random.nextInt(alphabet.length)]) }
-    }
-}
-
-@Preview(name = "Lobby - Criar ou entrar", showBackground = true, widthDp = 400, heightDp = 850)
-@Composable
-private fun LobbyConnectScreenPreview() {
-    val context = LocalContext.current
-    val audioManager = remember { GameAudioManager(context) }
-    DisposableEffect(audioManager) { onDispose { audioManager.release() } }
-    MagicalAthleteP2PTheme {
-        LobbyConnectScreen(
-            p2pState = WifiDirectUiState(isSupported = true, statusMessage = "Prévia do estado Wi-Fi Direct"),
-            connectionError = null,
-            networkStatus = "Aguardando conexão",
-            audioManager = audioManager,
-            onCreateHost = { _, _, _ -> },
-            onConnectViaNetwork = { _, _, _ -> }
-        )
-    }
-}
-
-@Preview(name = "Lobby - Sala de espera", showBackground = true, widthDp = 900, heightDp = 500)
-@Composable
-private fun WaitingLobbyScreenPreview() {
-    val context = LocalContext.current
-    val audioManager = remember { GameAudioManager(context) }
-    DisposableEffect(audioManager) { onDispose { audioManager.release() } }
-    val players = PreviewDataFactory.players(4)
-    MagicalAthleteP2PTheme {
-        WaitingLobbyScreen(
-            publicState = PublicGameState(phase = "LOBBY", players = players),
-            isHost = true,
-            groupPassphrase = "MApreview2026",
-            networkName = "DIRECT-MA-DEMO",
-            audioManager = audioManager,
-            onStartGame = {},
-            onBackToHome = {}
-        )
-    }
-}
