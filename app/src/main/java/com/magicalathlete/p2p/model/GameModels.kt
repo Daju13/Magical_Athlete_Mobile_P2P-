@@ -28,7 +28,9 @@ data class PublicPlayerInfo(
     val finishedRank: Int? = null,
     val ready: Boolean = false,
     val isHost: Boolean = false,
-    val displayMode: String = "2D"
+    val displayMode: String = "2D",
+    /** Public draft history, used only while the initial draft is in progress. */
+    val draftedRunners: List<Runner> = emptyList()
 )
 
 @Serializable

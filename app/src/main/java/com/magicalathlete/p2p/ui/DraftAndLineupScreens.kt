@@ -15,10 +15,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import android.content.Context
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -35,14 +43,56 @@ fun DraftScreen(
     onPickRunner: (String) -> Unit
 ) {
     val activePicker = publicState.players.find { it.id == publicState.currentDraftPlayerId }
+    val context = LocalContext.current
+    LaunchedEffect(playerState.isMyDraftTurn) {
+        if (playerState.isMyDraftTurn) {
+            val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                context.getSystemService(VibratorManager::class.java)?.defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+            }
+            if (vibrator?.hasVibrator() == true) {
+                vibrator.vibrate(
+                    VibrationEffect.createOneShot(180L, VibrationEffect.DEFAULT_AMPLITUDE)
+                )
+            }
+        }
+    }
+    val otherPlayers = publicState.players.filter { it.id != playerState.playerId }
+    val observedDraftPicks = remember { mutableStateOf<Map<String, Set<String>>?>(null) }
+    val latestPickNotification = remember { mutableStateOf<Pair<String, Runner>?>(null) }
+    val draftPickSignature = otherPlayers.associate { player ->
+        player.id to player.draftedRunners.map { it.id }.toSet()
+    }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MagicalPalette.Ink)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+    LaunchedEffect(draftPickSignature) {
+        val previous = observedDraftPicks.value
+        if (previous != null) {
+            val newPick = otherPlayers.firstNotNullOfOrNull { player ->
+                val addedRunner = player.draftedRunners.firstOrNull { runner ->
+                    runner.id !in (previous[player.id] ?: emptySet())
+                }
+                addedRunner?.let { player.name to it }
+            }
+            if (newPick != null) latestPickNotification.value = newPick
+        }
+        observedDraftPicks.value = draftPickSignature
+    }
+
+    LaunchedEffect(latestPickNotification.value) {
+        val notification = latestPickNotification.value ?: return@LaunchedEffect
+        delay(5_000)
+        if (latestPickNotification.value == notification) {
+            latestPickNotification.value = null
+        }
+    }
+
+    Box(Modifier.fillMaxSize().background(MagicalPalette.Ink)) {
+      Column(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
+      ) {
         MagicalText(
             text = "Draft • Rodada ${publicState.draftRound}/4",
             color = MagicalPalette.Yellow,
@@ -84,6 +134,22 @@ fun DraftScreen(
                 }
             }
         }
+      }
+
+      latestPickNotification.value?.let { (playerName, runner) ->
+          Surface(
+              modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).widthIn(max = 190.dp),
+              color = Color(0xEE172126),
+              shape = RoundedCornerShape(10.dp),
+              border = BorderStroke(1.dp, MagicalPalette.Yellow),
+              shadowElevation = 6.dp
+          ) {
+              Column(Modifier.padding(horizontal = 9.dp, vertical = 7.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                  MagicalText("${playerName} escolheu", color = MagicalPalette.Yellow, fontSize = 8.sp, fontWeight = FontWeight.Black)
+                  MagicalText("${runner.icon} ${runner.name}", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+              }
+          }
+      }
     }
 }
 

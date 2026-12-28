@@ -10,7 +10,8 @@ enum class GameSound {
     RUNNER_STEP,
     RUNNER_FINISH,
     SPECIAL_POWER,
-    GAME_START
+    GAME_START,
+    WARP
 }
 
 /**
@@ -18,7 +19,7 @@ enum class GameSound {
  *
  * Add custom audio files to app/src/main/res/raw/ using these exact names:
  * dice_roll.wav, dice_result.wav, runner_step.wav, runner_finish.wav,
- * special_power.wav and game_start.wav.
+ * special_power.wav, game_start.wav and warp.wav.
  *
  * WAV and OGG are supported by Android. Missing files are skipped, allowing
  * the project to compile before the user adds the audio assets.
@@ -76,6 +77,12 @@ class GameAudioManager(context: Context) {
         preferences.edit().putFloat("movement_volume", value.coerceIn(0f, 1f)).apply()
     }
 
+    fun getWarpVolume(): Float = preferences.getFloat("warp_volume", 0.70f)
+
+    fun setWarpVolume(value: Float) {
+        preferences.edit().putFloat("warp_volume", value.coerceIn(0f, 1f)).apply()
+    }
+
     fun play(sound: GameSound) {
         if (released || !isEnabled()) return
         val sampleId = sounds[sound] ?: return
@@ -85,6 +92,7 @@ class GameAudioManager(context: Context) {
         val volume = when (sound) {
             GameSound.DICE_ROLL, GameSound.DICE_RESULT -> getDiceVolume()
             GameSound.RUNNER_STEP, GameSound.RUNNER_FINISH -> getMovementVolume()
+            GameSound.WARP -> getWarpVolume()
             GameSound.SPECIAL_POWER, GameSound.GAME_START ->
                 maxOf(getDiceVolume(), getMovementVolume())
         }
