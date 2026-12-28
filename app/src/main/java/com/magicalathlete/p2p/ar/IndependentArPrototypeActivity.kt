@@ -209,6 +209,9 @@ class IndependentArPrototypeActivity : ComponentActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 ArRaceSession.snapshot.collect { snapshot ->
+                    // Keep the AR board track synchronized with the same raceNumber
+                    // used by RaceTableScreen: odd=Mild Mile, even=Wild Wilds.
+                    openGlBoardView.updateBoardTrack(snapshot.publicState.raceNumber)
                     openGlBoardView.updateRunners(
                         ArRaceStateBridge.placements(
                             snapshot.publicState.players,
