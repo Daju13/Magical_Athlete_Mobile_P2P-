@@ -388,6 +388,7 @@ class PowerEngine(
                 if (!follower.eliminated && follower.finishedRank == null &&
                     follower.position == startPos && player.position != follower.position
                 ) {
+                    notifyPowerTriggered(follower.id, "Suckerfish")
                     movePlayer(
                         follower,
                         player.position - follower.position,
@@ -591,6 +592,15 @@ class PowerEngine(
 
             // Party Animal moves the whole field simultaneously. Resolve destinations
             // from the same snapshot so no racer changes another racer's direction.
+            val suckerfishFollowers = pullPlan.flatMap { (moving, _) ->
+                val movingStart = fromPos[moving.id] ?: moving.position
+                getActivePlayers().filter { follower ->
+                    follower.id != moving.id &&
+                        hasPower(follower, "suckerfish") &&
+                        (fromPos[follower.id] ?: follower.position) == movingStart
+                }
+            }.distinctBy { it.id }
+
             val destinations = linkedMapOf<String, Int>()
             pullPlan.forEach { (other, delta) ->
                 if (!other.eliminated && other.finishedRank == null) {
@@ -620,6 +630,12 @@ class PowerEngine(
                 .forEach { movedRacer ->
                     if (state.phase == "RACING") resolveLandingEffects(movedRacer)
                 }
+
+            suckerfishFollowers.forEach { follower ->
+                if (follower.id in movedIds && !follower.eliminated && follower.finishedRank == null) {
+                    notifyPowerTriggered(follower.id, "Suckerfish")
+                }
+            }
 
             enforceHugeBabyRule()
             checkFinishers()
