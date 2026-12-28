@@ -22,8 +22,10 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import android.content.Context
+import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
+import android.os.VibratorManager
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -42,10 +44,19 @@ fun DraftScreen(
 ) {
     val activePicker = publicState.players.find { it.id == publicState.currentDraftPlayerId }
     val context = LocalContext.current
-    LaunchedEffect(publicState.phase, publicState.currentDraftPlayerId, publicState.draftRound) {
-        if (publicState.phase == "DRAFT" && publicState.currentDraftPlayerId == playerState.playerId) {
-            val vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-            vibrator?.vibrate(VibrationEffect.createOneShot(110L, VibrationEffect.DEFAULT_AMPLITUDE))
+    LaunchedEffect(playerState.isMyDraftTurn) {
+        if (playerState.isMyDraftTurn) {
+            val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                context.getSystemService(VibratorManager::class.java)?.defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+            }
+            if (vibrator?.hasVibrator() == true) {
+                vibrator.vibrate(
+                    VibrationEffect.createOneShot(180L, VibrationEffect.DEFAULT_AMPLITUDE)
+                )
+            }
         }
     }
     val otherPlayers = publicState.players.filter { it.id != playerState.playerId }
