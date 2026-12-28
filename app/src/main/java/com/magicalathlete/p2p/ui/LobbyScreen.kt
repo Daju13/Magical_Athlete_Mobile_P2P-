@@ -59,8 +59,8 @@ fun LobbyConnectScreen(
     var showUpdater by remember { mutableStateOf(false) }
     var showBoardPreview by remember { mutableStateOf(false) }
     var showAudioSettings by remember { mutableStateOf(false) }
+    var showArTest by remember { mutableStateOf(false) }
     var playIntroVideo by remember { mutableStateOf(IntroVideoPreferences.isEnabled(context)) }
-    var selectedMode by remember { mutableStateOf("TRADICIONAL") }
 
     val hostSsidValid = Regex("^DIRECT-[A-Za-z0-9]{2}[A-Za-z0-9_-]{0,23}$").matches(hostSsid.trim())
     val hostPassValid = hostPassphrase.length in 8..63 && hostPassphrase.all { it.code in 33..126 }
@@ -136,6 +136,13 @@ fun LobbyConnectScreen(
                         }
                     )
                     DropdownMenuItem(
+                        text = { MagicalText("Modo AR • teste") },
+                        onClick = {
+                            menuExpanded = false
+                            showArTest = true
+                        }
+                    )
+                    DropdownMenuItem(
                         text = { MagicalText("Configurações de áudio") },
                         onClick = {
                             menuExpanded = false
@@ -153,83 +160,6 @@ fun LobbyConnectScreen(
             }
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Button(
-                onClick = { selectedMode = "TRADICIONAL" },
-                modifier = Modifier.weight(1f),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (selectedMode == "TRADICIONAL") MagicalPalette.Yellow else MagicalPalette.Panel
-                )
-            ) {
-                MagicalText(
-                    "TRADICIONAL",
-                    color = if (selectedMode == "TRADICIONAL") MagicalPalette.Ink else Color.White,
-                    fontWeight = FontWeight.Black,
-                    fontSize = 12.sp
-                )
-            }
-            Button(
-                onClick = { selectedMode = "AR" },
-                modifier = Modifier.weight(1f),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (selectedMode == "AR") MagicalPalette.Green else MagicalPalette.Panel
-                )
-            ) {
-                MagicalText(
-                    "MODO AR • TESTE",
-                    color = if (selectedMode == "AR") MagicalPalette.Ink else Color.White,
-                    fontWeight = FontWeight.Black,
-                    fontSize = 12.sp
-                )
-            }
-        }
-
-        if (selectedMode == "AR") {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MagicalPalette.Paper),
-                border = BorderStroke(3.dp, Color.Black),
-                shape = RoundedCornerShape(18.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    MagicalText(
-                        "DEMONSTRAÇÃO AR • TABULEIRO 3D",
-                        color = MagicalPalette.Purple,
-                        fontWeight = FontWeight.Black,
-                        fontSize = 16.sp
-                    )
-                    MagicalText(
-                        "O modo AR utiliza AprilTag 36h11 (ID 0) como referência espacial. Posicione a tag impressa sobre uma superfície plana e mantenha-a visível para a câmera traseira.",
-                        color = MagicalPalette.Ink,
-                        fontSize = 13.sp
-                    )
-                    Button(
-                        onClick = {
-                            context.startActivity(Intent(context, IndependentArPrototypeActivity::class.java))
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = MagicalPalette.Yellow)
-                    ) {
-                        MagicalText(
-                            "INICIAR AR COM APRILTAG",
-                            color = MagicalPalette.Ink,
-                            fontWeight = FontWeight.Black
-                        )
-                    }
-                    MagicalText(
-                        "Use a AprilTag 36h11 ID 0 impressa com área codificada de exatamente 15 × 15 cm. Imprima em tamanho real (100%), sem ajustar à página. A demonstração utiliza CameraX e OpenCV, sem depender de ARCore.",
-                        color = Color(0xFF374151),
-                        fontSize = 11.sp
-                    )
-                }
-            }
-        } else {
         OutlinedTextField(
             value = playerName,
             onValueChange = { playerName = it },
@@ -378,6 +308,10 @@ fun LobbyConnectScreen(
         BoardDemoPreview(onDismiss = { showBoardPreview = false })
     }
 
+    if (showArTest) {
+        ArTestDialog(onDismiss = { showArTest = false })
+    }
+
     if (showAudioSettings) {
         AudioSettingsDialog(audioManager, onDismiss = { showAudioSettings = false })
     }
@@ -399,10 +333,49 @@ fun LobbyConnectScreen(
 
 
 @Composable
+private fun ArTestDialog(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { MagicalText("Modo AR • teste") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                MagicalText(
+                    "O modo AR utiliza AprilTag 36h11 (ID 0) como referência espacial. Posicione a tag impressa sobre uma superfície plana e mantenha-a visível para a câmera traseira.",
+                    color = Color(0xFFCBD5E1),
+                    fontSize = 13.sp
+                )
+                MagicalText(
+                    "Use a AprilTag 36h11 ID 0 impressa com área codificada de exatamente 15 × 15 cm. Imprima em tamanho real (100%), sem ajustar à página. A demonstração utiliza CameraX e OpenCV, sem depender de ARCore.",
+                    color = Color(0xFF94A3B8),
+                    fontSize = 11.sp
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    onDismiss()
+                    context.startActivity(Intent(context, IndependentArPrototypeActivity::class.java))
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = MagicalPalette.Yellow)
+            ) {
+                MagicalText("INICIAR AR COM APRILTAG", color = MagicalPalette.Ink, fontWeight = FontWeight.Black)
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { MagicalText("FECHAR") } },
+        containerColor = MagicalPalette.Panel,
+        titleContentColor = Color.White,
+        textContentColor = Color(0xFFCBD5E1)
+    )
+}
+
+@Composable
 private fun AudioSettingsDialog(audioManager: GameAudioManager, onDismiss: () -> Unit) {
     var enabled by remember { mutableStateOf(audioManager.isEnabled()) }
     var diceVolume by remember { mutableFloatStateOf(audioManager.getDiceVolume()) }
     var movementVolume by remember { mutableFloatStateOf(audioManager.getMovementVolume()) }
+    var warpVolume by remember { mutableFloatStateOf(audioManager.getWarpVolume()) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -425,6 +398,11 @@ private fun AudioSettingsDialog(audioManager: GameAudioManager, onDismiss: () ->
                 Slider(value = movementVolume, onValueChange = {
                     movementVolume = it
                     audioManager.setMovementVolume(it)
+                })
+                MagicalText("Volume do Warp: ${(warpVolume * 100).toInt()}%")
+                Slider(value = warpVolume, onValueChange = {
+                    warpVolume = it
+                    audioManager.setWarpVolume(it)
                 })
                 MagicalText("Os sons atuais são efeitos provisórios originais.", color = Color(0xFF94A3B8), fontSize = 11.sp)
             }
