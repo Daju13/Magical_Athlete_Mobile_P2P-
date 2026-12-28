@@ -598,25 +598,8 @@ class PowerEngine(
                 }
             }
 
-            // Suckerfish may choose whether to follow a racer pulled by Party Animal.
-            // If it shares the moving racer's starting space, suspend its own group-pull
-            // destination until it chooses; otherwise Party Animal would move it before
-            // the optional Suckerfish decision can be presented.
-            val suckerfishChoices = linkedMapOf<ServerPlayer, Int>()
-            pullPlan.forEach { (moving, _) ->
-                val start = fromPos[moving.id] ?: moving.position
-                getActivePlayers().filter { follower ->
-                    follower.id != moving.id &&
-                        hasPower(follower, "suckerfish") &&
-                        (fromPos[follower.id] ?: follower.position) == start
-                }.forEach { follower ->
-                    suckerfishChoices[follower] = destinations[moving.id] ?: moving.position
-                }
-            }
-            suckerfishChoices.keys.forEach { follower ->
-                destinations.remove(follower.id)
-            }
-
+            // Party Animal moves the whole field together. Suckerfish therefore
+            // travels as part of the same group movement, with no separate choice.
             destinations.forEach { (id, destination) ->
                 getPlayer(id)?.let { racer ->
                     if (!racer.eliminated && racer.finishedRank == null) {
@@ -625,18 +608,6 @@ class PowerEngine(
                 }
             }
 
-            suckerfishChoices.forEach { (follower, destination) ->
-                if (follower.pendingPrompt == null && destination != follower.position) {
-                    follower.pendingPrompt = PlayerPrompt(
-                        promptId = "SUCKERFISH_FOLLOW",
-                        title = "🐟 Suckerfish: acompanhar o corredor até a casa $destination?",
-                        choices = listOf(
-                            PromptChoice("SUCKERFISH_FOLLOW_$destination", "🐟 Acompanhar"),
-                            PromptChoice("SUCKERFISH_STAY", "Ficar nesta casa")
-                        )
-                    )
-                }
-            }
             val msg = "🥳 Party Animal (${player.name}) moveu os outros corredores 1 casa em sua direção!"
             emitLogEvent(msg)
             notifyPowerTriggered(player.id, "Party Animal")
