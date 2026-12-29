@@ -147,7 +147,6 @@ fun AppRoot() {
                 is ArRaceAction.PromptChoice -> repository.sendMessage(
                     """{"type":"PROMPT_RESPONSE","choiceId":"${action.choiceId}"}"""
                 )
-                ArRaceAction.AnimationFinished -> repository.clearAnimationAndAck()
                 ArRaceAction.NextRace -> repository.sendMessage("""{"type":"NEXT_RACE"}""")
                 ArRaceAction.ResetLobby -> repository.sendMessage("""{"type":"RESET_LOBBY"}""")
             }
@@ -299,13 +298,10 @@ fun AppRoot() {
                                 playerState = playerState,
                                 publicState = publicState,
                                 animationEvent = activeAnimation,
-                                onAnimationFinished = {
-                                    // In AR mode the visible AR HUD owns the ACK.
-                                    // The background 2D host screen must not release it early.
-                                    if (playerState.displayMode != "AR") {
-                                        repository.clearAnimationAndAck()
-                                    }
-                                },
+                                // The shared 2D animation driver also publishes its
+                                // interpolated positions to the AR OpenGL renderer. It owns
+                                // the ACK only after the same runner movement has completed.
+                                onAnimationFinished = { repository.clearAnimationAndAck() },
                                 onRollDice = { isReroll, doubleRocket, jogLegs ->
                                     repository.sendMessage(
                                         """{"type":"ROLL_DICE","isReroll":$isReroll,"doubleRocket":$doubleRocket,"jogLegs":$jogLegs}"""
