@@ -34,6 +34,7 @@ class EmbeddedGameServer(private val port: Int = 8080) {
     private var resolvingPlayerAction = false
 
     private val state = ServerGameState()
+    @Volatile
     private var stateVersion: Long = 0L
     private val engine = PowerEngine(
         state = state,
@@ -521,9 +522,8 @@ class EmbeddedGameServer(private val port: Int = 8080) {
     }
 
     /**
-     * Publish only the private prompt state while the engine is suspended on an
-     * interactive Suckerfish choice. The shared isAnimating flag stays true so
-     * no unrelated turn command can start while that continuation is pending.
+     * Publish the versioned prompt checkpoint to all clients while the engine is
+     * suspended on a Suckerfish choice. The shared isAnimating flag stays true.
      */
     private suspend fun broadcastPendingPrompt() {
         // Send both prompt display and dismissal before the suspended engine resumes.
