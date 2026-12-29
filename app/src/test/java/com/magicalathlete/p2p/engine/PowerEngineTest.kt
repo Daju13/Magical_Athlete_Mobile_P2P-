@@ -329,7 +329,7 @@ class PowerEngineTest {
     }
 
     @Test
-    fun suckerfishCanChooseToFollowTheWholeMove() {
+    fun suckerfishCanChooseToFollowTheWholeMove() = runBlocking {
         val suckerfish = racer("suckerfish", "suckerfish", 6)
         val moving = racer("moving", "legs", 6)
         val other = racer("other", "hare", 20)
@@ -341,19 +341,24 @@ class PowerEngineTest {
         )
         val engine = PowerEngine(state, {}, {}, {}, rollDie = { 2 })
 
-        runBlocking { engine.movePlayer(moving, 3) }
+        val movement = async { engine.movePlayer(moving, 3) }
+        yield()
 
         assertEquals(9, moving.position)
         assertEquals(6, suckerfish.position)
         assertEquals("SUCKERFISH_FOLLOW", suckerfish.pendingPrompt?.promptId)
+        org.junit.Assert.assertFalse(movement.isCompleted)
+        org.junit.Assert.assertTrue(
+            engine.submitPendingPromptResponse(suckerfish.id, "SUCKERFISH_FOLLOW_9")
+        )
+        movement.await()
 
-        runBlocking { engine.handleAction(suckerfish.id, "SUCKERFISH_FOLLOW_9") }
         assertEquals(9, suckerfish.position)
         assertEquals(null, suckerfish.pendingPrompt)
     }
 
     @Test
-    fun suckerfishCanChooseToStayWithoutMovingOrTriggeringArrivalEffects() {
+    fun suckerfishCanChooseToStayWithoutMovingOrTriggeringArrivalEffects() = runBlocking {
         val suckerfish = racer("suckerfish", "suckerfish", 6)
         val moving = racer("moving", "legs", 6)
         val other = racer("other", "hare", 20)
@@ -365,15 +370,19 @@ class PowerEngineTest {
         )
         val engine = PowerEngine(state, {}, {}, {}, rollDie = { 2 })
 
-        runBlocking { engine.movePlayer(moving, 3) }
-        runBlocking { engine.handleAction(suckerfish.id, "SUCKERFISH_STAY") }
+        val movement = async { engine.movePlayer(moving, 3) }
+        yield()
+        assertEquals("SUCKERFISH_FOLLOW", suckerfish.pendingPrompt?.promptId)
+        org.junit.Assert.assertFalse(movement.isCompleted)
+        org.junit.Assert.assertTrue(engine.submitPendingPromptResponse(suckerfish.id, "SUCKERFISH_STAY"))
+        movement.await()
 
         assertEquals(6, suckerfish.position)
         assertEquals(null, suckerfish.pendingPrompt)
     }
 
     @Test
-    fun suckerfishFollowTriggersScoocher() {
+    fun suckerfishFollowTriggersScoocher() = runBlocking {
         val suckerfish = racer("suckerfish", "suckerfish", 6)
         val moving = racer("moving", "legs", 6)
         val scoocher = racer("scoocher", "scoocher", 10)
@@ -386,11 +395,15 @@ class PowerEngineTest {
         )
         val engine = PowerEngine(state, {}, {}, {}, rollDie = { 2 })
 
-        runBlocking { engine.movePlayer(moving, 3) }
+        val movement = async { engine.movePlayer(moving, 3) }
+        yield()
         assertEquals(6, suckerfish.position)
         assertEquals("SUCKERFISH_FOLLOW", suckerfish.pendingPrompt?.promptId)
-
-        runBlocking { engine.handleAction(suckerfish.id, "SUCKERFISH_FOLLOW_9") }
+        org.junit.Assert.assertFalse(movement.isCompleted)
+        org.junit.Assert.assertTrue(
+            engine.submitPendingPromptResponse(suckerfish.id, "SUCKERFISH_FOLLOW_9")
+        )
+        movement.await()
 
         assertEquals(9, suckerfish.position)
         assertEquals(11, scoocher.position)
@@ -419,7 +432,7 @@ class PowerEngineTest {
     }
 
     @Test
-    fun partyAnimalPullCarriesSuckerfishWithItsMovingRacer() {
+    fun partyAnimalPullCarriesSuckerfishWithItsMovingRacer() = runBlocking {
         val party = racer("party", "party_animal", 5)
         val moving = racer("moving", "legs", 3)
         val suckerfish = racer("suckerfish", "suckerfish", 3)
@@ -431,13 +444,18 @@ class PowerEngineTest {
         )
         val engine = PowerEngine(state, {}, {}, {}, rollDie = { 4 })
 
-        runBlocking { engine.startTurn(party.id) }
+        val turnStart = async { engine.startTurn(party.id) }
+        yield()
 
         assertEquals(4, moving.position)
         assertEquals(3, suckerfish.position)
         assertEquals("SUCKERFISH_FOLLOW", suckerfish.pendingPrompt?.promptId)
+        org.junit.Assert.assertFalse(turnStart.isCompleted)
+        org.junit.Assert.assertTrue(
+            engine.submitPendingPromptResponse(suckerfish.id, "SUCKERFISH_FOLLOW_4")
+        )
+        turnStart.await()
 
-        runBlocking { engine.handleAction(suckerfish.id, "SUCKERFISH_FOLLOW_4") }
         assertEquals(4, suckerfish.position)
         assertEquals(null, suckerfish.pendingPrompt)
     }
