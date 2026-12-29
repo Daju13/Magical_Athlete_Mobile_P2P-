@@ -30,6 +30,7 @@ class EmbeddedGameServer(private val port: Int = 8080) {
     private val sessions = ConcurrentHashMap<String, DefaultWebSocketServerSession>()
     private val commandMutex = Mutex()
     private val animationAckBarrier = AnimationAckBarrier(timeoutMillis = 30_000L)
+    @Volatile
     private var resolvingPlayerAction = false
 
     private val state = ServerGameState()
@@ -103,7 +104,11 @@ class EmbeddedGameServer(private val port: Int = 8080) {
             return
         }
 
+        // Never queue a second action behind an in-flight resolution.
+        if (resolvingPlayerAction) return
+
         commandMutex.withLock {
+        if (resolvingPlayerAction) return@withLock
         when (cmd.type) {
             "REGISTER_PLAYER" -> {
                 val cleanName = (cmd.name ?: "Jogador").trim().ifBlank { "Jogador" }
