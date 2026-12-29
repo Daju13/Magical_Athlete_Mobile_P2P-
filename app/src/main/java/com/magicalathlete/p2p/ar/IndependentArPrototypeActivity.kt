@@ -313,7 +313,9 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                                 playerState = snapshot.playerState,
                                 publicState = snapshot.publicState,
                                 animationEvent = snapshot.animationEvent,
-                                onAnimationFinished = {},
+                                onAnimationFinished = {
+                                    ArRaceSession.dispatch(ArRaceAction.AnimationFinished)
+                                },
                                 onRollDice = { reroll, doubleRocket, jogLegs ->
                                     ArRaceSession.dispatch(
                                         ArRaceAction.RollDice(reroll, doubleRocket, jogLegs)
