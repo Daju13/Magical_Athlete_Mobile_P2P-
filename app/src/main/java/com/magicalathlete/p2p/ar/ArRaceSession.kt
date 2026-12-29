@@ -33,6 +33,7 @@ sealed interface ArRaceAction {
         val jogLegs: Boolean
     ) : ArRaceAction
     data class PromptChoice(val choiceId: String) : ArRaceAction
+    data object AnimationFinished : ArRaceAction
     data object NextRace : ArRaceAction
     data object ResetLobby : ArRaceAction
 }
