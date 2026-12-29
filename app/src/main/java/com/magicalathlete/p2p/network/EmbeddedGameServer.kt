@@ -353,6 +353,7 @@ class EmbeddedGameServer(private val port: Int = 8080) {
         engine.resetRaceEffects()
         val starterIdx = state.nextRaceStarterIndex.coerceIn(0, (state.players.size - 1).coerceAtLeast(0))
         state.currentTurnIndex = starterIdx
+        state.currentTurnPlayerId = state.players.getOrNull(starterIdx)?.id
         addLog("🚦 Largada autorizada para a Corrida ${state.raceNumber}!")
 
         // The last lineup selection can trigger an animation inside startTurn()
