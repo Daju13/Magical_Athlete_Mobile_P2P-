@@ -185,6 +185,7 @@ class PowerEngine(
                 if (pendingPromptWaiter === waiter) pendingPromptWaiter = null
             }
             player.pendingPrompt = null
+            onBroadcastInteractivePrompt()
         }
     }
 
