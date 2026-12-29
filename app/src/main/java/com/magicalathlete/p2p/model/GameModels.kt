@@ -95,7 +95,9 @@ data class BoardAnimationEvent(
     val fromPositions: Map<String, Int> = emptyMap(),
     val toPositions: Map<String, Int> = emptyMap(),
     /** Ordered authoritative position changes; empty on legacy clients/events. */
-    val movements: List<RunnerMovementEvent> = emptyList()
+    val movements: List<RunnerMovementEvent> = emptyList(),
+    /** Explicit continuation stage for the authoritative resolution state machine. */
+    val resolutionStage: String = "MOVEMENT"
 )
 
 @Serializable

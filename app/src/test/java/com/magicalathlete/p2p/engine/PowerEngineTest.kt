@@ -4,6 +4,10 @@ import com.magicalathlete.p2p.model.Runner
 import com.magicalathlete.p2p.model.RunnersPool
 import com.magicalathlete.p2p.model.ServerGameState
 import com.magicalathlete.p2p.model.ServerPlayer
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -47,7 +51,7 @@ class PowerEngineTest {
             onLogEvent = {},
             rollDie = { check(rolls.hasNext()) { "Unexpected extra die roll" }; rolls.next() }
         )
-        engine.handleRoll(current.id, doubleRocket = doubleRocket, jogLegs = jogLegs)
+        runBlocking { engine.handleRoll(current.id, doubleRocket = doubleRocket, jogLegs = jogLegs) }
         return state
     }
 
@@ -102,17 +106,17 @@ class PowerEngineTest {
             rollDie = { check(rolls.hasNext()); rolls.next() }
         )
 
-        engine.handleRoll(magician.id)
+        runBlocking { engine.handleRoll(magician.id) }
         assertEquals(0, magician.position)
         assertEquals(2, magician.pendingRoll)
         assertEquals(2, magician.rerollsLeft)
 
-        engine.handleRoll(magician.id, isReroll = true)
+        runBlocking { engine.handleRoll(magician.id, isReroll = true) }
         assertEquals(0, magician.position)
         assertEquals(5, magician.pendingRoll)
         assertEquals(1, magician.rerollsLeft)
 
-        engine.handleAction(magician.id, "ACCEPT_ROLL")
+        runBlocking { engine.handleAction(magician.id, "ACCEPT_ROLL") }
         assertEquals(5, magician.position)
         assertEquals(null, magician.pendingRoll)
         assertEquals(0, magician.rerollsLeft)
@@ -138,14 +142,14 @@ class PowerEngineTest {
             rollDie = { check(rolls.hasNext()); rolls.next() }
         )
 
-        engine.handleRoll(magician.id)
+        runBlocking { engine.handleRoll(magician.id) }
         assertEquals(1, magician.pendingRoll)
-        engine.handleRoll(magician.id, isReroll = true)
+        runBlocking { engine.handleRoll(magician.id, isReroll = true) }
         assertEquals(4, magician.pendingRoll)
         assertEquals(1, magician.rerollsLeft)
         assertEquals(0, magician.position)
 
-        engine.handleRoll(magician.id, isReroll = true)
+        runBlocking { engine.handleRoll(magician.id, isReroll = true) }
         assertEquals(null, magician.pendingRoll)
         assertEquals(0, magician.rerollsLeft)
         assertEquals(6, magician.position)
@@ -168,8 +172,8 @@ class PowerEngineTest {
             rollDie = { check(rolls.hasNext()); rolls.next() }
         )
 
-        engine.handleRoll(magician.id)
-        engine.handleRoll(magician.id, isReroll = true)
+        runBlocking { engine.handleRoll(magician.id) }
+        runBlocking { engine.handleRoll(magician.id, isReroll = true) }
 
         assertEquals(11, scoocher.position)
         assertEquals(5, magician.pendingRoll)
@@ -197,10 +201,10 @@ class PowerEngineTest {
             rollDie = { check(rolls.hasNext()); rolls.next() }
         )
 
-        engine.handleRoll(current.id)
+        runBlocking { engine.handleRoll(current.id) }
         assertEquals(0, current.position)
         assertEquals(2, current.pendingRoll)
-        engine.handleRoll(current.id, isReroll = true)
+        runBlocking { engine.handleRoll(current.id, isReroll = true) }
 
         assertEquals(4, current.position)
         assertEquals(12, dicemonger.position) // House 11 arrow advances one more space.
@@ -221,7 +225,7 @@ class PowerEngineTest {
         )
         val engine = PowerEngine(state, {}, {}, {}, rollDie = { 1 })
 
-        engine.handleRoll(current.id)
+        runBlocking { engine.handleRoll(current.id) }
 
         assertEquals(12, heckler.position) // Heckler moves 2 to house 11, then its arrow advances 1.
     }
@@ -240,7 +244,7 @@ class PowerEngineTest {
         )
         val engine = PowerEngine(state, {}, {}, {}, rollDie = { 3 })
 
-        engine.handleAction(cheerleader.id, "CHEER_YES")
+        runBlocking { engine.handleAction(cheerleader.id, "CHEER_YES") }
 
         assertEquals(10, last.position) // +2 reaches house 7, whose arrow advances 3.
         assertEquals(12, cheerleader.position) // +1 reaches house 11, whose arrow advances 1.
@@ -264,7 +268,7 @@ class PowerEngineTest {
         )
         val engine = PowerEngine(state, {}, {}, {}, rollDie = { 3 })
 
-        engine.movePlayer(leaptoad, -2, ignoreLandingTriggers = true)
+        runBlocking { engine.movePlayer(leaptoad, -2, ignoreLandingTriggers = true) }
 
         assertEquals(7, leaptoad.position)
     }
@@ -282,7 +286,7 @@ class PowerEngineTest {
         )
         val engine = PowerEngine(state, {}, {}, {}, rollDie = { 3 })
 
-        engine.movePlayer(leaptoad, -2, ignoreLandingTriggers = true)
+        runBlocking { engine.movePlayer(leaptoad, -2, ignoreLandingTriggers = true) }
 
         assertEquals(7, leaptoad.position)
         org.junit.Assert.assertTrue(leaptoad.tripped)
@@ -300,7 +304,7 @@ class PowerEngineTest {
         )
         val engine = PowerEngine(state, {}, {}, {}, rollDie = { 3 })
 
-        engine.movePlayer(moving, 5, source = "DUEL")
+        runBlocking { engine.movePlayer(moving, 5, source = "DUEL") }
 
         assertEquals(28, moving.position)
         assertEquals(null, moving.finishedRank)
@@ -316,7 +320,7 @@ class PowerEngineTest {
         )
         val engine = PowerEngine(state, {}, {}, {}, rollDie = { 2 })
 
-        val ended = engine.checkFinishers()
+        val ended = runBlocking { engine.checkFinishers() }
 
         assertEquals(true, ended)
         assertEquals("FINISHED", state.phase)
@@ -325,7 +329,7 @@ class PowerEngineTest {
     }
 
     @Test
-    fun suckerfishCanChooseToFollowTheWholeMove() {
+    fun suckerfishCanChooseToFollowTheWholeMove() = runBlocking {
         val suckerfish = racer("suckerfish", "suckerfish", 6)
         val moving = racer("moving", "legs", 6)
         val other = racer("other", "hare", 20)
@@ -335,21 +339,44 @@ class PowerEngineTest {
             currentTurnPlayerId = moving.id,
             players = mutableListOf(suckerfish, moving, other)
         )
-        val engine = PowerEngine(state, {}, {}, {}, rollDie = { 2 })
+        val promptSnapshots = mutableListOf<Boolean>()
+        val engine = PowerEngine(
+            state = state,
+            onBroadcastState = {},
+            onBroadcastAnimation = {},
+            onLogEvent = {},
+            onBroadcastInteractivePrompt = {
+                promptSnapshots += (suckerfish.pendingPrompt != null)
+            },
+            rollDie = { 2 }
+        )
 
-        engine.movePlayer(moving, 3)
+        val movement = async { engine.movePlayer(moving, 3) }
+        yield()
 
         assertEquals(9, moving.position)
         assertEquals(6, suckerfish.position)
         assertEquals("SUCKERFISH_FOLLOW", suckerfish.pendingPrompt?.promptId)
+        assertEquals(listOf(true), promptSnapshots)
+        org.junit.Assert.assertFalse(movement.isCompleted)
+        org.junit.Assert.assertFalse(
+            engine.submitPendingPromptResponse("moving", "SUCKERFISH_FOLLOW_9")
+        )
+        org.junit.Assert.assertFalse(
+            engine.submitPendingPromptResponse(suckerfish.id, "SUCKERFISH_FOLLOW_10")
+        )
+        org.junit.Assert.assertTrue(
+            engine.submitPendingPromptResponse(suckerfish.id, "SUCKERFISH_FOLLOW_9")
+        )
+        movement.await()
 
-        engine.handleAction(suckerfish.id, "SUCKERFISH_FOLLOW_9")
         assertEquals(9, suckerfish.position)
         assertEquals(null, suckerfish.pendingPrompt)
+        assertEquals(listOf(true, false), promptSnapshots)
     }
 
     @Test
-    fun suckerfishCanChooseToStayWithoutMovingOrTriggeringArrivalEffects() {
+    fun suckerfishCanChooseToStayWithoutMovingOrTriggeringArrivalEffects() = runBlocking {
         val suckerfish = racer("suckerfish", "suckerfish", 6)
         val moving = racer("moving", "legs", 6)
         val other = racer("other", "hare", 20)
@@ -361,15 +388,45 @@ class PowerEngineTest {
         )
         val engine = PowerEngine(state, {}, {}, {}, rollDie = { 2 })
 
-        engine.movePlayer(moving, 3)
-        engine.handleAction(suckerfish.id, "SUCKERFISH_STAY")
+        val movement = async { engine.movePlayer(moving, 3) }
+        yield()
+        assertEquals("SUCKERFISH_FOLLOW", suckerfish.pendingPrompt?.promptId)
+        org.junit.Assert.assertFalse(movement.isCompleted)
+        org.junit.Assert.assertTrue(engine.submitPendingPromptResponse(suckerfish.id, "SUCKERFISH_STAY"))
+        movement.await()
 
         assertEquals(6, suckerfish.position)
         assertEquals(null, suckerfish.pendingPrompt)
     }
 
     @Test
-    fun suckerfishFollowTriggersScoocher() {
+    fun disconnectingSuckerfishControllerUsesStayAndUnblocksResolution() = runBlocking {
+        val suckerfish = racer("suckerfish", "suckerfish", 6)
+        val moving = racer("moving", "legs", 6)
+        val other = racer("other", "legs", 20)
+        val state = ServerGameState(
+            phase = "RACING",
+            currentTurnIndex = 1,
+            currentTurnPlayerId = moving.id,
+            players = mutableListOf(suckerfish, moving, other)
+        )
+        val engine = PowerEngine(state, {}, {}, {}, rollDie = { 2 })
+
+        val movement = async { engine.movePlayer(moving, 3) }
+        yield()
+        assertEquals("SUCKERFISH_FOLLOW", suckerfish.pendingPrompt?.promptId)
+        org.junit.Assert.assertFalse(movement.isCompleted)
+
+        org.junit.Assert.assertTrue(engine.cancelPendingPromptForPlayer(suckerfish.id))
+        movement.await()
+
+        assertEquals(6, suckerfish.position)
+        assertEquals(null, suckerfish.pendingPrompt)
+        org.junit.Assert.assertFalse(engine.cancelPendingPromptForPlayer(suckerfish.id))
+    }
+
+    @Test
+    fun suckerfishFollowTriggersScoocher() = runBlocking {
         val suckerfish = racer("suckerfish", "suckerfish", 6)
         val moving = racer("moving", "legs", 6)
         val scoocher = racer("scoocher", "scoocher", 10)
@@ -382,11 +439,15 @@ class PowerEngineTest {
         )
         val engine = PowerEngine(state, {}, {}, {}, rollDie = { 2 })
 
-        engine.movePlayer(moving, 3)
+        val movement = async { engine.movePlayer(moving, 3) }
+        yield()
         assertEquals(6, suckerfish.position)
         assertEquals("SUCKERFISH_FOLLOW", suckerfish.pendingPrompt?.promptId)
-
-        engine.handleAction(suckerfish.id, "SUCKERFISH_FOLLOW_9")
+        org.junit.Assert.assertFalse(movement.isCompleted)
+        org.junit.Assert.assertTrue(
+            engine.submitPendingPromptResponse(suckerfish.id, "SUCKERFISH_FOLLOW_9")
+        )
+        movement.await()
 
         assertEquals(9, suckerfish.position)
         assertEquals(11, scoocher.position)
@@ -406,7 +467,7 @@ class PowerEngineTest {
         )
         val engine = PowerEngine(state, {}, {}, {}, rollDie = { 4 })
 
-        engine.startTurn(party.id)
+        runBlocking { engine.startTurn(party.id) }
 
         assertEquals(5, party.position)
         assertEquals(4, behind.position)
@@ -415,7 +476,7 @@ class PowerEngineTest {
     }
 
     @Test
-    fun partyAnimalPullCarriesSuckerfishWithItsMovingRacer() {
+    fun partyAnimalPullCarriesSuckerfishWithItsMovingRacer() = runBlocking {
         val party = racer("party", "party_animal", 5)
         val moving = racer("moving", "legs", 3)
         val suckerfish = racer("suckerfish", "suckerfish", 3)
@@ -427,13 +488,18 @@ class PowerEngineTest {
         )
         val engine = PowerEngine(state, {}, {}, {}, rollDie = { 4 })
 
-        engine.startTurn(party.id)
+        val turnStart = async { engine.startTurn(party.id) }
+        yield()
 
         assertEquals(4, moving.position)
         assertEquals(3, suckerfish.position)
         assertEquals("SUCKERFISH_FOLLOW", suckerfish.pendingPrompt?.promptId)
+        org.junit.Assert.assertFalse(turnStart.isCompleted)
+        org.junit.Assert.assertTrue(
+            engine.submitPendingPromptResponse(suckerfish.id, "SUCKERFISH_FOLLOW_4")
+        )
+        turnStart.await()
 
-        engine.handleAction(suckerfish.id, "SUCKERFISH_FOLLOW_4")
         assertEquals(4, suckerfish.position)
         assertEquals(null, suckerfish.pendingPrompt)
     }
@@ -491,7 +557,7 @@ class PowerEngineTest {
             rollDie = { 3 }
         )
 
-        engine.handleRoll(centaur.id)
+        runBlocking { engine.handleRoll(centaur.id) }
 
         val movements = events.flatMap { it.movements }
         assertEquals(
@@ -524,14 +590,14 @@ class PowerEngineTest {
             rollDie = { error("A tripped runner must not roll for the skipped main move") }
         )
 
-        engine.startTurn(hypnotist.id)
+        runBlocking { engine.startTurn(hypnotist.id) }
         assertEquals("HYPNOTIST_PROMPT", hypnotist.pendingPrompt?.promptId)
 
-        engine.handleAction(hypnotist.id, "HYP_${target.id}")
+        runBlocking { engine.handleAction(hypnotist.id, "HYP_${target.id}") }
         assertEquals(5, target.position)
         assertEquals(true, hypnotist.tripped)
 
-        engine.handleRoll(hypnotist.id)
+        runBlocking { engine.handleRoll(hypnotist.id) }
         assertEquals(false, hypnotist.tripped)
         assertEquals(5, hypnotist.position)
     }
@@ -568,8 +634,8 @@ class PowerEngineTest {
             state, {}, { animations += it }, {}, rollDie = { 4 }
         )
 
-        engine.startTurn(thirdWheel.id)
-        engine.handleAction(thirdWheel.id, "TW_8")
+        runBlocking { engine.startTurn(thirdWheel.id) }
+        runBlocking { engine.handleAction(thirdWheel.id, "TW_8") }
 
         assertEquals(8, thirdWheel.position)
         org.junit.Assert.assertTrue(
@@ -595,7 +661,7 @@ class PowerEngineTest {
         )
         val engine = PowerEngine(state, {}, {}, {}, rollDie = { 4 })
 
-        engine.handleAction(flip.id, "FLIP_${target.id}")
+        runBlocking { engine.handleAction(flip.id, "FLIP_${target.id}") }
 
         assertEquals(8, flip.position)
         assertEquals(5, target.position)
@@ -618,7 +684,7 @@ class PowerEngineTest {
         )
         val engine = PowerEngine(state, {}, {}, {}, rollDie = { 1 })
 
-        engine.movePlayer(arriving, 1)
+        runBlocking { engine.movePlayer(arriving, 1) }
 
         org.junit.Assert.assertTrue(arriving.tripped)
     }
@@ -655,7 +721,7 @@ class PowerEngineTest {
             rollDie = { check(rolls.hasNext()); rolls.next() }
         )
 
-        engine.movePlayer(firstOpponent, 1)
+        runBlocking { engine.movePlayer(firstOpponent, 1) }
 
         assertEquals(5, duelist.position)
         assertEquals(7, firstOpponent.position)
@@ -663,7 +729,7 @@ class PowerEngineTest {
     }
 
     @Test
-    fun lackeyReactionIsEmittedBeforeTheRollersMainMovement() {
+    fun lackeyReactionWaitsForVisibleRollResultAndItsOwnMovementStep() = runBlocking {
         val roller = racer("roller", "legs", 0)
         val lackey = racer("lackey", "lackey", 10)
         val state = ServerGameState(
@@ -683,15 +749,210 @@ class PowerEngineTest {
 
         engine.handleRoll(roller.id)
 
-        assertEquals(2, animations.size)
-        val lackeyMovements = animations.first().movements
-        val rollerMovements = animations.last().movements
-        org.junit.Assert.assertTrue(lackeyMovements.isNotEmpty())
-        org.junit.Assert.assertTrue(rollerMovements.isNotEmpty())
-        org.junit.Assert.assertTrue(lackeyMovements.all { it.playerId == lackey.id && it.cause == "LACKEY" })
-        org.junit.Assert.assertTrue(rollerMovements.all { it.playerId == roller.id && it.cause == "DICE" })
-        org.junit.Assert.assertTrue(animations[0].seqId < animations[1].seqId)
-        org.junit.Assert.assertTrue(lackeyMovements.last().sequence < rollerMovements.first().sequence)
+        assertEquals("ROLL_RESULT", animations.first().resolutionStage)
+        assertEquals(6, animations.first().dieValue)
+        val lackeyEventIndex = animations.indexOfFirst { event ->
+            event.movements.any { it.playerId == lackey.id && it.cause == "LACKEY" }
+        }
+        val rollerEventIndex = animations.indexOfFirst { event ->
+            event.movements.any { it.playerId == roller.id && it.cause == "DICE" }
+        }
+        org.junit.Assert.assertTrue(lackeyEventIndex > 0)
+        org.junit.Assert.assertTrue(rollerEventIndex > lackeyEventIndex)
+        org.junit.Assert.assertEquals("MOVEMENT", animations[lackeyEventIndex].resolutionStage)
+        org.junit.Assert.assertEquals("MOVEMENT", animations[rollerEventIndex].resolutionStage)
+        org.junit.Assert.assertTrue(
+            animations[lackeyEventIndex].seqId < animations[rollerEventIndex].seqId
+        )
+    }
+
+    @Test
+    fun rollResolutionWaitsForAckBeforeMovementAndLandingEffects() = runBlocking {
+        val roller = racer("roller", "legs", 4)
+        val other = racer("other", "legs", 20)
+        val state = ServerGameState(
+            phase = "RACING",
+            raceNumber = 2,
+            currentTurnIndex = 0,
+            currentTurnPlayerId = roller.id,
+            players = mutableListOf(roller, other)
+        )
+        val events = mutableListOf<com.magicalathlete.p2p.model.BoardAnimationEvent>()
+        val acknowledgements = List(3) { CompletableDeferred<Unit>() }
+        val engine = PowerEngine(
+            state = state,
+            onBroadcastState = {},
+            onBroadcastAnimation = { event ->
+                events += event
+                acknowledgements.getOrNull(events.lastIndex)?.await()
+            },
+            onLogEvent = {},
+            rollDie = { 1 }
+        )
+
+        val resolution = async { engine.handleRoll(roller.id) }
+        yield()
+
+        assertEquals(1, events.size)
+        assertEquals("ROLL_RESULT", events[0].resolutionStage)
+        assertEquals(4, roller.position)
+        assertEquals(roller.id, state.currentTurnPlayerId)
+        org.junit.Assert.assertFalse(roller.tripped)
+        org.junit.Assert.assertFalse(resolution.isCompleted)
+
+        acknowledgements[0].complete(Unit)
+        yield()
+        assertEquals(2, events.size)
+        assertEquals("MOVEMENT", events[1].resolutionStage)
+        assertEquals(5, roller.position)
+        assertEquals(roller.id, state.currentTurnPlayerId)
+        org.junit.Assert.assertFalse(roller.tripped)
+        org.junit.Assert.assertFalse(resolution.isCompleted)
+
+        acknowledgements[1].complete(Unit)
+        yield()
+        assertEquals(3, events.size)
+        assertEquals("LANDING_EFFECT", events[2].resolutionStage)
+        org.junit.Assert.assertTrue(roller.tripped)
+        assertEquals(roller.id, state.currentTurnPlayerId)
+        org.junit.Assert.assertFalse(resolution.isCompleted)
+
+        acknowledgements[2].complete(Unit)
+        resolution.await()
+        org.junit.Assert.assertTrue(resolution.isCompleted)
+        assertEquals(other.id, state.currentTurnPlayerId)
+    }
+
+    @Test
+    fun inchwormReactionFollowsTheVisibleRollAndPrecedesTheRollerMove() = runBlocking {
+        val roller = racer("roller", "legs", 0)
+        val inchworm = racer("inchworm", "inchworm", 10)
+        val state = ServerGameState(
+            phase = "RACING",
+            currentTurnIndex = 0,
+            currentTurnPlayerId = roller.id,
+            players = mutableListOf(roller, inchworm)
+        )
+        val events = mutableListOf<com.magicalathlete.p2p.model.BoardAnimationEvent>()
+        val engine = PowerEngine(
+            state = state,
+            onBroadcastState = {},
+            onBroadcastAnimation = { events += it },
+            onLogEvent = {},
+            rollDie = { 1 }
+        )
+
+        engine.handleRoll(roller.id)
+
+        assertEquals("ROLL_RESULT", events[0].resolutionStage)
+        assertEquals(1, events[0].dieValue)
+        val reactionIndex = events.indexOfFirst {
+            it.resolutionStage == "POWER_REACTION" && it.headline.contains("Inchworm")
+        }
+        val inchwormMoveIndex = events.indexOfFirst { event ->
+            event.movements.any { it.playerId == inchworm.id && it.cause == "INCHWORM" }
+        }
+        org.junit.Assert.assertTrue(reactionIndex > 0)
+        org.junit.Assert.assertTrue(inchwormMoveIndex > reactionIndex)
+        assertEquals(11, inchworm.position)
+        assertEquals(0, roller.position)
+        org.junit.Assert.assertTrue(
+            events.none { event -> event.movements.any { it.playerId == roller.id && it.cause == "DICE" } }
+        )
+    }
+
+    @Test
+    fun scoocherReactionIsPresentedBeforeItsMovementAndTheTriggeringMove() = runBlocking {
+        val roller = racer("roller", "hare", 0)
+        val scoocher = racer("scoocher", "scoocher", 10)
+        val other = racer("other", "legs", 20)
+        val state = ServerGameState(
+            phase = "RACING",
+            currentTurnIndex = 0,
+            currentTurnPlayerId = roller.id,
+            players = mutableListOf(roller, scoocher, other)
+        )
+        val events = mutableListOf<com.magicalathlete.p2p.model.BoardAnimationEvent>()
+        val engine = PowerEngine(
+            state = state,
+            onBroadcastState = {},
+            onBroadcastAnimation = { events += it },
+            onLogEvent = {},
+            rollDie = { 2 }
+        )
+
+        engine.handleRoll(roller.id)
+
+        val rollIndex = events.indexOfFirst { it.resolutionStage == "ROLL_RESULT" }
+        val hareReactionIndex = events.indexOfFirst {
+            it.resolutionStage == "POWER_REACTION" && it.headline.contains("Hare")
+        }
+        val scoocherMoveIndex = events.indexOfFirst { event ->
+            event.movements.any { it.playerId == scoocher.id && it.cause == "SCOOCH" }
+        }
+        val rollerMoveIndex = events.indexOfFirst { event ->
+            event.movements.any { it.playerId == roller.id && it.cause == "DICE" }
+        }
+
+        org.junit.Assert.assertTrue(rollIndex >= 0)
+        org.junit.Assert.assertTrue(hareReactionIndex > rollIndex)
+        org.junit.Assert.assertTrue(scoocherMoveIndex > hareReactionIndex)
+        org.junit.Assert.assertTrue(rollerMoveIndex > scoocherMoveIndex)
+        assertEquals(11, scoocher.position)
+        assertEquals(4, roller.position)
+    }
+
+    @Test
+    fun finisherIsScoredOnlyAfterMovementAckAndFinalizationHasItsOwnStep() = runBlocking {
+        val finisher = racer("finisher", "legs", 29)
+        val other = racer("other", "hare", 0)
+        val state = ServerGameState(
+            phase = "RACING",
+            currentTurnIndex = 0,
+            currentTurnPlayerId = finisher.id,
+            players = mutableListOf(finisher, other)
+        )
+        val events = mutableListOf<com.magicalathlete.p2p.model.BoardAnimationEvent>()
+        val acknowledgements = List(3) { CompletableDeferred<Unit>() }
+        val engine = PowerEngine(
+            state = state,
+            onBroadcastState = {},
+            onBroadcastAnimation = { event ->
+                events += event
+                acknowledgements.getOrNull(events.lastIndex)?.await()
+            },
+            onLogEvent = {},
+            rollDie = { 1 }
+        )
+
+        val resolution = async { engine.handleRoll(finisher.id) }
+        yield()
+        assertEquals(1, events.size)
+        assertEquals("ROLL_RESULT", events[0].resolutionStage)
+        assertEquals(29, finisher.position)
+        assertEquals("RACING", state.phase)
+        assertEquals(0, finisher.points)
+
+        acknowledgements[0].complete(Unit)
+        yield()
+        assertEquals(2, events.size)
+        assertEquals("MOVEMENT", events[1].resolutionStage)
+        assertEquals(30, finisher.position)
+        assertEquals("RACING", state.phase)
+        assertEquals(0, finisher.points)
+        org.junit.Assert.assertFalse(resolution.isCompleted)
+
+        acknowledgements[1].complete(Unit)
+        yield()
+        assertEquals(3, events.size)
+        assertEquals("TURN_FINALIZATION", events[2].resolutionStage)
+        assertEquals("FINISHED", state.phase)
+        assertEquals(3, finisher.points)
+        org.junit.Assert.assertFalse(resolution.isCompleted)
+
+        acknowledgements[2].complete(Unit)
+        resolution.await()
+        org.junit.Assert.assertTrue(resolution.isCompleted)
     }
 
 }

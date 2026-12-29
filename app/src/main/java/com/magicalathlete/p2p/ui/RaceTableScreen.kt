@@ -457,7 +457,38 @@ fun RaceTableScreen(
                 }
             }
 
-            if ((playerState.isMyTurn || playerState.pendingPrompt != null) && animationEvent == null && !publicState.isAnimating) {
+            if (
+                animationEvent != null &&
+                animationEvent.resolutionStage in setOf(
+                    "POWER_REACTION",
+                    "LANDING_EFFECT",
+                    "TURN_FINALIZATION"
+                ) &&
+                animationEvent.headline.isNotBlank()
+            ) {
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(8.dp)
+                        .widthIn(max = 420.dp),
+                    color = Color(0xEE172126),
+                    shape = RoundedCornerShape(12.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFFFD54F))
+                ) {
+                    MagicalText(
+                        animationEvent.headline,
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
+                    )
+                }
+            }
+
+            if (
+                (playerState.isMyTurn || playerState.pendingPrompt != null) &&
+                animationEvent == null &&
+                (!publicState.isAnimating || playerState.pendingPrompt != null)
+            ) {
                 // Shared anchor for 2D and AR: keep turn controls at the lower-right
                 // corner of the playable board viewport in both presentation modes.
                 Card(
