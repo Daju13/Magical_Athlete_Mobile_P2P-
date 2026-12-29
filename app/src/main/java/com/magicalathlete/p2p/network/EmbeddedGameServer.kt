@@ -163,14 +163,19 @@ class EmbeddedGameServer(private val port: Int = 8080) {
                 addLog("✅ ${player.name} escolheu seu corredor secretamente.")
 
                 if (state.players.all { it.activeRunner != null }) {
+                    resolvingPlayerAction = true
                     try {
                         startRacePhase()
                     } catch (_: AnimationResolutionAbortedException) {
+                        // The ACK barrier already reset the match to a consistent lobby.
+                    } finally {
+                        resolvingPlayerAction = false
                         state.isAnimating = false
                         broadcastAll()
                     }
+                } else {
+                    broadcastAll()
                 }
-                broadcastAll()
             }
 
             "ROLL_DICE" -> {
