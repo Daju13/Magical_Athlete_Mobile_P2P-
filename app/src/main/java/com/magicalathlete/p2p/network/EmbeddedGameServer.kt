@@ -9,6 +9,8 @@ import io.ktor.server.routing.*
 import io.ktor.server.websocket.*
 import io.ktor.websocket.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.time.Duration
@@ -26,11 +28,9 @@ class EmbeddedGameServer(private val port: Int = 8080) {
     private val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val sessions = ConcurrentHashMap<String, DefaultWebSocketServerSession>()
-    private val pendingAnimAcks = ConcurrentHashMap.newKeySet<String>()
-    private val animationQueue = ArrayDeque<BoardAnimationEvent>()
-    private var activeAnimationSeqId: Long? = null
+    private val commandMutex = Mutex()
+    private val animationAckBarrier = AnimationAckBarrier(timeoutMillis = 30_000L)
     private var resolvingPlayerAction = false
-    private var animTimeoutJob: Job? = null
 
     private val state = ServerGameState()
     private var stateVersion: Long = 0L
@@ -65,10 +65,9 @@ class EmbeddedGameServer(private val port: Int = 8080) {
                         }
                     } finally {
                         sessions.remove(connId)
-                        synchronized(this@EmbeddedGameServer) {
-                            pendingAnimAcks.remove(connId)
+                        animationAckBarrier.onClientDisconnected(connId)
+                        commandMutex.withLock {
                             removeDisconnectedPlayer(connId)
-                            checkAnimationBarrier()
                         }
                     }
                 }
@@ -77,20 +76,27 @@ class EmbeddedGameServer(private val port: Int = 8080) {
     }
 
     fun stop() {
-        animTimeoutJob?.cancel()
+        animationAckBarrier.cancelActive()
         serverScope.cancel()
         serverEngine?.stop(500, 1000)
         serverEngine = null
     }
 
-    @Synchronized
-    private fun handleClientText(connId: String, raw: String) {
+    private suspend fun handleClientText(connId: String, raw: String) {
         val parsedCommand = runCatching { json.decodeFromString<ClientCommand>(raw) }
         val cmd = parsedCommand.getOrElse { error ->
             sendServerError(connId, "Comando recebido em formato inválido: " + (error.message ?: error::class.java.simpleName))
             return
         }
 
+        // ACKs bypass the command mutex: the active action holds it while suspended.
+        if (cmd.type == "ANIMATION_COMPLETE") {
+            val acknowledgedSeq = cmd.seqId ?: return
+            animationAckBarrier.acknowledge(connId, acknowledgedSeq)
+            return
+        }
+
+        commandMutex.withLock {
         when (cmd.type) {
             "REGISTER_PLAYER" -> {
                 val cleanName = (cmd.name ?: "Jogador").trim().ifBlank { "Jogador" }
@@ -167,11 +173,12 @@ class EmbeddedGameServer(private val port: Int = 8080) {
                 resolvingPlayerAction = true
                 try {
                     engine.handleRoll(connId, cmd.isReroll, cmd.doubleRocket, cmd.jogLegs)
+                } catch (_: AnimationResolutionAbortedException) {
+                    // The barrier already reset the match to a consistent lobby.
                 } finally {
                     resolvingPlayerAction = false
-                    if (activeAnimationSeqId == null && animationQueue.isEmpty() && !state.isAnimating) {
-                        broadcastAll()
-                    }
+                    state.isAnimating = false
+                    broadcastAll()
                 }
             }
 
@@ -181,24 +188,18 @@ class EmbeddedGameServer(private val port: Int = 8080) {
                 resolvingPlayerAction = true
                 try {
                     engine.handleAction(connId, choiceId)
+                } catch (_: AnimationResolutionAbortedException) {
+                    // The barrier already reset the match to a consistent lobby.
                 } finally {
                     resolvingPlayerAction = false
-                    if (activeAnimationSeqId == null && animationQueue.isEmpty() && !state.isAnimating) {
-                        broadcastAll()
-                    }
+                    state.isAnimating = false
+                    broadcastAll()
                 }
-            }
-
-            "ANIMATION_COMPLETE" -> {
-                val acknowledgedSeq = cmd.seqId ?: return
-                if (acknowledgedSeq != activeAnimationSeqId) return
-                pendingAnimAcks.remove(connId)
-                checkAnimationBarrier()
             }
 
             "NEXT_RACE" -> {
                 val requester = state.players.find { it.id == connId } ?: return
-                if (!requester.isHost || state.phase != "FINISHED" || state.isAnimating || animationQueue.isNotEmpty()) return
+                if (!requester.isHost || state.phase != "FINISHED" || state.isAnimating) return
                 if (state.raceNumber >= state.maxRaces) {
                     state.phase = "GAME_OVER"
                     addLog("🏆 Campeonato encerrado!")
@@ -217,6 +218,7 @@ class EmbeddedGameServer(private val port: Int = 8080) {
                 resetToLobby()
                 broadcastAll()
             }
+        }
         }
     }
 
@@ -242,8 +244,6 @@ class EmbeddedGameServer(private val port: Int = 8080) {
         state.players.removeAll { it.id == connId }
         state.raceFinishers.removeAll { it.id == connId }
         state.eliminationOrder.removeAll { it == connId }
-        pendingAnimAcks.remove(connId)
-
         if (wasActiveMatch) {
             state.phase = "LOBBY"
             state.raceNumber = 1
@@ -275,10 +275,7 @@ class EmbeddedGameServer(private val port: Int = 8080) {
                 it.pendingDoubleRocket = false
                 it.pendingPrompt = null
             }
-            animTimeoutJob?.cancel()
-            pendingAnimAcks.clear()
-            animationQueue.clear()
-            activeAnimationSeqId = null
+            animationAckBarrier.cancelActive()
             state.isAnimating = false
         }
 
@@ -329,7 +326,7 @@ class EmbeddedGameServer(private val port: Int = 8080) {
         }
     }
 
-    private fun startRacePhase() {
+    private suspend fun startRacePhase() {
         state.phase = "RACING"
         engine.resetRaceEffects()
         val starterIdx = state.nextRaceStarterIndex.coerceIn(0, (state.players.size - 1).coerceAtLeast(0))
@@ -342,10 +339,7 @@ class EmbeddedGameServer(private val port: Int = 8080) {
         state.phase = "LOBBY"
         state.raceNumber = 1
         state.isAnimating = false
-        pendingAnimAcks.clear()
-        animationQueue.clear()
-        activeAnimationSeqId = null
-        animTimeoutJob?.cancel()
+        animationAckBarrier.cancelActive()
         state.players.forEach {
             it.points = 0
             it.position = 0
@@ -449,7 +443,7 @@ class EmbeddedGameServer(private val port: Int = 8080) {
      */
     private fun broadcastLogUpdate() {
         // Do not leak a FINISHED snapshot while its final movement is still playing.
-        if (resolvingPlayerAction || state.isAnimating || activeAnimationSeqId != null || animationQueue.isNotEmpty()) return
+        if (resolvingPlayerAction || state.isAnimating) return
         stateVersion += 1L
         val publicState = buildPublicState()
         val payload = """{"type":"PUBLIC_STATE","data":${json.encodeToString(publicState)}}"""
@@ -462,7 +456,7 @@ class EmbeddedGameServer(private val port: Int = 8080) {
 
     private fun broadcastAll() {
         // Snapshots are withheld until the complete animation sequence has been ACKed.
-        if (resolvingPlayerAction || state.isAnimating || activeAnimationSeqId != null || animationQueue.isNotEmpty()) return
+        if (resolvingPlayerAction || state.isAnimating) return
         // A single monotonically increasing version identifies every authoritative snapshot.
         stateVersion += 1L
         val publicState = buildPublicState()
@@ -484,75 +478,42 @@ class EmbeddedGameServer(private val port: Int = 8080) {
         }
     }
 
-    @Synchronized
-    private fun broadcastAnimation(anim: BoardAnimationEvent) {
-        animationQueue.addLast(anim)
-        state.isAnimating = true
-        if (activeAnimationSeqId == null) dispatchNextAnimation()
-    }
-
     /**
-     * Only one BOARD_ANIMATION is in flight at a time. The authoritative final
-     * snapshot is withheld until every queued animation has been acknowledged.
+     * Sends one visual step and suspends the authoritative engine until every
+     * connected player acknowledges this exact sequence.
      */
-    @Synchronized
-    private fun dispatchNextAnimation() {
-        if (activeAnimationSeqId != null) return
-        val next = animationQueue.removeFirstOrNull()
-        if (next == null) {
-            pendingAnimAcks.clear()
-            state.isAnimating = false
-            animTimeoutJob?.cancel()
-            broadcastAll()
-            return
-        }
-
-        activeAnimationSeqId = next.seqId
+    private suspend fun broadcastAnimation(anim: BoardAnimationEvent) {
+        state.isAnimating = true
         val recipients = state.players.mapNotNull { player ->
             sessions[player.id]?.let { player.id to it }
-        }
-        pendingAnimAcks.clear()
-        pendingAnimAcks.addAll(recipients.map { it.first })
+        }.toMap()
+        val payload = """{"type":"BOARD_ANIMATION","data":${json.encodeToString(anim)}}"""
 
-        val payload = """{"type":"BOARD_ANIMATION","data":${json.encodeToString(next)}}"""
-        serverScope.launch {
-            recipients.forEach { (_, session) ->
-                runCatching { session.send(Frame.Text(payload)) }
+        try {
+            animationAckBarrier.awaitAcknowledgements(anim.seqId, recipients.keys) { clientId ->
+                val session = recipients[clientId]
+                    ?: throw AnimationClientDisconnectedException(clientId, anim.seqId)
+                session.send(Frame.Text(payload))
             }
-        }
-
-        animTimeoutJob?.cancel()
-        val expectedSeq = next.seqId
-        animTimeoutJob = serverScope.launch {
-            delay(30_000)
-            synchronized(this@EmbeddedGameServer) {
-                if (activeAnimationSeqId == expectedSeq) {
-                    // Never release a later event merely because a client timed out.
-                    // Abort the incomplete match and return all peers to a consistent lobby.
-                    animationQueue.clear()
-                    activeAnimationSeqId = null
-                    pendingAnimAcks.clear()
-                    state.isAnimating = false
-                    resetToLobby()
-                    addLog("⏱️ Sequência de animação interrompida: um dispositivo não confirmou o evento.")
-                    broadcastAll()
-                }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            resetToLobby()
+            val message = when (failure) {
+                is AnimationAckTimeoutException ->
+                    "⏱️ Resolução interrompida: timeout aguardando confirmação da animação ${failure.seqId}."
+                is AnimationClientDisconnectedException ->
+                    "🔌 Resolução interrompida: um jogador desconectou antes de confirmar a animação."
+                else ->
+                    "❌ Resolução interrompida por falha ao distribuir a animação: ${failure.message ?: "erro desconhecido"}."
             }
-        }
-
-        if (pendingAnimAcks.isEmpty()) {
-            activeAnimationSeqId = null
-            animTimeoutJob?.cancel()
-            dispatchNextAnimation()
+            addLog(message)
+            throw AnimationResolutionAbortedException(anim.seqId, failure)
         }
     }
 
-    @Synchronized
-    private fun checkAnimationBarrier() {
-        if (activeAnimationSeqId != null && pendingAnimAcks.isEmpty()) {
-            animTimeoutJob?.cancel()
-            activeAnimationSeqId = null
-            dispatchNextAnimation()
-        }
-    }
+    private class AnimationResolutionAbortedException(
+        val seqId: Long,
+        cause: Throwable
+    ) : Exception("Resolution aborted at animation $seqId.", cause)
 }
