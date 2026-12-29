@@ -477,7 +477,8 @@ class EmbeddedGameServer(private val port: Int = 8080) {
      * no unrelated turn command can start while that continuation is pending.
      */
     private fun broadcastPendingPrompt() {
-        if (state.players.none { it.pendingPrompt != null }) return
+        // Also called after a prompt is consumed, so clients clear the private prompt
+        // while the original action remains suspended and the turn stays locked.
         stateVersion += 1L
         val publicState = buildPublicState()
         val publicPayload = """{"type":"PUBLIC_STATE","data":${json.encodeToString(publicState)}}"""
