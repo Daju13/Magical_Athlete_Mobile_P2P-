@@ -360,11 +360,15 @@ class EmbeddedGameServer(private val port: Int = 8080) {
         // (for example Party Animal). Publish RACING before that first event so
         // clients mount RaceTableScreen and are able to present/ACK the event.
         state.isAnimating = true
-        broadcastRaceStartSnapshot()
+        broadcastIntermediateSnapshot("❌ Não foi possível sincronizar a largada com todos os clientes.")
         engine.startTurn(state.players.getOrNull(starterIdx)?.id)
     }
 
-    private suspend fun broadcastRaceStartSnapshot() {
+    /**
+     * Send an intermediate authoritative snapshot in-order while an action is
+     * suspended. Used before the first race animation and around Suckerfish prompts.
+     */
+    private suspend fun broadcastIntermediateSnapshot(failureMessage: String) {
         stateVersion += 1L
         val publicState = buildPublicState()
         val publicPayload = """{"type":"PUBLIC_STATE","data":${json.encodeToString(publicState)}}"""
@@ -375,13 +379,17 @@ class EmbeddedGameServer(private val port: Int = 8080) {
         }.toMap()
 
         try {
-            sessions.forEach { (connId, session) ->
+            val recipients = sessions.entries.map { it.key to it.value }
+            for ((connId, session) in recipients) {
                 session.send(Frame.Text(publicPayload))
-                privatePayloads[connId]?.let { payload -> session.send(Frame.Text(payload)) }
+                val privatePayload = privatePayloads[connId]
+                if (privatePayload != null) session.send(Frame.Text(privatePayload))
             }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (failure: Exception) {
             resetToLobby()
-            addLog("❌ Não foi possível sincronizar a largada com todos os clientes.")
+            addLog(failureMessage)
             throw AnimationResolutionAbortedException(-1L, failure)
         }
     }
@@ -510,26 +518,9 @@ class EmbeddedGameServer(private val port: Int = 8080) {
      * interactive Suckerfish choice. The shared isAnimating flag stays true so
      * no unrelated turn command can start while that continuation is pending.
      */
-    private fun broadcastPendingPrompt() {
-        // Also called after a prompt is consumed, so clients clear the private prompt
-        // while the original action remains suspended and the turn stays locked.
-        stateVersion += 1L
-        val publicState = buildPublicState()
-        val publicPayload = """{"type":"PUBLIC_STATE","data":${json.encodeToString(publicState)}}"""
-        val privatePayloads = sessions.keys.mapNotNull { connId ->
-            val player = state.players.find { it.id == connId } ?: return@mapNotNull null
-            val privateState = buildPrivateState(player, publicState)
-            connId to """{"type":"PLAYER_STATE","data":${json.encodeToString(privateState)}}"""
-        }.toMap()
-
-        serverScope.launch {
-            sessions.forEach { (connId, session) ->
-                runCatching { session.send(Frame.Text(publicPayload)) }
-                privatePayloads[connId]?.let { payload ->
-                    runCatching { session.send(Frame.Text(payload)) }
-                }
-            }
-        }
+    private suspend fun broadcastPendingPrompt() {
+        // Send both prompt display and dismissal before the suspended engine resumes.
+        broadcastIntermediateSnapshot("❌ Não foi possível sincronizar a escolha do Suckerfish.")
     }
 
     private fun broadcastAll() {
