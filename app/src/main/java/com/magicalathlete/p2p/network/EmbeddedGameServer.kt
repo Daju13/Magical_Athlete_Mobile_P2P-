@@ -41,7 +41,8 @@ class EmbeddedGameServer(private val port: Int = 8080) {
         onLogEvent = { msg ->
             addLog(msg)
             broadcastLogUpdate()
-        }
+        },
+        onBroadcastInteractivePrompt = { broadcastPendingPrompt() }
     )
 
     fun start() {
@@ -66,6 +67,7 @@ class EmbeddedGameServer(private val port: Int = 8080) {
                     } finally {
                         sessions.remove(connId)
                         animationAckBarrier.onClientDisconnected(connId)
+                        engine.cancelPendingPromptForPlayer(connId)
                         commandMutex.withLock {
                             removeDisconnectedPlayer(connId)
                         }
@@ -93,6 +95,11 @@ class EmbeddedGameServer(private val port: Int = 8080) {
         if (cmd.type == "ANIMATION_COMPLETE") {
             val acknowledgedSeq = cmd.seqId ?: return
             animationAckBarrier.acknowledge(connId, acknowledgedSeq)
+            return
+        }
+
+        if (cmd.type == "PROMPT_RESPONSE" && engine.hasPendingPromptForPlayer(connId)) {
+            cmd.choiceId?.let { engine.submitPendingPromptResponse(connId, it) }
             return
         }
 
@@ -460,6 +467,32 @@ class EmbeddedGameServer(private val port: Int = 8080) {
         serverScope.launch {
             sessions.values.forEach { session ->
                 runCatching { session.send(Frame.Text(payload)) }
+            }
+        }
+    }
+
+    /**
+     * Publish only the private prompt state while the engine is suspended on an
+     * interactive Suckerfish choice. The shared isAnimating flag stays true so
+     * no unrelated turn command can start while that continuation is pending.
+     */
+    private fun broadcastPendingPrompt() {
+        if (state.players.none { it.pendingPrompt != null }) return
+        stateVersion += 1L
+        val publicState = buildPublicState()
+        val publicPayload = """{"type":"PUBLIC_STATE","data":${json.encodeToString(publicState)}}"""
+        val privatePayloads = sessions.keys.mapNotNull { connId ->
+            val player = state.players.find { it.id == connId } ?: return@mapNotNull null
+            val privateState = buildPrivateState(player, publicState)
+            connId to """{"type":"PLAYER_STATE","data":${json.encodeToString(privateState)}}"""
+        }.toMap()
+
+        serverScope.launch {
+            sessions.forEach { (connId, session) ->
+                runCatching { session.send(Frame.Text(publicPayload)) }
+                privatePayloads[connId]?.let { payload ->
+                    runCatching { session.send(Frame.Text(payload)) }
+                }
             }
         }
     }
