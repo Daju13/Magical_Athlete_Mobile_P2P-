@@ -313,8 +313,6 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                                 playerState = snapshot.playerState,
                                 publicState = snapshot.publicState,
                                 animationEvent = snapshot.animationEvent,
-                                // Runner interpolation and ACK are owned by the shared
-                                // 2D animation driver; this HUD only presents AR controls/die.
                                 onAnimationFinished = {},
                                 onRollDice = { reroll, doubleRocket, jogLegs ->
                                     ArRaceSession.dispatch(
