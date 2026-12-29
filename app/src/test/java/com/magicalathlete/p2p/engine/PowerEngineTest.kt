@@ -388,6 +388,32 @@ class PowerEngineTest {
     }
 
     @Test
+    fun disconnectingSuckerfishControllerUsesStayAndUnblocksResolution() = runBlocking {
+        val suckerfish = racer("suckerfish", "suckerfish", 6)
+        val moving = racer("moving", "legs", 6)
+        val other = racer("other", "legs", 20)
+        val state = ServerGameState(
+            phase = "RACING",
+            currentTurnIndex = 1,
+            currentTurnPlayerId = moving.id,
+            players = mutableListOf(suckerfish, moving, other)
+        )
+        val engine = PowerEngine(state, {}, {}, {}, rollDie = { 2 })
+
+        val movement = async { engine.movePlayer(moving, 3) }
+        yield()
+        assertEquals("SUCKERFISH_FOLLOW", suckerfish.pendingPrompt?.promptId)
+        org.junit.Assert.assertFalse(movement.isCompleted)
+
+        org.junit.Assert.assertTrue(engine.cancelPendingPromptForPlayer(suckerfish.id))
+        movement.await()
+
+        assertEquals(6, suckerfish.position)
+        assertEquals(null, suckerfish.pendingPrompt)
+        org.junit.Assert.assertFalse(engine.cancelPendingPromptForPlayer(suckerfish.id))
+    }
+
+    @Test
     fun suckerfishFollowTriggersScoocher() = runBlocking {
         val suckerfish = racer("suckerfish", "suckerfish", 6)
         val moving = racer("moving", "legs", 6)
