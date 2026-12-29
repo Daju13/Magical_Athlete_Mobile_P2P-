@@ -11,7 +11,7 @@ class PowerEngine(
     private val onBroadcastState: () -> Unit,
     private val onBroadcastAnimation: suspend (BoardAnimationEvent) -> Unit,
     private val onLogEvent: (String) -> Unit,
-    private val onBroadcastInteractivePrompt: () -> Unit = onBroadcastState,
+    private val onBroadcastInteractivePrompt: suspend () -> Unit = { onBroadcastState() },
     private val rollDie: () -> Int = { Random.nextInt(1, 7) }
 ) {
     private val racePayouts = mapOf(
@@ -177,15 +177,18 @@ class PowerEngine(
             pendingPromptWaiter = waiter
         }
 
-        onBroadcastInteractivePrompt()
+        var responseReceived = false
         return try {
-            waiter.completion.await()
+            // The private prompt state is sent before the engine begins waiting.
+            onBroadcastInteractivePrompt()
+            waiter.completion.await().also { responseReceived = true }
         } finally {
             synchronized(promptLock) {
                 if (pendingPromptWaiter === waiter) pendingPromptWaiter = null
             }
             player.pendingPrompt = null
-            onBroadcastInteractivePrompt()
+            // Send prompt dismissal in-order before any follow-up power/movement event.
+            if (responseReceived) onBroadcastInteractivePrompt()
         }
     }
 
