@@ -163,7 +163,12 @@ class EmbeddedGameServer(private val port: Int = 8080) {
                 addLog("✅ ${player.name} escolheu seu corredor secretamente.")
 
                 if (state.players.all { it.activeRunner != null }) {
-                    startRacePhase()
+                    try {
+                        startRacePhase()
+                    } catch (_: AnimationResolutionAbortedException) {
+                        state.isAnimating = false
+                        broadcastAll()
+                    }
                 }
                 broadcastAll()
             }
