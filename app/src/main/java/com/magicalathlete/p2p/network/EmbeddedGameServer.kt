@@ -104,11 +104,18 @@ class EmbeddedGameServer(private val port: Int = 8080) {
             return
         }
 
-        // Never queue a second action behind an in-flight resolution.
+        // Commands are evaluated against the state revision they arrived with.
+        // If they waited behind a resolution/state transition, discard them rather
+        // than replaying a stale roll or host action after the ACK barrier opens.
+        val receivedStateVersion = stateVersion
         if (resolvingPlayerAction) return
 
         commandMutex.withLock {
         if (resolvingPlayerAction) return@withLock
+        if (
+            cmd.type in setOf("ROLL_DICE", "PROMPT_RESPONSE", "NEXT_RACE", "ABORT_GAME", "RESET_LOBBY") &&
+            stateVersion != receivedStateVersion
+        ) return@withLock
         when (cmd.type) {
             "REGISTER_PLAYER" -> {
                 val cleanName = (cmd.name ?: "Jogador").trim().ifBlank { "Jogador" }
