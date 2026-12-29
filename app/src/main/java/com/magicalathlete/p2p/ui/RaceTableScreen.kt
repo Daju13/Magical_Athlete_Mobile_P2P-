@@ -484,7 +484,11 @@ fun RaceTableScreen(
                 }
             }
 
-            if ((playerState.isMyTurn || playerState.pendingPrompt != null) && animationEvent == null && !publicState.isAnimating) {
+            if (
+                (playerState.isMyTurn || playerState.pendingPrompt != null) &&
+                animationEvent == null &&
+                (!publicState.isAnimating || playerState.pendingPrompt != null)
+            ) {
                 // Shared anchor for 2D and AR: keep turn controls at the lower-right
                 // corner of the playable board viewport in both presentation modes.
                 Card(
