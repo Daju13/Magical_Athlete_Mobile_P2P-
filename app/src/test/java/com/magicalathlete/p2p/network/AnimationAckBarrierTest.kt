@@ -3,6 +3,7 @@ package com.magicalathlete.p2p.network
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -42,17 +43,19 @@ class AnimationAckBarrierTest {
 
     @Test
     fun disconnectingAnUnacknowledgedClientAbortsTheBarrier() = runBlocking {
-        val barrier = AnimationAckBarrier(timeoutMillis = 2_000)
-        val resolution = async {
-            barrier.awaitAcknowledgements(7L, setOf("connected", "departing")) { }
+        supervisorScope {
+            val barrier = AnimationAckBarrier(timeoutMillis = 2_000)
+            val resolution = async {
+                barrier.awaitAcknowledgements(7L, setOf("connected", "departing")) { }
+            }
+
+            yield()
+            barrier.onClientDisconnected("departing")
+
+            val failure = runCatching { resolution.await() }.exceptionOrNull()
+            assertTrue(failure is AnimationClientDisconnectedException)
+            assertFalse(barrier.acknowledge("connected", 7L))
         }
-
-        yield()
-        barrier.onClientDisconnected("departing")
-
-        val failure = runCatching { resolution.await() }.exceptionOrNull()
-        assertTrue(failure is AnimationClientDisconnectedException)
-        assertFalse(barrier.acknowledge("connected", 7L))
     }
 
     @Test
