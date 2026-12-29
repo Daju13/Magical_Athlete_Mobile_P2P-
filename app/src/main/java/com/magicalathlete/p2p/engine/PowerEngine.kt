@@ -197,6 +197,9 @@ class PowerEngine(
             waiter.completion.complete(choiceId)
         }
 
+    fun hasPendingPromptForPlayer(playerId: String): Boolean =
+        synchronized(promptLock) { pendingPromptWaiter?.playerId == playerId }
+
     fun cancelPendingPromptForPlayer(playerId: String): Boolean =
         synchronized(promptLock) {
             val waiter = pendingPromptWaiter ?: return@synchronized false
