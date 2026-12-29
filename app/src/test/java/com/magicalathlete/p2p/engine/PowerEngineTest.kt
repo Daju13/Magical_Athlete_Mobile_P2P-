@@ -707,7 +707,7 @@ class PowerEngineTest {
     @Test
     fun rollResolutionWaitsForAckBeforeMovementAndLandingEffects() = runBlocking {
         val roller = racer("roller", "legs", 4)
-        val other = racer("other", "hare", 20)
+        val other = racer("other", "legs", 20)
         val state = ServerGameState(
             phase = "RACING",
             raceNumber = 2,
