@@ -348,6 +348,12 @@ class PowerEngineTest {
         assertEquals(6, suckerfish.position)
         assertEquals("SUCKERFISH_FOLLOW", suckerfish.pendingPrompt?.promptId)
         org.junit.Assert.assertFalse(movement.isCompleted)
+        org.junit.Assert.assertFalse(
+            engine.submitPendingPromptResponse("moving", "SUCKERFISH_FOLLOW_9")
+        )
+        org.junit.Assert.assertFalse(
+            engine.submitPendingPromptResponse(suckerfish.id, "SUCKERFISH_FOLLOW_10")
+        )
         org.junit.Assert.assertTrue(
             engine.submitPendingPromptResponse(suckerfish.id, "SUCKERFISH_FOLLOW_9")
         )
