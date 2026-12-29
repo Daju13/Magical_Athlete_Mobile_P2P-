@@ -21,12 +21,16 @@ class PowerEngine(
     private var scoocherDepth = 0
     private var animSeqCounter = 1L
     private val pendingMovementEvents = mutableListOf<RunnerMovementEvent>()
+    private var pendingMovementFromPositions: Map<String, Int>? = null
     private var movementEventSequence = 0L
 
     private fun setPlayerPosition(player: ServerPlayer, newPosition: Int, cause: String) {
         val target = newPosition.coerceIn(0, state.trackLength)
         val previous = player.position
         if (previous == target) return
+        if (pendingMovementEvents.isEmpty()) {
+            pendingMovementFromPositions = snapshotPositions()
+        }
         player.position = target
         pendingMovementEvents += RunnerMovementEvent(movementEventSequence++, player.id, previous, target, cause)
     }
@@ -44,6 +48,8 @@ class PowerEngine(
 
     fun resetRaceEffects() {
         state.isAnimating = false
+        pendingMovementEvents.clear()
+        pendingMovementFromPositions = null
         state.raceFinishers.clear()
         state.eliminationOrder.clear()
         state.players.forEach { p ->
@@ -96,8 +102,19 @@ class PowerEngine(
         return hasPowerInternal(target, powerId, resolvingCopycats)
     }
 
-    private fun notifyPowerTriggered(sourcePlayerId: String, powerName: String) {
+    private suspend fun notifyPowerTriggered(sourcePlayerId: String, powerName: String) {
         if (scoocherDepth > 8) return
+
+        val sourceName = getPlayer(sourcePlayerId)?.name ?: powerName
+        emitBoardAnimation(
+            fromPositions = snapshotPositions(),
+            dieValue = null,
+            rollerName = sourceName,
+            headline = "⚡ $powerName ativado por $sourceName.",
+            force = true,
+            resolutionStage = "POWER_REACTION"
+        )
+
         scoocherDepth++
         try {
             val scoochers = getActivePlayers().filter { it.id != sourcePlayerId && hasPower(it, "scoocher") }
@@ -138,15 +155,21 @@ class PowerEngine(
     private fun snapshotPositions(): Map<String, Int> =
         state.players.associate { it.id to it.position }
 
-    private fun emitBoardAnimation(
+    private suspend fun emitBoardAnimation(
         fromPositions: Map<String, Int>,
         dieValue: Int?,
         rollerName: String,
-        headline: String
+        headline: String,
+        force: Boolean = false,
+        resolutionStage: String = "MOVEMENT"
     ) {
         val toPositions = snapshotPositions()
-        val moved = fromPositions.any { (id, pos) -> toPositions[id] != pos }
-        if (dieValue != null || moved) {
+        val visualFromPositions = pendingMovementFromPositions ?: fromPositions
+        val movements = pendingMovementEvents.toList()
+        val moved = movements.isNotEmpty() ||
+            visualFromPositions.any { (id, pos) -> toPositions[id] != pos }
+
+        if (force || dieValue != null || moved) {
             state.isAnimating = true
             onBroadcastAnimation(
                 BoardAnimationEvent(
@@ -154,16 +177,19 @@ class PowerEngine(
                     dieValue = dieValue,
                     rollerName = rollerName,
                     headline = headline,
-                    fromPositions = fromPositions,
+                    fromPositions = visualFromPositions,
                     toPositions = toPositions,
-                    movements = pendingMovementEvents.toList()
+                    movements = movements,
+                    resolutionStage = resolutionStage
                 )
             )
         }
+
         pendingMovementEvents.clear()
+        pendingMovementFromPositions = null
     }
 
-    fun enforceHugeBabyRule() {
+    suspend fun enforceHugeBabyRule() {
         val finishLine = state.trackLength
         val active = getActivePlayers()
         var changed = true
@@ -190,10 +216,18 @@ class PowerEngine(
         }
     }
 
-    fun warpPlayer(player: ServerPlayer, targetPos: Int, sourceLabel: String = "WARP") {
+    suspend fun warpPlayer(player: ServerPlayer, targetPos: Int, sourceLabel: String = "WARP") {
         if (player.eliminated || player.finishedRank != null) return
         val finishLine = state.trackLength
+        val fromPositions = snapshotPositions()
         setPlayerPosition(player, targetPos.coerceIn(0, finishLine), "WARP_$sourceLabel")
+        emitBoardAnimation(
+            fromPositions,
+            null,
+            player.name,
+            "🌀 ${player.name} foi reposicionado por $sourceLabel.",
+            resolutionStage = "MOVEMENT"
+        )
         enforceHugeBabyRule()
         if (!checkFinishers() && player.position in 1 until finishLine) {
             resolveLandingEffects(player)
@@ -202,7 +236,7 @@ class PowerEngine(
         }
     }
 
-    fun checkFinishers(): Boolean {
+    suspend fun checkFinishers(): Boolean {
         val finishLine = state.trackLength
         val newlyFinished = state.players
             .filter { it.activeRunner != null && !it.eliminated && it.finishedRank == null && it.position >= finishLine }
@@ -257,6 +291,14 @@ class PowerEngine(
 
         if (state.raceFinishers.size >= 2 || remainingActive.isEmpty()) {
             finishRace()
+            emitBoardAnimation(
+                snapshotPositions(),
+                null,
+                "",
+                "🏁 Corrida ${state.raceNumber} encerrada. Classificação definida.",
+                force = true,
+                resolutionStage = "TURN_FINALIZATION"
+            )
             return true
         }
         return false
@@ -295,7 +337,7 @@ class PowerEngine(
         emitLogEvent("🏁 Fim da Corrida ${state.raceNumber}! Pódio definido.")
     }
 
-    fun movePlayer(
+    suspend fun movePlayer(
         player: ServerPlayer,
         delta: Int,
         isMainMove: Boolean = false,
@@ -366,6 +408,13 @@ class PowerEngine(
                     }
                     if (hasPower(player, "centaur")) {
                         val before = other.position
+                        emitBoardAnimation(
+                            snapshotPositions(),
+                            null,
+                            player.name,
+                            "🐴 Centaur atingiu ${other.name}; o deslocamento será resolvido.",
+                            resolutionStage = "POWER_REACTION"
+                        )
                         movePlayer(other, -2, isMainMove = false, source = "CENTAUR")
                         if (other.position != before) {
                             emitLogEvent("🐴 Centaur (${player.name}) acertou ${other.name} (move -2)!")
@@ -378,6 +427,15 @@ class PowerEngine(
         }
 
         if (trippedByBanana) player.tripped = true
+
+        // Present the movement before resolving any arrival effect or chained reaction.
+        emitBoardAnimation(
+            snapshotPositions(),
+            null,
+            player.name,
+            "🏃 ${player.name} concluiu o movimento ($source).",
+            resolutionStage = "MOVEMENT"
+        )
 
         enforceHugeBabyRule()
 
@@ -409,17 +467,27 @@ class PowerEngine(
         }
     }
 
-    private fun resolveLandingEffects(player: ServerPlayer, resolveBabaYaga: Boolean = true) {
+    private suspend fun resolveLandingEffects(player: ServerPlayer, resolveBabaYaga: Boolean = true) {
         // Wild Wilds: efeitos do tabuleiro são resolvidos no pouso, separados do movimento principal.
         if (state.raceNumber % 2 == 0) {
             when (player.position) {
                 1, 13 -> {
                     player.points += 1
-                    emitLogEvent("⭐ ${player.name} parou na estrela e ganhou 1 ponto de bronze!")
+                    val headline = "⭐ ${player.name} parou na estrela e ganhou 1 ponto de bronze!"
+                    emitLogEvent(headline)
+                    emitBoardAnimation(
+                        snapshotPositions(), null, player.name, headline,
+                        force = true, resolutionStage = "LANDING_EFFECT"
+                    )
                 }
                 5, 17, 26 -> {
                     player.tripped = true
-                    emitLogEvent("💫 ${player.name} caiu na casa TRIP e perderá seu próximo movimento principal.")
+                    val headline = "💫 ${player.name} caiu na casa TRIP e perderá seu próximo movimento principal."
+                    emitLogEvent(headline)
+                    emitBoardAnimation(
+                        snapshotPositions(), null, player.name, headline,
+                        force = true, resolutionStage = "LANDING_EFFECT"
+                    )
                 }
                 7, 11, 16, 23, 24 -> {
                     // Wild Wilds: o efeito depende da casa, não apenas da direção visual.
@@ -431,7 +499,12 @@ class PowerEngine(
                         else -> -2 // casa 24: seta para a direita: recua 2
                     }
                     val arrowTile = player.position
-                    emitLogEvent("➡️ ${player.name} acionou a seta da casa $arrowTile: movimento adicional de $extraMove casas!")
+                    val headline = "➡️ ${player.name} acionou a seta da casa $arrowTile: movimento adicional de $extraMove casas!"
+                    emitLogEvent(headline)
+                    emitBoardAnimation(
+                        snapshotPositions(), null, player.name, headline,
+                        force = true, resolutionStage = "LANDING_EFFECT"
+                    )
                     movePlayer(player, extraMove, isMainMove = false, source = "WILD_ARROW")
                     return
                 }
@@ -508,7 +581,7 @@ class PowerEngine(
         }
     }
 
-    fun startTurn(playerId: String? = null) {
+    suspend fun startTurn(playerId: String? = null) {
         val player = if (playerId != null) getPlayer(playerId) else state.players.getOrNull(state.currentTurnIndex)
         if (player == null || player.eliminated || player.finishedRank != null) {
             advanceTurn()
@@ -654,7 +727,6 @@ class PowerEngine(
 
             enforceHugeBabyRule()
             checkFinishers()
-            emitBoardAnimation(fromPos, null, player.name, msg)
             if (state.phase != "RACING") {
                 onBroadcastState()
                 return
@@ -781,7 +853,7 @@ class PowerEngine(
         return false
     }
 
-    fun handleRoll(playerId: String, isReroll: Boolean = false, doubleRocket: Boolean = false, jogLegs: Boolean = false) {
+    suspend fun handleRoll(playerId: String, isReroll: Boolean = false, doubleRocket: Boolean = false, jogLegs: Boolean = false) {
         val player = getPlayer(playerId) ?: return
         if (state.currentTurnPlayerId != playerId || state.phase != "RACING") return
         if (isReroll && player.pendingRoll == null) return
@@ -817,7 +889,6 @@ class PowerEngine(
             movePlayer(player, jogMove, isMainMove = true, source = "LEGS_JOG")
             endTurnChecks(player)
             if (state.phase == "RACING") advanceTurn()
-            emitBoardAnimation(fromPos, null, player.name, msg)
             onBroadcastState()
             return
         }
@@ -840,9 +911,6 @@ class PowerEngine(
         if (player.rerollsLeft > 0) {
             player.pendingRoll = die
             player.pendingDoubleRocket = useDoubleRocket
-            if (fromPos.any { (id, pos) -> state.players.firstOrNull { it.id == id }?.position != pos }) {
-                emitBoardAnimation(fromPos, null, player.name, "🎲 Dicemonger alterou a pista durante a rerrolagem!")
-            }
             onBroadcastState()
             return
         }
@@ -852,7 +920,7 @@ class PowerEngine(
         resolveRoll(player, die, fromPos, useDoubleRocket)
     }
 
-    private fun resolveRoll(
+    private suspend fun resolveRoll(
         player: ServerPlayer,
         die: Int,
         fromPos: Map<String, Int>,
@@ -861,12 +929,18 @@ class PowerEngine(
         var finalMove = die
         var extraNote = ""
         var grantExtraTurn = false
-        var mainMoveFromPositions = fromPos
+
+        emitBoardAnimation(
+            fromPos,
+            die,
+            player.name,
+            "🎲 ${player.name} (${player.activeRunner?.name}) rolou $die!",
+            resolutionStage = "ROLL_RESULT"
+        )
 
         // Lackey reacts to the rolled die, before the roller's move or replacement effect.
         // In particular, this must happen before Sisyphus handles a rolled 6.
         if (die == 6) {
-            val lackeyStart = snapshotPositions()
             val lackeys = getPlayersInTurnOrder(player.id).filter {
                 it.id != player.id && hasPower(it, "lackey")
             }
@@ -877,10 +951,8 @@ class PowerEngine(
                 movePlayer(lk, 2, ignoreLandingTriggers = false, source = "LACKEY")
                 if (state.phase != "RACING") break
             }
-            if (lackeys.isNotEmpty()) {
-                emitBoardAnimation(lackeyStart, null, player.name, "🧢 Lackey moveu antes de ${player.name}!")
-                mainMoveFromPositions = snapshotPositions()
-            }
+            // Each Lackey movement is emitted and ACKed by movePlayer before the
+            // roller's resolution continues.
             if (state.phase != "RACING") {
                 onBroadcastState()
                 return
@@ -901,7 +973,6 @@ class PowerEngine(
             warpPlayer(player, 0, "SISYPHUS")
             endTurnChecks(player)
             if (state.phase == "RACING") advanceTurn()
-            emitBoardAnimation(mainMoveFromPositions, die, player.name, msg)
             onBroadcastState()
             return
         }
@@ -918,7 +989,6 @@ class PowerEngine(
                 val overridden = checkSkipperOnOne(player)
                 endTurnChecks(player)
                 if (state.phase == "RACING" && !overridden) advanceTurn()
-                emitBoardAnimation(mainMoveFromPositions, die, player.name, msg)
                 onBroadcastState()
                 return
             }
@@ -995,11 +1065,10 @@ class PowerEngine(
             }
         }
 
-        emitBoardAnimation(mainMoveFromPositions, die, player.name, headline)
         onBroadcastState()
     }
 
-    private fun checkSkipperOnOne(rollerPlayer: ServerPlayer): Boolean {
+    private suspend fun checkSkipperOnOne(rollerPlayer: ServerPlayer): Boolean {
         val skipper = getPlayersInTurnOrder(rollerPlayer.id).firstOrNull {
             hasPower(it, "skipper")
         } ?: return false
@@ -1015,7 +1084,7 @@ class PowerEngine(
         return false
     }
 
-    private fun endTurnChecks(player: ServerPlayer) {
+    private suspend fun endTurnChecks(player: ServerPlayer) {
         if (state.phase != "RACING") return
         val dist = abs(player.position - player.turnStartPos)
         if (dist <= 1) {
@@ -1028,7 +1097,7 @@ class PowerEngine(
         }
     }
 
-    fun handleAction(playerId: String, choiceId: String) {
+    suspend fun handleAction(playerId: String, choiceId: String) {
         val player = getPlayer(playerId) ?: return
         if (state.phase != "RACING") return
         val isSuckerfishDecision = player.pendingPrompt?.promptId == "SUCKERFISH_FOLLOW"
@@ -1108,7 +1177,6 @@ class PowerEngine(
                 notifyPowerTriggered(player.id, "Cheerleader")
                 lastPlayers.forEach { movePlayer(it, 2, source = "CHEER") }
                 movePlayer(player, 1, source = "CHEER_SELF")
-                emitBoardAnimation(fromPos, null, player.name, msg)
             }
             choiceId.startsWith("HYP_") -> {
                 val target = getPlayer(choiceId.removePrefix("HYP_"))
@@ -1117,7 +1185,6 @@ class PowerEngine(
                     emitLogEvent(msg)
                     notifyPowerTriggered(player.id, "Hypnotist")
                     warpPlayer(target, player.position, "HYPNOTIST")
-                    emitBoardAnimation(fromPos, null, player.name, msg)
                 }
             }
             choiceId.startsWith("FLIP_") -> {
@@ -1145,7 +1212,6 @@ class PowerEngine(
                     }
                     endTurnChecks(player)
                     if (state.phase == "RACING") advanceTurn()
-                    emitBoardAnimation(fromPos, null, player.name, msg)
                 }
             }
             choiceId.startsWith("TW_") -> {
@@ -1154,7 +1220,6 @@ class PowerEngine(
                 emitLogEvent(msg)
                 notifyPowerTriggered(player.id, "Third Wheel")
                 warpPlayer(player, tile, "THIRD_WHEEL")
-                emitBoardAnimation(fromPos, null, player.name, msg)
             }
             choiceId.startsWith("GENIUS_") -> {
                 val num = choiceId.removePrefix("GENIUS_").toIntOrNull() ?: 1
@@ -1165,7 +1230,7 @@ class PowerEngine(
         onBroadcastState()
     }
 
-    fun advanceTurn() {
+    suspend fun advanceTurn() {
         if (state.phase != "RACING" || state.players.isEmpty()) return
         val currentIdx = state.currentTurnIndex
         for (offset in 1..state.players.size) {
