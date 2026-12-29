@@ -298,9 +298,6 @@ fun AppRoot() {
                                 playerState = playerState,
                                 publicState = publicState,
                                 animationEvent = activeAnimation,
-                                // The shared 2D animation driver also publishes its
-                                // interpolated positions to the AR OpenGL renderer. It owns
-                                // the ACK only after the same runner movement has completed.
                                 onAnimationFinished = { repository.clearAnimationAndAck() },
                                 onRollDice = { isReroll, doubleRocket, jogLegs ->
                                     repository.sendMessage(
