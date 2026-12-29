@@ -758,6 +758,7 @@ class PowerEngineTest {
         assertEquals(1, events.size)
         assertEquals("ROLL_RESULT", events[0].resolutionStage)
         assertEquals(4, roller.position)
+        assertEquals(roller.id, state.currentTurnPlayerId)
         org.junit.Assert.assertFalse(roller.tripped)
         org.junit.Assert.assertFalse(resolution.isCompleted)
 
@@ -766,6 +767,7 @@ class PowerEngineTest {
         assertEquals(2, events.size)
         assertEquals("MOVEMENT", events[1].resolutionStage)
         assertEquals(5, roller.position)
+        assertEquals(roller.id, state.currentTurnPlayerId)
         org.junit.Assert.assertFalse(roller.tripped)
         org.junit.Assert.assertFalse(resolution.isCompleted)
 
@@ -774,9 +776,134 @@ class PowerEngineTest {
         assertEquals(3, events.size)
         assertEquals("LANDING_EFFECT", events[2].resolutionStage)
         org.junit.Assert.assertTrue(roller.tripped)
+        assertEquals(roller.id, state.currentTurnPlayerId)
         org.junit.Assert.assertFalse(resolution.isCompleted)
 
         acknowledgements[2].complete(Unit)
+        resolution.await()
+        org.junit.Assert.assertTrue(resolution.isCompleted)
+        assertEquals(other.id, state.currentTurnPlayerId)
+    }
+
+    @Test
+    fun inchwormReactionFollowsTheVisibleRollAndPrecedesTheRollerMove() = runBlocking {
+        val roller = racer("roller", "legs", 0)
+        val inchworm = racer("inchworm", "inchworm", 10)
+        val state = ServerGameState(
+            phase = "RACING",
+            currentTurnIndex = 0,
+            currentTurnPlayerId = roller.id,
+            players = mutableListOf(roller, inchworm)
+        )
+        val events = mutableListOf<com.magicalathlete.p2p.model.BoardAnimationEvent>()
+        val engine = PowerEngine(
+            state = state,
+            onBroadcastState = {},
+            onBroadcastAnimation = { events += it },
+            onLogEvent = {},
+            rollDie = { 1 }
+        )
+
+        engine.handleRoll(roller.id)
+
+        assertEquals("ROLL_RESULT", events[0].resolutionStage)
+        assertEquals(1, events[0].dieValue)
+        val reactionIndex = events.indexOfFirst {
+            it.resolutionStage == "POWER_REACTION" && it.headline.contains("Inchworm")
+        }
+        val inchwormMoveIndex = events.indexOfFirst { event ->
+            event.movements.any { it.playerId == inchworm.id && it.cause == "INCHWORM" }
+        }
+        org.junit.Assert.assertTrue(reactionIndex > 0)
+        org.junit.Assert.assertTrue(inchwormMoveIndex > reactionIndex)
+        assertEquals(11, inchworm.position)
+        assertEquals(0, roller.position)
+        org.junit.Assert.assertTrue(
+            events.none { event -> event.movements.any { it.playerId == roller.id && it.cause == "DICE" } }
+        )
+    }
+
+    @Test
+    fun scoocherReactionIsPresentedBeforeItsMovementAndTheTriggeringMove() = runBlocking {
+        val roller = racer("roller", "hare", 0)
+        val scoocher = racer("scoocher", "scoocher", 10)
+        val other = racer("other", "legs", 20)
+        val state = ServerGameState(
+            phase = "RACING",
+            currentTurnIndex = 0,
+            currentTurnPlayerId = roller.id,
+            players = mutableListOf(roller, scoocher, other)
+        )
+        val events = mutableListOf<com.magicalathlete.p2p.model.BoardAnimationEvent>()
+        val engine = PowerEngine(
+            state = state,
+            onBroadcastState = {},
+            onBroadcastAnimation = { events += it },
+            onLogEvent = {},
+            rollDie = { 2 }
+        )
+
+        engine.handleRoll(roller.id)
+
+        val rollIndex = events.indexOfFirst { it.resolutionStage == "ROLL_RESULT" }
+        val hareReactionIndex = events.indexOfFirst {
+            it.resolutionStage == "POWER_REACTION" && it.headline.contains("Hare")
+        }
+        val scoocherMoveIndex = events.indexOfFirst { event ->
+            event.movements.any { it.playerId == scoocher.id && it.cause == "SCOOCH" }
+        }
+        val rollerMoveIndex = events.indexOfFirst { event ->
+            event.movements.any { it.playerId == roller.id && it.cause == "DICE" }
+        }
+
+        org.junit.Assert.assertTrue(rollIndex >= 0)
+        org.junit.Assert.assertTrue(hareReactionIndex > rollIndex)
+        org.junit.Assert.assertTrue(scoocherMoveIndex > hareReactionIndex)
+        org.junit.Assert.assertTrue(rollerMoveIndex > scoocherMoveIndex)
+        assertEquals(11, scoocher.position)
+        assertEquals(6, roller.position)
+    }
+
+    @Test
+    fun finisherIsScoredOnlyAfterMovementAckAndFinalizationHasItsOwnStep() = runBlocking {
+        val finisher = racer("finisher", "legs", 29)
+        val other = racer("other", "hare", 0)
+        val state = ServerGameState(
+            phase = "RACING",
+            currentTurnIndex = 0,
+            currentTurnPlayerId = finisher.id,
+            players = mutableListOf(finisher, other)
+        )
+        val events = mutableListOf<com.magicalathlete.p2p.model.BoardAnimationEvent>()
+        val acknowledgements = List(2) { CompletableDeferred<Unit>() }
+        val engine = PowerEngine(
+            state = state,
+            onBroadcastState = {},
+            onBroadcastAnimation = { event ->
+                events += event
+                acknowledgements.getOrNull(events.lastIndex)?.await()
+            },
+            onLogEvent = {},
+            rollDie = { 1 }
+        )
+
+        val resolution = async { engine.handleRoll(finisher.id) }
+        yield()
+        assertEquals(1, events.size)
+        assertEquals("ROLL_RESULT", events[0].resolutionStage)
+        assertEquals(29, finisher.position)
+        assertEquals("RACING", state.phase)
+        assertEquals(0, finisher.points)
+
+        acknowledgements[0].complete(Unit)
+        yield()
+        assertEquals(2, events.size)
+        assertEquals("TURN_FINALIZATION", events[1].resolutionStage)
+        assertEquals("FINISHED", state.phase)
+        assertEquals(3, finisher.points)
+        org.junit.Assert.assertFalse(resolution.isCompleted)
+
+        acknowledgements[1].complete(Unit)
         resolution.await()
         org.junit.Assert.assertTrue(resolution.isCompleted)
     }
