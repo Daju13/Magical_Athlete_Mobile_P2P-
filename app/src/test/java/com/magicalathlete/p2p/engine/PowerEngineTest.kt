@@ -861,7 +861,7 @@ class PowerEngineTest {
         org.junit.Assert.assertTrue(scoocherMoveIndex > hareReactionIndex)
         org.junit.Assert.assertTrue(rollerMoveIndex > scoocherMoveIndex)
         assertEquals(11, scoocher.position)
-        assertEquals(6, roller.position)
+        assertEquals(4, roller.position)
     }
 
     @Test
@@ -875,7 +875,7 @@ class PowerEngineTest {
             players = mutableListOf(finisher, other)
         )
         val events = mutableListOf<com.magicalathlete.p2p.model.BoardAnimationEvent>()
-        val acknowledgements = List(2) { CompletableDeferred<Unit>() }
+        val acknowledgements = List(3) { CompletableDeferred<Unit>() }
         val engine = PowerEngine(
             state = state,
             onBroadcastState = {},
@@ -898,14 +898,21 @@ class PowerEngineTest {
         acknowledgements[0].complete(Unit)
         yield()
         assertEquals(2, events.size)
-        assertEquals("TURN_FINALIZATION", events[1].resolutionStage)
+        assertEquals("MOVEMENT", events[1].resolutionStage)
+        assertEquals(30, finisher.position)
+        assertEquals("RACING", state.phase)
+        assertEquals(0, finisher.points)
+        org.junit.Assert.assertFalse(resolution.isCompleted)
+
+        acknowledgements[1].complete(Unit)
+        yield()
+        assertEquals(3, events.size)
+        assertEquals("TURN_FINALIZATION", events[2].resolutionStage)
         assertEquals("FINISHED", state.phase)
         assertEquals(3, finisher.points)
         org.junit.Assert.assertFalse(resolution.isCompleted)
 
-        acknowledgements[1].complete(Unit)
+        acknowledgements[2].complete(Unit)
         resolution.await()
         org.junit.Assert.assertTrue(resolution.isCompleted)
     }
-
-}
