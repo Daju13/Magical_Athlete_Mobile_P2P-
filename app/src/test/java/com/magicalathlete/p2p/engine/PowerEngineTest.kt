@@ -942,3 +942,5 @@ class PowerEngineTest {
         resolution.await()
         org.junit.Assert.assertTrue(resolution.isCompleted)
     }
+
+}
