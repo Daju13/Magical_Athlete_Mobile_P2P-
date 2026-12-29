@@ -354,7 +354,35 @@ class EmbeddedGameServer(private val port: Int = 8080) {
         val starterIdx = state.nextRaceStarterIndex.coerceIn(0, (state.players.size - 1).coerceAtLeast(0))
         state.currentTurnIndex = starterIdx
         addLog("🚦 Largada autorizada para a Corrida ${state.raceNumber}!")
+
+        // The last lineup selection can trigger an animation inside startTurn()
+        // (for example Party Animal). Publish RACING before that first event so
+        // clients mount RaceTableScreen and are able to present/ACK the event.
+        state.isAnimating = true
+        broadcastRaceStartSnapshot()
         engine.startTurn(state.players.getOrNull(starterIdx)?.id)
+    }
+
+    private suspend fun broadcastRaceStartSnapshot() {
+        stateVersion += 1L
+        val publicState = buildPublicState()
+        val publicPayload = """{"type":"PUBLIC_STATE","data":${json.encodeToString(publicState)}}"""
+        val privatePayloads = sessions.keys.mapNotNull { connId ->
+            val player = state.players.find { it.id == connId } ?: return@mapNotNull null
+            val privateState = buildPrivateState(player, publicState)
+            connId to """{"type":"PLAYER_STATE","data":${json.encodeToString(privateState)}}"""
+        }.toMap()
+
+        try {
+            sessions.forEach { (connId, session) ->
+                session.send(Frame.Text(publicPayload))
+                privatePayloads[connId]?.let { payload -> session.send(Frame.Text(payload)) }
+            }
+        } catch (failure: Exception) {
+            resetToLobby()
+            addLog("❌ Não foi possível sincronizar a largada com todos os clientes.")
+            throw AnimationResolutionAbortedException(-1L, failure)
+        }
     }
 
     private fun resetToLobby() {
