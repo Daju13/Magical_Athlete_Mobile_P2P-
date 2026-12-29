@@ -1,6 +1,7 @@
 package com.magicalathlete.p2p.engine
 
 import com.magicalathlete.p2p.model.*
+import kotlinx.coroutines.CompletableDeferred
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.random.Random
@@ -10,6 +11,7 @@ class PowerEngine(
     private val onBroadcastState: () -> Unit,
     private val onBroadcastAnimation: suspend (BoardAnimationEvent) -> Unit,
     private val onLogEvent: (String) -> Unit,
+    private val onBroadcastInteractivePrompt: () -> Unit = onBroadcastState,
     private val rollDie: () -> Int = { Random.nextInt(1, 7) }
 ) {
     private val racePayouts = mapOf(
@@ -23,6 +25,12 @@ class PowerEngine(
     private val pendingMovementEvents = mutableListOf<RunnerMovementEvent>()
     private var pendingMovementFromPositions: Map<String, Int>? = null
     private var movementEventSequence = 0L
+    private data class PendingPromptWaiter(
+        val playerId: String,
+        val completion: CompletableDeferred<String> = CompletableDeferred()
+    )
+    private val promptLock = Any()
+    private var pendingPromptWaiter: PendingPromptWaiter? = null
 
     private fun setPlayerPosition(player: ServerPlayer, newPosition: Int, cause: String) {
         val target = newPosition.coerceIn(0, state.trackLength)
@@ -154,6 +162,82 @@ class PowerEngine(
 
     private fun snapshotPositions(): Map<String, Int> =
         state.players.associate { it.id to it.position }
+
+    /**
+     * A Suckerfish decision is part of the active resolution, not a later turn
+     * action. This waiter preserves the coroutine continuation until its owner
+     * chooses follow or stay.
+     */
+    private suspend fun awaitPendingPromptResponse(player: ServerPlayer): String {
+        val waiter = PendingPromptWaiter(player.id)
+        synchronized(promptLock) {
+            check(pendingPromptWaiter == null) {
+                "Prompt for ${pendingPromptWaiter?.playerId} is still awaiting a response."
+            }
+            pendingPromptWaiter = waiter
+        }
+
+        onBroadcastInteractivePrompt()
+        return try {
+            waiter.completion.await()
+        } finally {
+            synchronized(promptLock) {
+                if (pendingPromptWaiter === waiter) pendingPromptWaiter = null
+            }
+            player.pendingPrompt = null
+        }
+    }
+
+    fun submitPendingPromptResponse(playerId: String, choiceId: String): Boolean =
+        synchronized(promptLock) {
+            val waiter = pendingPromptWaiter ?: return@synchronized false
+            if (waiter.playerId != playerId) return@synchronized false
+            val prompt = getPlayer(playerId)?.pendingPrompt ?: return@synchronized false
+            if (prompt.choices.none { it.id == choiceId }) return@synchronized false
+            waiter.completion.complete(choiceId)
+        }
+
+    fun cancelPendingPromptForPlayer(playerId: String): Boolean =
+        synchronized(promptLock) {
+            val waiter = pendingPromptWaiter ?: return@synchronized false
+            if (waiter.playerId != playerId) return@synchronized false
+            val prompt = getPlayer(playerId)?.pendingPrompt ?: return@synchronized false
+            val stayChoice = prompt.choices.firstOrNull { it.id == "SUCKERFISH_STAY" }
+                ?: return@synchronized false
+            waiter.completion.complete(stayChoice.id)
+        }
+
+    private suspend fun resolveSuckerfishChoice(player: ServerPlayer, choiceId: String) {
+        if (choiceId.startsWith("SUCKERFISH_FOLLOW_")) {
+            val destination = choiceId.removePrefix("SUCKERFISH_FOLLOW_").toIntOrNull()
+            if (destination != null && hasPower(player, "suckerfish") &&
+                !player.eliminated && player.finishedRank == null
+            ) {
+                emitLogEvent("🐟 Suckerfish (${player.name}) escolheu acompanhar até a casa $destination!")
+                notifyPowerTriggered(player.id, "Suckerfish")
+                movePlayer(player, destination - player.position, source = "SUCKERFISH")
+            }
+        } else if (choiceId == "SUCKERFISH_STAY") {
+            emitLogEvent("🐟 Suckerfish (${player.name}) decidiu permanecer na mesma casa.")
+        }
+    }
+
+    private suspend fun awaitSuckerfishDecision(
+        follower: ServerPlayer,
+        title: String,
+        followChoiceId: String
+    ) {
+        follower.pendingPrompt = PlayerPrompt(
+            promptId = "SUCKERFISH_FOLLOW",
+            title = title,
+            choices = listOf(
+                PromptChoice(followChoiceId, "🐟 Acompanhar"),
+                PromptChoice("SUCKERFISH_STAY", "Ficar nesta casa")
+            )
+        )
+        val response = awaitPendingPromptResponse(follower)
+        resolveSuckerfishChoice(follower, response)
+    }
 
     private suspend fun emitBoardAnimation(
         fromPositions: Map<String, Int>,
@@ -453,15 +537,11 @@ class PowerEngine(
                     follower.position == startPos && player.position != follower.position &&
                     follower.pendingPrompt == null
                 ) {
-                    follower.pendingPrompt = PlayerPrompt(
-                        promptId = "SUCKERFISH_FOLLOW",
-                        title = "🐟 Suckerfish: acompanhar ${player.name} até a casa ${player.position}?",
-                        choices = listOf(
-                            PromptChoice("SUCKERFISH_FOLLOW_${player.position}", "🐟 Acompanhar"),
-                            PromptChoice("SUCKERFISH_STAY", "Ficar nesta casa")
-                        )
+                    awaitSuckerfishDecision(
+                        follower,
+                        "🐟 Suckerfish: acompanhar ${player.name} até a casa ${player.position}?",
+                        "SUCKERFISH_FOLLOW_${player.position}"
                     )
-                    onBroadcastState()
                 }
             }
         }
@@ -714,13 +794,10 @@ class PowerEngine(
                 if (!follower.eliminated && follower.finishedRank == null &&
                     follower.pendingPrompt == null && destination != follower.position
                 ) {
-                    follower.pendingPrompt = PlayerPrompt(
-                        promptId = "SUCKERFISH_FOLLOW",
-                        title = "🐟 Suckerfish: acompanhar o corredor até a casa $destination?",
-                        choices = listOf(
-                            PromptChoice("SUCKERFISH_FOLLOW_$destination", "🐟 Acompanhar"),
-                            PromptChoice("SUCKERFISH_STAY", "Ficar nesta casa")
-                        )
+                    awaitSuckerfishDecision(
+                        follower,
+                        "🐟 Suckerfish: acompanhar o corredor até a casa $destination?",
+                        "SUCKERFISH_FOLLOW_$destination"
                     )
                 }
             }
@@ -1119,18 +1196,7 @@ class PowerEngine(
         val fromPos = snapshotPositions()
 
         if (wasSuckerfishPrompt) {
-            if (choiceId.startsWith("SUCKERFISH_FOLLOW_")) {
-                val destination = choiceId.removePrefix("SUCKERFISH_FOLLOW_").toIntOrNull()
-                if (destination != null && hasPower(player, "suckerfish") &&
-                    !player.eliminated && player.finishedRank == null
-                ) {
-                    emitLogEvent("🐟 Suckerfish (${player.name}) escolheu acompanhar até a casa $destination!")
-                    notifyPowerTriggered(player.id, "Suckerfish")
-                    movePlayer(player, destination - player.position, source = "SUCKERFISH")
-                }
-            } else if (choiceId == "SUCKERFISH_STAY") {
-                emitLogEvent("🐟 Suckerfish (${player.name}) decidiu permanecer na mesma casa.")
-            }
+            resolveSuckerfishChoice(player, choiceId)
             onBroadcastState()
             return
         }
