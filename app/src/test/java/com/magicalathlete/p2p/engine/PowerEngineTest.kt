@@ -183,6 +183,7 @@ class PowerEngineTest {
         current.rerollsLeft = 1
         val state = ServerGameState(
             phase = "RACING",
+            raceNumber = 2,
             currentTurnIndex = 0,
             currentTurnPlayerId = current.id,
             players = mutableListOf(current, dicemonger, opponent)
@@ -202,8 +203,47 @@ class PowerEngineTest {
         engine.handleRoll(current.id, isReroll = true)
 
         assertEquals(4, current.position)
-        assertEquals(11, dicemonger.position)
+        assertEquals(12, dicemonger.position) // House 11 arrow advances one more space.
         assertEquals(null, current.pendingRoll)
+    }
+
+    @Test
+    fun hecklerMovementResolvesWildWildsArrowAtDestination() {
+        val current = racer("current", "legs", 0)
+        val heckler = racer("heckler", "heckler", 9)
+        val other = racer("other", "hare", 20)
+        val state = ServerGameState(
+            phase = "RACING",
+            raceNumber = 2,
+            currentTurnIndex = 0,
+            currentTurnPlayerId = current.id,
+            players = mutableListOf(current, heckler, other)
+        )
+        val engine = PowerEngine(state, {}, {}, {}, rollDie = { 1 })
+
+        engine.handleRoll(current.id)
+
+        assertEquals(12, heckler.position) // Heckler moves 2 to house 11, then its arrow advances 1.
+    }
+
+    @Test
+    fun cheerleaderMovementResolvesWildWildsArrowForOtherRacersAndSelf() {
+        val cheerleader = racer("cheerleader", "cheerleader", 10)
+        val last = racer("last", "legs", 5)
+        val other = racer("other", "hare", 20)
+        val state = ServerGameState(
+            phase = "RACING",
+            raceNumber = 2,
+            currentTurnIndex = 0,
+            currentTurnPlayerId = cheerleader.id,
+            players = mutableListOf(cheerleader, last, other)
+        )
+        val engine = PowerEngine(state, {}, {}, {}, rollDie = { 3 })
+
+        engine.handleAction(cheerleader.id, "CHEER_YES")
+
+        assertEquals(10, last.position) // +2 reaches house 7, whose arrow advances 3.
+        assertEquals(12, cheerleader.position) // +1 reaches house 11, whose arrow advances 1.
     }
 
     @Test
@@ -285,7 +325,7 @@ class PowerEngineTest {
     }
 
     @Test
-    fun suckerfishFollowsAfterOriginalRacerCompletesItsMove() {
+    fun suckerfishCanChooseToFollowTheWholeMove() {
         val suckerfish = racer("suckerfish", "suckerfish", 6)
         val moving = racer("moving", "legs", 6)
         val other = racer("other", "hare", 20)
@@ -306,6 +346,50 @@ class PowerEngineTest {
         engine.handleAction(suckerfish.id, "SUCKERFISH_FOLLOW_9")
         assertEquals(9, suckerfish.position)
         assertEquals(null, suckerfish.pendingPrompt)
+    }
+
+    @Test
+    fun suckerfishCanChooseToStayWithoutMovingOrTriggeringArrivalEffects() {
+        val suckerfish = racer("suckerfish", "suckerfish", 6)
+        val moving = racer("moving", "legs", 6)
+        val other = racer("other", "hare", 20)
+        val state = ServerGameState(
+            phase = "RACING",
+            currentTurnIndex = 1,
+            currentTurnPlayerId = moving.id,
+            players = mutableListOf(suckerfish, moving, other)
+        )
+        val engine = PowerEngine(state, {}, {}, {}, rollDie = { 2 })
+
+        engine.movePlayer(moving, 3)
+        engine.handleAction(suckerfish.id, "SUCKERFISH_STAY")
+
+        assertEquals(6, suckerfish.position)
+        assertEquals(null, suckerfish.pendingPrompt)
+    }
+
+    @Test
+    fun suckerfishFollowTriggersScoocher() {
+        val suckerfish = racer("suckerfish", "suckerfish", 6)
+        val moving = racer("moving", "legs", 6)
+        val scoocher = racer("scoocher", "scoocher", 10)
+        val other = racer("other", "hare", 20)
+        val state = ServerGameState(
+            phase = "RACING",
+            currentTurnIndex = 1,
+            currentTurnPlayerId = moving.id,
+            players = mutableListOf(suckerfish, moving, scoocher, other)
+        )
+        val engine = PowerEngine(state, {}, {}, {}, rollDie = { 2 })
+
+        engine.movePlayer(moving, 3)
+        assertEquals(6, suckerfish.position)
+        assertEquals("SUCKERFISH_FOLLOW", suckerfish.pendingPrompt?.promptId)
+
+        engine.handleAction(suckerfish.id, "SUCKERFISH_FOLLOW_9")
+
+        assertEquals(9, suckerfish.position)
+        assertEquals(11, scoocher.position)
     }
 
     @Test
@@ -351,6 +435,7 @@ class PowerEngineTest {
 
         engine.handleAction(suckerfish.id, "SUCKERFISH_FOLLOW_4")
         assertEquals(4, suckerfish.position)
+        assertEquals(null, suckerfish.pendingPrompt)
     }
 
     @Test
