@@ -8,7 +8,7 @@ import kotlin.random.Random
 class PowerEngine(
     val state: ServerGameState,
     private val onBroadcastState: () -> Unit,
-    private val onBroadcastAnimation: (BoardAnimationEvent) -> Unit,
+    private val onBroadcastAnimation: suspend (BoardAnimationEvent) -> Unit,
     private val onLogEvent: (String) -> Unit,
     private val rollDie: () -> Int = { Random.nextInt(1, 7) }
 ) {
