@@ -339,7 +339,17 @@ class PowerEngineTest {
             currentTurnPlayerId = moving.id,
             players = mutableListOf(suckerfish, moving, other)
         )
-        val engine = PowerEngine(state, {}, {}, {}, rollDie = { 2 })
+        val promptSnapshots = mutableListOf<Boolean>()
+        val engine = PowerEngine(
+            state = state,
+            onBroadcastState = {},
+            onBroadcastAnimation = {},
+            onLogEvent = {},
+            onBroadcastInteractivePrompt = {
+                promptSnapshots += (suckerfish.pendingPrompt != null)
+            },
+            rollDie = { 2 }
+        )
 
         val movement = async { engine.movePlayer(moving, 3) }
         yield()
@@ -347,6 +357,7 @@ class PowerEngineTest {
         assertEquals(9, moving.position)
         assertEquals(6, suckerfish.position)
         assertEquals("SUCKERFISH_FOLLOW", suckerfish.pendingPrompt?.promptId)
+        assertEquals(listOf(true), promptSnapshots)
         org.junit.Assert.assertFalse(movement.isCompleted)
         org.junit.Assert.assertFalse(
             engine.submitPendingPromptResponse("moving", "SUCKERFISH_FOLLOW_9")
@@ -361,6 +372,7 @@ class PowerEngineTest {
 
         assertEquals(9, suckerfish.position)
         assertEquals(null, suckerfish.pendingPrompt)
+        assertEquals(listOf(true, false), promptSnapshots)
     }
 
     @Test
