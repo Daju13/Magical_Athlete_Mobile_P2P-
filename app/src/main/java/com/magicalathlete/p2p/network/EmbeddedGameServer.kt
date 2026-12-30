@@ -57,7 +57,7 @@ class EmbeddedGameServer(private val port: Int = 8080) {
 
     fun start() {
         if (serverEngine != null) return
-        commandWorker = serverScope.launch {
+        serverScope.launch {
             for (queued in commandQueue) {
                 try {
                     processClientCommand(queued.connId, queued.command, queued.receivedStateVersion)
