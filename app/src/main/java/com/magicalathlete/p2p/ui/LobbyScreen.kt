@@ -355,7 +355,10 @@ private fun ArTestDialog(onDismiss: () -> Unit) {
             Button(
                 onClick = {
                     onDismiss()
-                    context.startActivity(Intent(context, IndependentArPrototypeActivity::class.java))
+                    context.startActivity(
+                        Intent(context, IndependentArPrototypeActivity::class.java)
+                            .putExtra(IndependentArPrototypeActivity.EXTRA_AR_DICE_TEST_MODE, true)
+                    )
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = MagicalPalette.Yellow)
             ) {
