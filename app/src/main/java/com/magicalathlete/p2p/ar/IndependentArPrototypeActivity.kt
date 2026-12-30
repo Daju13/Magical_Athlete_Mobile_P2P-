@@ -75,10 +75,6 @@ import kotlin.math.sqrt
  */
 class IndependentArPrototypeActivity : ComponentActivity() {
 
-    companion object {
-        const val EXTRA_AR_DICE_TEST_MODE = "com.magicalathlete.p2p.extra.AR_DICE_TEST_MODE"
-    }
-
     private var isDiceTestMode = false
     private var testDiceResultShown = false
 
@@ -626,8 +622,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed) {
                         android.app.AlertDialog.Builder(this)
-                            .setTitle("Resultado do dado")
-                            .setMessage(detection.value.toString())
+                            .setTitle(detection.value.toString())
                             .setPositiveButton("OK", null)
                             .show()
                     }
@@ -1474,6 +1469,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
     }
 
     companion object {
+        const val EXTRA_AR_DICE_TEST_MODE = "com.magicalathlete.p2p.extra.AR_DICE_TEST_MODE"
         private const val APRILTAG_ID = 0
         private const val MARKER_SIZE_METERS = 0.15
         private const val BOARD_WIDTH_METERS = 0.42
