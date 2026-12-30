@@ -114,7 +114,7 @@ class EmbeddedGameServer(private val port: Int = 8080) {
         commandMutex.withLock {
         if (resolvingPlayerAction) return@withLock
         if (
-            cmd.type in setOf("ROLL_DICE", "PROMPT_RESPONSE", "NEXT_RACE", "ABORT_GAME", "RESET_LOBBY") &&
+            cmd.type in setOf("ROLL_DICE", "ROLL_DICE_PHYSICAL", "PROMPT_RESPONSE", "NEXT_RACE", "ABORT_GAME", "RESET_LOBBY") &&
             stateVersion != receivedStateVersion
         ) return@withLock
         when (cmd.type) {
