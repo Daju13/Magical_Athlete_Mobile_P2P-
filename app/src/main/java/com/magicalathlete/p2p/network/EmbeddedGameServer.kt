@@ -9,6 +9,7 @@ import io.ktor.server.routing.*
 import io.ktor.server.websocket.*
 import io.ktor.websocket.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.encodeToString
@@ -18,6 +19,12 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
 class EmbeddedGameServer(private val port: Int = 8080) {
+
+    private data class QueuedClientCommand(
+        val connId: String,
+        val command: ClientCommand,
+        val receivedStateVersion: Long
+    )
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -29,6 +36,7 @@ class EmbeddedGameServer(private val port: Int = 8080) {
 
     private val sessions = ConcurrentHashMap<String, DefaultWebSocketServerSession>()
     private val commandMutex = Mutex()
+    private val commandQueue = Channel<QueuedClientCommand>(Channel.UNLIMITED)
     private val animationAckBarrier = AnimationAckBarrier(timeoutMillis = 30_000L)
     @Volatile
     private var resolvingPlayerAction = false
@@ -49,6 +57,20 @@ class EmbeddedGameServer(private val port: Int = 8080) {
 
     fun start() {
         if (serverEngine != null) return
+        commandWorker = serverScope.launch {
+            for (queued in commandQueue) {
+                try {
+                    processClientCommand(queued.connId, queued.command, queued.receivedStateVersion)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    sendServerError(
+                        queued.connId,
+                        "Falha ao processar comando: ${failure.message ?: failure::class.java.simpleName}"
+                    )
+                }
+            }
+        }
         serverEngine = embeddedServer(CIO, port = port, host = "0.0.0.0") {
             install(WebSockets) {
                 pingPeriod = Duration.ofSeconds(15)
@@ -86,6 +108,11 @@ class EmbeddedGameServer(private val port: Int = 8080) {
         serverEngine = null
     }
 
+    /**
+     * Keep the WebSocket reader free while an engine action is suspended. ACKs
+     * and Suckerfish replies release that action inline; other commands enter
+     * the single sequential worker so their processing order remains deterministic.
+     */
     private suspend fun handleClientText(connId: String, raw: String) {
         val parsedCommand = runCatching { json.decodeFromString<ClientCommand>(raw) }
         val cmd = parsedCommand.getOrElse { error ->
@@ -93,7 +120,6 @@ class EmbeddedGameServer(private val port: Int = 8080) {
             return
         }
 
-        // ACKs bypass the command mutex: the active action holds it while suspended.
         if (cmd.type == "ANIMATION_COMPLETE") {
             val acknowledgedSeq = cmd.seqId ?: return
             animationAckBarrier.acknowledge(connId, acknowledgedSeq)
@@ -105,12 +131,21 @@ class EmbeddedGameServer(private val port: Int = 8080) {
             return
         }
 
-        // Commands are evaluated against the state revision they arrived with.
-        // If they waited behind a resolution/state transition, discard them rather
-        // than replaying a stale roll or host action after the ACK barrier opens.
-        val receivedStateVersion = stateVersion
         if (resolvingPlayerAction) return
+        commandQueue.send(
+            QueuedClientCommand(
+                connId = connId,
+                command = cmd,
+                receivedStateVersion = stateVersion
+            )
+        )
+    }
 
+    private suspend fun processClientCommand(
+        connId: String,
+        cmd: ClientCommand,
+        receivedStateVersion: Long
+    ) {
         commandMutex.withLock {
         if (resolvingPlayerAction) return@withLock
         if (
