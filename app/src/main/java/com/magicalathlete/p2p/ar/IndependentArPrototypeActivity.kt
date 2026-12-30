@@ -75,6 +75,13 @@ import kotlin.math.sqrt
  */
 class IndependentArPrototypeActivity : ComponentActivity() {
 
+    companion object {
+        const val EXTRA_AR_DICE_TEST_MODE = "com.magicalathlete.p2p.extra.AR_DICE_TEST_MODE"
+    }
+
+    private var isDiceTestMode = false
+    private var testDiceResultShown = false
+
     private lateinit var previewView: PreviewView
     private lateinit var statusView: TextView
     private lateinit var trackingView: TextView
@@ -201,6 +208,11 @@ class IndependentArPrototypeActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        isDiceTestMode = intent.getBooleanExtra(EXTRA_AR_DICE_TEST_MODE, false)
+        if (isDiceTestMode) {
+            ArRaceSession.setDiceInputMode(DiceInputMode.PHYSICAL)
+            ArRaceSession.requestPhysicalDiceScan()
+        }
         analysisExecutor = Executors.newSingleThreadExecutor()
         arAudioManager = GameAudioManager(this)
         openCvReady = OpenCVLoader.initLocal()
@@ -574,8 +586,8 @@ class IndependentArPrototypeActivity : ComponentActivity() {
         val scan = ArRaceSession.snapshot.value
         if (scan.diceInputMode != DiceInputMode.PHYSICAL ||
             !scan.physicalDiceScanRequested ||
-            !scan.playerState.isMyTurn ||
-            scan.playerState.phase != "RACING"
+            (!isDiceTestMode && (!scan.playerState.isMyTurn || scan.playerState.phase != "RACING")) ||
+            (isDiceTestMode && testDiceResultShown)
         ) {
             stableDiceValue = null
             stableDiceFrames = 0
@@ -608,10 +620,24 @@ class IndependentArPrototypeActivity : ComponentActivity() {
         stableDiceCenterY = detection.centerY
         stableDiceSize = detection.size
         if (stableDiceFrames >= 10) {
-            ArRaceSession.submitPhysicalDiceResult(detection.value)
+            if (isDiceTestMode) {
+                testDiceResultShown = true
+                ArRaceSession.completePhysicalDiceTestScan(detection.value)
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        android.app.AlertDialog.Builder(this)
+                            .setTitle("Resultado do dado")
+                            .setMessage(detection.value.toString())
+                            .setPositiveButton("OK", null)
+                            .show()
+                    }
+                }
+            } else {
+                ArRaceSession.submitPhysicalDiceResult(detection.value)
+            }
             stableDiceValue = null
             stableDiceFrames = 0
-        } else if (now - lastDiceStatusAtMs >= 650L) {
+        } else if (!isDiceTestMode && now - lastDiceStatusAtMs >= 650L) {
             lastDiceStatusAtMs = now
             ArRaceSession.updatePhysicalDiceStatus("Dado detectado: ${detection.value}. Aguardando estabilidade (${stableDiceFrames}/10)…")
         }
