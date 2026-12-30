@@ -82,6 +82,17 @@ object ArRaceSession {
         }
     }
 
+    fun completePhysicalDiceTestScan(value: Int) {
+        if (value !in 1..6) return
+        val current = mutableSnapshot.value
+        if (current.diceInputMode != DiceInputMode.PHYSICAL || !current.physicalDiceScanRequested) return
+        mutableSnapshot.value = current.copy(
+            physicalDiceScanRequested = false,
+            physicalDiceValue = value,
+            physicalDiceStatus = "Resultado reconhecido: $value"
+        )
+    }
+
     fun submitPhysicalDiceResult(value: Int) {
         if (value !in 1..6) return
         val current = mutableSnapshot.value
