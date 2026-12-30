@@ -75,10 +75,15 @@ import kotlin.math.sqrt
  */
 class IndependentArPrototypeActivity : ComponentActivity() {
 
+    private var isDiceTestMode = false
+    private var testDiceResultShown = false
+
     private lateinit var previewView: PreviewView
     private lateinit var statusView: TextView
     private lateinit var trackingView: TextView
     private lateinit var axisOverlay: AxisOverlayView
+    private lateinit var diceRoiOverlay: DiceRoiOverlayView
+    @Volatile private var diceRoiPercent = 50
     private lateinit var openGlBoardView: OpenGlBoardView
     private lateinit var arAudioManager: GameAudioManager
     private lateinit var analysisExecutor: ExecutorService
@@ -137,6 +142,14 @@ class IndependentArPrototypeActivity : ComponentActivity() {
     }
     private var cameraProvider: ProcessCameraProvider? = null
     private var lastPoseText = "Aguardando AprilTag 36h11 ID 0…"
+    private val physicalDiceRecognizer = PhysicalDiceRecognizer()
+    private var lastDiceScanRequestId = -1L
+    private var stableDiceValue: Int? = null
+    private var stableDiceFrames = 0
+    private var stableDiceCenterX = 0.0
+    private var stableDiceCenterY = 0.0
+    private var stableDiceSize = 0.0
+    private var lastDiceStatusAtMs = 0L
     private var openCvReady = false
     private var aprilTagDetectorPtr = 0L
     // Analyzer is single-threaded, so this state needs no additional lock.
@@ -193,6 +206,11 @@ class IndependentArPrototypeActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        isDiceTestMode = intent.getBooleanExtra(EXTRA_AR_DICE_TEST_MODE, false)
+        if (isDiceTestMode) {
+            ArRaceSession.setDiceInputMode(DiceInputMode.PHYSICAL)
+            ArRaceSession.requestPhysicalDiceScan()
+        }
         analysisExecutor = Executors.newSingleThreadExecutor()
         arAudioManager = GameAudioManager(this)
         openCvReady = OpenCVLoader.initLocal()
@@ -255,6 +273,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
         }
         openGlBoardView = OpenGlBoardView(this)
         axisOverlay = AxisOverlayView(this, null)
+        diceRoiOverlay = DiceRoiOverlayView(this)
         statusView = TextView(this).apply {
             text = "Inicializando OpenCV e câmera…"
             textSize = 13f
@@ -281,6 +300,26 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.MATCH_PARENT
         ))
+        if (isDiceTestMode) {
+            root.addView(diceRoiOverlay, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+            ))
+            val roiControl = TextView(this).apply {
+                text = "ROI 50%"
+                textSize = 13f
+                gravity = Gravity.CENTER
+                setTextColor(Color.WHITE)
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                setBackgroundColor(0xCC080E1C.toInt())
+                setOnClickListener { showDiceRoiAdjustment() }
+                tag = "dice_roi_control"
+            }
+            root.addView(roiControl, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP or Gravity.END
+            ).apply { topMargin = dp(16); marginEnd = dp(16) })
+            diceRoiOverlay.setRoiPercent(diceRoiPercent)
+        }
         // Reuse the exact 2D race UI as a transparent HUD over the camera/GLB.
         // Its board Canvas is disabled in AR mode; the right player panel and
         // turn controls remain identical to the standard race screen.
@@ -448,6 +487,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             val grayFrame = Mat(rawHeight, rawWidth, CvType.CV_8UC1)
             gray = grayFrame
             grayFrame.put(0, 0, luminance)
+            processPhysicalDiceFrame(grayFrame)
             val detectorPtr = aprilTagDetectorPtr
             if (detectorPtr == 0L) throw IllegalStateException("Detector AprilTag 36h11 não inicializado")
             val intrinsics = createRawCameraIntrinsics(rawWidth, rawHeight)
@@ -554,6 +594,125 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             }
             processingFrame.set(false)
             imageProxy.close()
+        }
+    }
+
+    /**
+     * Uses the existing CameraX analyzer stream. A face is accepted only after
+     * ten consecutive frames agree on value and nearly identical image bounds.
+     */
+
+    private fun showDiceRoiAdjustment() {
+        val content = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(dp(24), dp(8), dp(24), dp(4))
+        }
+        val valueLabel = TextView(this).apply {
+            text = "Área central: ${diceRoiPercent}%"
+            setTextColor(Color.WHITE)
+            textSize = 14f
+        }
+        val slider = android.widget.SeekBar(this).apply {
+            max = 13
+            progress = ((diceRoiPercent - 25) / 5).coerceIn(0, 13)
+        }
+        content.addView(valueLabel)
+        content.addView(slider)
+        slider.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: android.widget.SeekBar?, progress: Int, fromUser: Boolean) {
+                valueLabel.text = "Área central: ${25 + progress * 5}%"
+            }
+            override fun onStartTrackingTouch(seekBar: android.widget.SeekBar?) = Unit
+            override fun onStopTrackingTouch(seekBar: android.widget.SeekBar?) = Unit
+        })
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Ajustar área de leitura")
+            .setView(content)
+            .setNegativeButton("CANCELAR", null)
+            .setPositiveButton("APLICAR") { _, _ ->
+                diceRoiPercent = 25 + slider.progress * 5
+                diceRoiOverlay.setRoiPercent(diceRoiPercent)
+                stableDiceValue = null
+                stableDiceFrames = 0
+                val root = diceRoiOverlay.parent as? FrameLayout
+                val control = root?.let { parent ->
+                    (0 until parent.childCount).map { parent.getChildAt(it) }
+                        .firstOrNull { it.tag == "dice_roi_control" } as? TextView
+                }
+                control?.text = "ROI ${diceRoiPercent}%"
+            }
+            .show()
+    }
+
+    private fun processPhysicalDiceFrame(gray: Mat) {
+        val scan = ArRaceSession.snapshot.value
+        if (scan.diceInputMode != DiceInputMode.PHYSICAL ||
+            !scan.physicalDiceScanRequested ||
+            (!isDiceTestMode && (!scan.playerState.isMyTurn || scan.playerState.phase != "RACING")) ||
+            (isDiceTestMode && testDiceResultShown)
+        ) {
+            stableDiceValue = null
+            stableDiceFrames = 0
+            return
+        }
+        if (scan.physicalDiceScanRequestId != lastDiceScanRequestId) {
+            lastDiceScanRequestId = scan.physicalDiceScanRequestId
+            stableDiceValue = null
+            stableDiceFrames = 0
+        }
+        val roiPercent = if (isDiceTestMode) diceRoiPercent else 100
+        val roiWidth = (gray.cols() * roiPercent / 100).coerceAtLeast(1)
+        val roiHeight = (gray.rows() * roiPercent / 100).coerceAtLeast(1)
+        val roiLeft = (gray.cols() - roiWidth) / 2
+        val roiTop = (gray.rows() - roiHeight) / 2
+        val roi = if (roiPercent < 100) gray.submat(org.opencv.core.Rect(roiLeft, roiTop, roiWidth, roiHeight)) else gray
+        val localDetection = try { physicalDiceRecognizer.detect(roi) } finally {
+            if (roi !== gray) roi.release()
+        }
+        val detection = localDetection?.copy(
+            centerX = localDetection.centerX + roiLeft,
+            centerY = localDetection.centerY + roiTop
+        )
+        val now = SystemClock.elapsedRealtime()
+        if (detection == null) {
+            stableDiceValue = null
+            stableDiceFrames = 0
+            if (now - lastDiceStatusAtMs >= 650L) {
+                lastDiceStatusAtMs = now
+                ArRaceSession.updatePhysicalDiceStatus("Procurando um dado branco com face e pontos visíveis…")
+            }
+            return
+        }
+        val centerDelta = kotlin.math.hypot(detection.centerX - stableDiceCenterX, detection.centerY - stableDiceCenterY)
+        val sizeDelta = if (stableDiceSize > 0.0) kotlin.math.abs(detection.size - stableDiceSize) / stableDiceSize else 0.0
+        val stable = stableDiceValue == detection.value && centerDelta <= 7.0 && sizeDelta <= 0.12 && detection.confidence >= 0.68
+        if (stable) stableDiceFrames++ else {
+            stableDiceValue = detection.value
+            stableDiceFrames = 1
+        }
+        stableDiceCenterX = detection.centerX
+        stableDiceCenterY = detection.centerY
+        stableDiceSize = detection.size
+        if (stableDiceFrames >= 10) {
+            if (isDiceTestMode) {
+                testDiceResultShown = true
+                ArRaceSession.completePhysicalDiceTestScan(detection.value)
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        android.app.AlertDialog.Builder(this)
+                            .setTitle(detection.value.toString())
+                            .setPositiveButton("OK", null)
+                            .show()
+                    }
+                }
+            } else {
+                ArRaceSession.submitPhysicalDiceResult(detection.value)
+            }
+            stableDiceValue = null
+            stableDiceFrames = 0
+        } else if (!isDiceTestMode && now - lastDiceStatusAtMs >= 650L) {
+            lastDiceStatusAtMs = now
+            ArRaceSession.updatePhysicalDiceStatus("Dado detectado: ${detection.value}. Aguardando estabilidade (${stableDiceFrames}/10)…")
         }
     }
 
@@ -1387,7 +1546,34 @@ class IndependentArPrototypeActivity : ComponentActivity() {
         }
     }
 
+
+    private inner class DiceRoiOverlayView(context: android.content.Context) : View(context) {
+        private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            style = Paint.Style.STROKE
+            strokeWidth = dp(1).toFloat()
+            pathEffect = android.graphics.DashPathEffect(floatArrayOf(dp(7).toFloat(), dp(5).toFloat()), 0f)
+        }
+        @Volatile private var percent = 50
+
+        fun setRoiPercent(value: Int) {
+            percent = value.coerceIn(25, 90)
+            postInvalidate()
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val fraction = percent / 100f
+            val roiWidth = width * fraction
+            val roiHeight = height * fraction
+            val left = (width - roiWidth) / 2f
+            val top = (height - roiHeight) / 2f
+            canvas.drawRect(left, top, left + roiWidth, top + roiHeight, borderPaint)
+        }
+    }
+
     companion object {
+        const val EXTRA_AR_DICE_TEST_MODE = "com.magicalathlete.p2p.extra.AR_DICE_TEST_MODE"
         private const val APRILTAG_ID = 0
         private const val MARKER_SIZE_METERS = 0.15
         private const val BOARD_WIDTH_METERS = 0.42

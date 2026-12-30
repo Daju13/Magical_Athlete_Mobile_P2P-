@@ -114,7 +114,7 @@ class EmbeddedGameServer(private val port: Int = 8080) {
         commandMutex.withLock {
         if (resolvingPlayerAction) return@withLock
         if (
-            cmd.type in setOf("ROLL_DICE", "PROMPT_RESPONSE", "NEXT_RACE", "ABORT_GAME", "RESET_LOBBY") &&
+            cmd.type in setOf("ROLL_DICE", "ROLL_DICE_PHYSICAL", "PROMPT_RESPONSE", "NEXT_RACE", "ABORT_GAME", "RESET_LOBBY") &&
             stateVersion != receivedStateVersion
         ) return@withLock
         when (cmd.type) {
@@ -203,6 +203,23 @@ class EmbeddedGameServer(private val port: Int = 8080) {
                 resolvingPlayerAction = true
                 try {
                     engine.handleRoll(connId, cmd.isReroll, cmd.doubleRocket, cmd.jogLegs)
+                } catch (_: AnimationResolutionAbortedException) {
+                    // The barrier already reset the match to a consistent lobby.
+                } finally {
+                    resolvingPlayerAction = false
+                    state.isAnimating = false
+                    broadcastAll()
+                }
+            }
+
+            "ROLL_DICE_PHYSICAL" -> {
+                if (state.phase != "RACING" || state.isAnimating) return
+                val player = state.players.find { it.id == connId } ?: return
+                val observedValue = cmd.diceValue ?: return
+                if (player.displayMode != "AR" || observedValue !in 1..6) return
+                resolvingPlayerAction = true
+                try {
+                    engine.handleRoll(connId, isReroll = cmd.isReroll, doubleRocket = cmd.doubleRocket, physicalRoll = observedValue)
                 } catch (_: AnimationResolutionAbortedException) {
                     // The barrier already reset the match to a consistent lobby.
                 } finally {

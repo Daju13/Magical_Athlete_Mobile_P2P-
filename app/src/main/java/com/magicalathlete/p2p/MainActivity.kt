@@ -144,6 +144,9 @@ fun AppRoot() {
                 is ArRaceAction.RollDice -> repository.sendMessage(
                     """{"type":"ROLL_DICE","isReroll":${action.isReroll},"doubleRocket":${action.doubleRocket},"jogLegs":${action.jogLegs}}"""
                 )
+                is ArRaceAction.PhysicalDiceResult -> repository.sendMessage(
+                    """{"type":"ROLL_DICE_PHYSICAL","diceValue":${action.value},"isReroll":${action.isReroll},"doubleRocket":${action.doubleRocket}}"""
+                )
                 is ArRaceAction.PromptChoice -> repository.sendMessage(
                     """{"type":"PROMPT_RESPONSE","choiceId":"${action.choiceId}"}"""
                 )

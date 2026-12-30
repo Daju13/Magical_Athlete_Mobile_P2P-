@@ -69,6 +69,7 @@ fun RaceTableScreen(
     isHost: Boolean = false
 ) {
     val context = LocalContext.current
+    val arDiceSnapshot by ArRaceSession.snapshot.collectAsState()
     // Cronograma padrão: Mild Mile nas corridas ímpares e Wild Wilds nas pares.
     val isWildTrack = publicState.raceNumber % 2 == 0
     val boardAsset = if (isWildTrack) "board_wildwilds.png" else "board_mildmile.png"
@@ -508,9 +509,14 @@ fun RaceTableScreen(
                                 Button(onClick = { onPromptChoice("ACCEPT_ROLL") }, modifier = Modifier.fillMaxWidth()) { MagicalText("MANTER RESULTADO") }
                                 if (playerState.rerollsLeft > 0) {
                                     OutlinedButton(
-                                        onClick = { onRollDice(true, playerState.pendingDoubleRocket, false) },
+                                        onClick = {
+                                            if (arMode && arDiceSnapshot.diceInputMode == com.magicalathlete.p2p.ar.DiceInputMode.PHYSICAL)
+                                                ArRaceSession.requestPhysicalDiceScan(true, playerState.pendingDoubleRocket)
+                                            else onRollDice(true, playerState.pendingDoubleRocket, false)
+                                        },
+                                        enabled = !arMode || !arDiceSnapshot.physicalDiceScanRequested,
                                         modifier = Modifier.fillMaxWidth()
-                                    ) { MagicalText("RERROLAR") }
+                                    ) { MagicalText(if (arMode && arDiceSnapshot.diceInputMode == com.magicalathlete.p2p.ar.DiceInputMode.PHYSICAL) "LER NOVO DADO" else "RERROLAR") }
                                 }
                             }
                             playerState.pendingPrompt != null -> {
@@ -522,6 +528,25 @@ fun RaceTableScreen(
                                 }
                             }
                             else -> {
+                                if (arMode) {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Button(
+                                            onClick = { ArRaceSession.setDiceInputMode(com.magicalathlete.p2p.ar.DiceInputMode.DIGITAL) },
+                                            modifier = Modifier.weight(1f),
+                                            colors = ButtonDefaults.buttonColors(containerColor = if (arDiceSnapshot.diceInputMode == com.magicalathlete.p2p.ar.DiceInputMode.DIGITAL) Color(0xFF38BDF8) else Color(0xFF334155)),
+                                            contentPadding = PaddingValues(horizontal = 5.dp, vertical = 4.dp)
+                                        ) { MagicalText("DIGITAL", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+                                        Button(
+                                            onClick = { ArRaceSession.setDiceInputMode(com.magicalathlete.p2p.ar.DiceInputMode.PHYSICAL) },
+                                            modifier = Modifier.weight(1f),
+                                            colors = ButtonDefaults.buttonColors(containerColor = if (arDiceSnapshot.diceInputMode == com.magicalathlete.p2p.ar.DiceInputMode.PHYSICAL) Color(0xFF16A34A) else Color(0xFF334155)),
+                                            contentPadding = PaddingValues(horizontal = 5.dp, vertical = 4.dp)
+                                        ) { MagicalText("FÍSICO", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+                                    }
+                                    if (arDiceSnapshot.diceInputMode == com.magicalathlete.p2p.ar.DiceInputMode.PHYSICAL) {
+                                        MagicalText(arDiceSnapshot.physicalDiceStatus, color = Color(0xFFBAE6FD), fontSize = 10.sp, maxLines = 3)
+                                    }
+                                }
                                 if ((playerState.effectiveRunnerId ?: playerState.activeRunner?.id) == "rocket_scientist") {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Checkbox(doubleRocket, { doubleRocket = it })
@@ -529,11 +554,20 @@ fun RaceTableScreen(
                                     }
                                 }
                                 Button(
-                                    onClick = { onRollDice(false, doubleRocket, false); doubleRocket = false },
+                                    onClick = {
+                                        if (arMode && arDiceSnapshot.diceInputMode == com.magicalathlete.p2p.ar.DiceInputMode.PHYSICAL) {
+                                            ArRaceSession.requestPhysicalDiceScan(false, doubleRocket)
+                                        } else onRollDice(false, doubleRocket, false)
+                                        doubleRocket = false
+                                    },
                                     modifier = Modifier.fillMaxWidth().height(46.dp),
+                                    enabled = !arMode || !arDiceSnapshot.physicalDiceScanRequested,
                                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFC928))
                                 ) {
-                                    MagicalText("🎲 ROLAR DADO", color = Color(0xFF202020), fontWeight = FontWeight.Black)
+                                    MagicalText(
+                                        if (arMode && arDiceSnapshot.diceInputMode == com.magicalathlete.p2p.ar.DiceInputMode.PHYSICAL) "📷 LER DADO PARADO" else "🎲 ROLAR DADO",
+                                        color = Color(0xFF202020), fontWeight = FontWeight.Black
+                                    )
                                 }
                                 if ((playerState.effectiveRunnerId ?: playerState.activeRunner?.id) == "legs") {
                                     OutlinedButton(onClick = { onRollDice(false, false, true) }, modifier = Modifier.fillMaxWidth()) {

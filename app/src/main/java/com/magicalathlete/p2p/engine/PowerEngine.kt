@@ -937,7 +937,13 @@ class PowerEngine(
         return false
     }
 
-    suspend fun handleRoll(playerId: String, isReroll: Boolean = false, doubleRocket: Boolean = false, jogLegs: Boolean = false) {
+    suspend fun handleRoll(
+        playerId: String,
+        isReroll: Boolean = false,
+        doubleRocket: Boolean = false,
+        jogLegs: Boolean = false,
+        physicalRoll: Int? = null
+    ) {
         val player = getPlayer(playerId) ?: return
         if (state.currentTurnPlayerId != playerId || state.phase != "RACING") return
         if (isReroll && player.pendingRoll == null) return
@@ -991,7 +997,8 @@ class PowerEngine(
             }
         }
 
-        val die = rollDie()
+        if (physicalRoll != null && physicalRoll !in 1..6) return
+        val die = physicalRoll ?: rollDie()
         if (player.rerollsLeft > 0) {
             player.pendingRoll = die
             player.pendingDoubleRocket = useDoubleRocket

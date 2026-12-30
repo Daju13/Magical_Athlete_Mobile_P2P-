@@ -111,7 +111,8 @@ data class ClientCommand(
     val doubleRocket: Boolean = false,
     val jogLegs: Boolean = false,
     val seqId: Long? = null,
-    val displayMode: String? = null
+    val displayMode: String? = null,
+    val diceValue: Int? = null
 )
 
 data class ServerPlayer(
