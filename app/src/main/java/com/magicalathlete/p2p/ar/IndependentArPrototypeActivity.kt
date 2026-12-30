@@ -137,6 +137,14 @@ class IndependentArPrototypeActivity : ComponentActivity() {
     }
     private var cameraProvider: ProcessCameraProvider? = null
     private var lastPoseText = "Aguardando AprilTag 36h11 ID 0…"
+    private val physicalDiceRecognizer = PhysicalDiceRecognizer()
+    private var lastDiceScanRequestId = -1L
+    private var stableDiceValue: Int? = null
+    private var stableDiceFrames = 0
+    private var stableDiceCenterX = 0.0
+    private var stableDiceCenterY = 0.0
+    private var stableDiceSize = 0.0
+    private var lastDiceStatusAtMs = 0L
     private var openCvReady = false
     private var aprilTagDetectorPtr = 0L
     // Analyzer is single-threaded, so this state needs no additional lock.
@@ -448,6 +456,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             val grayFrame = Mat(rawHeight, rawWidth, CvType.CV_8UC1)
             gray = grayFrame
             grayFrame.put(0, 0, luminance)
+            processPhysicalDiceFrame(grayFrame)
             val detectorPtr = aprilTagDetectorPtr
             if (detectorPtr == 0L) throw IllegalStateException("Detector AprilTag 36h11 não inicializado")
             val intrinsics = createRawCameraIntrinsics(rawWidth, rawHeight)
@@ -554,6 +563,57 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             }
             processingFrame.set(false)
             imageProxy.close()
+        }
+    }
+
+    /**
+     * Uses the existing CameraX analyzer stream. A face is accepted only after
+     * ten consecutive frames agree on value and nearly identical image bounds.
+     */
+    private fun processPhysicalDiceFrame(gray: Mat) {
+        val scan = ArRaceSession.snapshot.value
+        if (scan.diceInputMode != DiceInputMode.PHYSICAL ||
+            !scan.physicalDiceScanRequested ||
+            !scan.playerState.isMyTurn ||
+            scan.playerState.phase != "RACING"
+        ) {
+            stableDiceValue = null
+            stableDiceFrames = 0
+            return
+        }
+        if (scan.physicalDiceScanRequestId != lastDiceScanRequestId) {
+            lastDiceScanRequestId = scan.physicalDiceScanRequestId
+            stableDiceValue = null
+            stableDiceFrames = 0
+        }
+        val detection = physicalDiceRecognizer.detect(gray)
+        val now = SystemClock.elapsedRealtime()
+        if (detection == null) {
+            stableDiceValue = null
+            stableDiceFrames = 0
+            if (now - lastDiceStatusAtMs >= 650L) {
+                lastDiceStatusAtMs = now
+                ArRaceSession.updatePhysicalDiceStatus("Procurando um dado branco com face e pontos visíveis…")
+            }
+            return
+        }
+        val centerDelta = kotlin.math.hypot(detection.centerX - stableDiceCenterX, detection.centerY - stableDiceCenterY)
+        val sizeDelta = if (stableDiceSize > 0.0) kotlin.math.abs(detection.size - stableDiceSize) / stableDiceSize else 0.0
+        val stable = stableDiceValue == detection.value && centerDelta <= 7.0 && sizeDelta <= 0.12 && detection.confidence >= 0.68
+        if (stable) stableDiceFrames++ else {
+            stableDiceValue = detection.value
+            stableDiceFrames = 1
+        }
+        stableDiceCenterX = detection.centerX
+        stableDiceCenterY = detection.centerY
+        stableDiceSize = detection.size
+        if (stableDiceFrames >= 10) {
+            ArRaceSession.submitPhysicalDiceResult(detection.value)
+            stableDiceValue = null
+            stableDiceFrames = 0
+        } else if (now - lastDiceStatusAtMs >= 650L) {
+            lastDiceStatusAtMs = now
+            ArRaceSession.updatePhysicalDiceStatus("Dado detectado: ${detection.value}. Aguardando estabilidade (${stableDiceFrames}/10)…")
         }
     }
 

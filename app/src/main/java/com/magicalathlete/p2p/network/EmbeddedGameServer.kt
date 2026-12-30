@@ -212,6 +212,23 @@ class EmbeddedGameServer(private val port: Int = 8080) {
                 }
             }
 
+            "ROLL_DICE_PHYSICAL" -> {
+                if (state.phase != "RACING" || state.isAnimating) return
+                val player = state.players.find { it.id == connId } ?: return
+                val observedValue = cmd.diceValue ?: return
+                if (player.displayMode != "AR" || observedValue !in 1..6) return
+                resolvingPlayerAction = true
+                try {
+                    engine.handleRoll(connId, isReroll = cmd.isReroll, doubleRocket = cmd.doubleRocket, physicalRoll = observedValue)
+                } catch (_: AnimationResolutionAbortedException) {
+                    // The barrier already reset the match to a consistent lobby.
+                } finally {
+                    resolvingPlayerAction = false
+                    state.isAnimating = false
+                    broadcastAll()
+                }
+            }
+
             "PROMPT_RESPONSE" -> {
                 if (state.phase != "RACING" || state.isAnimating) return
                 val choiceId = cmd.choiceId ?: return
