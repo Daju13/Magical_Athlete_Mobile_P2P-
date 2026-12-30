@@ -69,6 +69,13 @@ fun RaceTableScreen(
     isHost: Boolean = false
 ) {
     val context = LocalContext.current
+    // Prefer the private turn flag, but fall back to the authoritative public turn owner.
+    // This prevents a stale/missed PLAYER_STATE update from hiding the roll control.
+    val isLocalTurn = playerState.isMyTurn || (
+        publicState.phase == "RACING" &&
+            publicState.currentTurnPlayerId == playerState.playerId &&
+            !publicState.isAnimating
+        )
     // Cronograma padrão: Mild Mile nas corridas ímpares e Wild Wilds nas pares.
     val isWildTrack = publicState.raceNumber % 2 == 0
     val boardAsset = if (isWildTrack) "board_wildwilds.png" else "board_mildmile.png"
@@ -485,7 +492,7 @@ fun RaceTableScreen(
             }
 
             if (
-                (playerState.isMyTurn || playerState.pendingPrompt != null) &&
+                (isLocalTurn || playerState.pendingPrompt != null) &&
                 animationEvent == null &&
                 (!publicState.isAnimating || playerState.pendingPrompt != null)
             ) {
