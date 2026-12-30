@@ -82,6 +82,8 @@ class IndependentArPrototypeActivity : ComponentActivity() {
     private lateinit var statusView: TextView
     private lateinit var trackingView: TextView
     private lateinit var axisOverlay: AxisOverlayView
+    private lateinit var diceRoiOverlay: DiceRoiOverlayView
+    @Volatile private var diceRoiPercent = 50
     private lateinit var openGlBoardView: OpenGlBoardView
     private lateinit var arAudioManager: GameAudioManager
     private lateinit var analysisExecutor: ExecutorService
@@ -271,6 +273,7 @@ class IndependentArPrototypeActivity : ComponentActivity() {
         }
         openGlBoardView = OpenGlBoardView(this)
         axisOverlay = AxisOverlayView(this, null)
+        diceRoiOverlay = DiceRoiOverlayView(this)
         statusView = TextView(this).apply {
             text = "Inicializando OpenCV e câmera…"
             textSize = 13f
@@ -297,6 +300,26 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.MATCH_PARENT
         ))
+        if (isDiceTestMode) {
+            root.addView(diceRoiOverlay, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+            ))
+            val roiControl = TextView(this).apply {
+                text = "ROI 50%"
+                textSize = 13f
+                gravity = Gravity.CENTER
+                setTextColor(Color.WHITE)
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                setBackgroundColor(0xCC080E1C.toInt())
+                setOnClickListener { showDiceRoiAdjustment() }
+                tag = "dice_roi_control"
+            }
+            root.addView(roiControl, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP or Gravity.END
+            ).apply { topMargin = dp(16); marginEnd = dp(16) })
+            diceRoiOverlay.setRoiPercent(diceRoiPercent)
+        }
         // Reuse the exact 2D race UI as a transparent HUD over the camera/GLB.
         // Its board Canvas is disabled in AR mode; the right player panel and
         // turn controls remain identical to the standard race screen.
@@ -578,6 +601,49 @@ class IndependentArPrototypeActivity : ComponentActivity() {
      * Uses the existing CameraX analyzer stream. A face is accepted only after
      * ten consecutive frames agree on value and nearly identical image bounds.
      */
+
+    private fun showDiceRoiAdjustment() {
+        val content = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(dp(24), dp(8), dp(24), dp(4))
+        }
+        val valueLabel = TextView(this).apply {
+            text = "Área central: ${diceRoiPercent}%"
+            setTextColor(Color.WHITE)
+            textSize = 14f
+        }
+        val slider = android.widget.SeekBar(this).apply {
+            max = 13
+            progress = ((diceRoiPercent - 25) / 5).coerceIn(0, 13)
+        }
+        content.addView(valueLabel)
+        content.addView(slider)
+        slider.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: android.widget.SeekBar?, progress: Int, fromUser: Boolean) {
+                valueLabel.text = "Área central: ${25 + progress * 5}%"
+            }
+            override fun onStartTrackingTouch(seekBar: android.widget.SeekBar?) = Unit
+            override fun onStopTrackingTouch(seekBar: android.widget.SeekBar?) = Unit
+        })
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Ajustar área de leitura")
+            .setView(content)
+            .setNegativeButton("CANCELAR", null)
+            .setPositiveButton("APLICAR") { _, _ ->
+                diceRoiPercent = 25 + slider.progress * 5
+                diceRoiOverlay.setRoiPercent(diceRoiPercent)
+                stableDiceValue = null
+                stableDiceFrames = 0
+                val root = diceRoiOverlay.parent as? FrameLayout
+                val control = root?.let { parent ->
+                    (0 until parent.childCount).map { parent.getChildAt(it) }
+                        .firstOrNull { it.tag == "dice_roi_control" } as? TextView
+                }
+                control?.text = "ROI ${diceRoiPercent}%"
+            }
+            .show()
+    }
+
     private fun processPhysicalDiceFrame(gray: Mat) {
         val scan = ArRaceSession.snapshot.value
         if (scan.diceInputMode != DiceInputMode.PHYSICAL ||
@@ -594,7 +660,19 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             stableDiceValue = null
             stableDiceFrames = 0
         }
-        val detection = physicalDiceRecognizer.detect(gray)
+        val roiPercent = if (isDiceTestMode) diceRoiPercent else 100
+        val roiWidth = (gray.cols() * roiPercent / 100).coerceAtLeast(1)
+        val roiHeight = (gray.rows() * roiPercent / 100).coerceAtLeast(1)
+        val roiLeft = (gray.cols() - roiWidth) / 2
+        val roiTop = (gray.rows() - roiHeight) / 2
+        val roi = if (roiPercent < 100) gray.submat(org.opencv.core.Rect(roiLeft, roiTop, roiWidth, roiHeight)) else gray
+        val localDetection = try { physicalDiceRecognizer.detect(roi) } finally {
+            if (roi !== gray) roi.release()
+        }
+        val detection = localDetection?.copy(
+            centerX = localDetection.centerX + roiLeft,
+            centerY = localDetection.centerY + roiTop
+        )
         val now = SystemClock.elapsedRealtime()
         if (detection == null) {
             stableDiceValue = null
@@ -1465,6 +1543,32 @@ class IndependentArPrototypeActivity : ComponentActivity() {
             axisPaint.color = Color.BLUE
             canvas.drawLine(sx(p[0]), sy(p[0]), sx(p[3]), sy(p[3]), axisPaint)
             axisPaint.alpha = originalAlpha
+        }
+    }
+
+
+    private inner class DiceRoiOverlayView(context: android.content.Context) : View(context) {
+        private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            style = Paint.Style.STROKE
+            strokeWidth = dp(1).toFloat()
+            pathEffect = android.graphics.DashPathEffect(floatArrayOf(dp(7).toFloat(), dp(5).toFloat()), 0f)
+        }
+        @Volatile private var percent = 50
+
+        fun setRoiPercent(value: Int) {
+            percent = value.coerceIn(25, 90)
+            postInvalidate()
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val fraction = percent / 100f
+            val roiWidth = width * fraction
+            val roiHeight = height * fraction
+            val left = (width - roiWidth) / 2f
+            val top = (height - roiHeight) / 2f
+            canvas.drawRect(left, top, left + roiWidth, top + roiHeight, borderPaint)
         }
     }
 
