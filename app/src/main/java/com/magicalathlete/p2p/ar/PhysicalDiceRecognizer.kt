@@ -6,7 +6,7 @@ import org.opencv.core.MatOfPoint2f
 import org.opencv.core.Point
 import org.opencv.core.Size
 import org.opencv.imgproc.Imgproc
-import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.hypot
 
 /**
@@ -75,12 +75,13 @@ internal class PhysicalDiceRecognizer {
 
     private fun orderCorners(points: Array<Point>): Array<Point>? {
         if (points.size != 4) return null
-        val tl = points.minByOrNull { it.x + it.y } ?: return null
-        val br = points.maxByOrNull { it.x + it.y } ?: return null
-        val tr = points.maxByOrNull { it.x - it.y } ?: return null
-        val bl = points.minByOrNull { it.x - it.y } ?: return null
-        if (setOf(tl, tr, br, bl).size != 4) return null
-        return arrayOf(tl, tr, br, bl)
+        val cx = points.map { it.x }.average()
+        val cy = points.map { it.y }.average()
+        val aroundCenter = points.sortedBy { atan2(it.y - cy, it.x - cx) }
+        val start = aroundCenter.indices.minByOrNull { i ->
+            aroundCenter[i].x + aroundCenter[i].y
+        } ?: return null
+        return Array(4) { offset -> aroundCenter[(start + offset) % 4] }
     }
 
     private fun rectifyFace(source: Mat, corners: Array<Point>): Mat? {
